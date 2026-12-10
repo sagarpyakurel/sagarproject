@@ -133,6 +133,7 @@ body {
 }
 
 .hero .container {
+  width: 100%;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 3rem;
@@ -142,6 +143,7 @@ body {
 }
 
 .hero-content {
+  min-width: 0;
   padding-right: 2rem;
 }
 
@@ -243,13 +245,16 @@ body {
 
 .profile-image {
   position: relative;
+  min-width: 0;
+  width: 100%;
   display: flex;
   justify-content: center;
   animation: fadeIn 0.8s ease 0.4s both;
 }
 
 .profile-image img {
-  max-width: 100%;
+  width: 100%;
+  max-width: 520px;
   height: auto;
   border-radius: 20px;
   box-shadow: var(--shadow);
@@ -338,37 +343,26 @@ body {
 
 .skills-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 2rem;
-}
-
-.skill-category {
-  background: white;
-  padding: 2rem;
-  border-radius: 15px;
-  box-shadow: var(--shadow);
-  transition: var(--transition);
-}
-
-.skill-category:hover {
-  transform: translateY(-10px);
-}
-
-.skill-category h3 {
-  color: var(--primary-color);
-  margin-bottom: 1.5rem;
-  font-size: 1.3rem;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2rem 3rem;
+  align-items: start;
 }
 
 .skill-item {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.2rem;
 }
 
-.skill-item span {
-  display: block;
+.skill-label {
+  display: flex;
+  justify-content: space-between;
   margin-bottom: 0.5rem;
   font-weight: 600;
   color: var(--text-color);
+}
+
+.skill-percent {
+  color: var(--secondary-color);
+  font-weight: 700;
 }
 
 .skill-bar {
@@ -506,6 +500,19 @@ body {
   transition: var(--transition);
 }
 
+.project-icon-wrap {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(0, 212, 255, 0.12), rgba(83, 52, 131, 0.12));
+}
+
+.project-icon-wrap i {
+  font-size: 5.5rem;
+  color: var(--secondary-color);
+}
+
 .portfolio-overlay {
   position: absolute;
   top: 0;
@@ -561,6 +568,27 @@ body {
   border-radius: 20px;
   font-size: 0.85rem;
   font-weight: 600;
+}
+
+.portfolio-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+.project-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--secondary-color);
+  font-weight: 600;
+  text-decoration: none;
+  transition: var(--transition);
+}
+
+.project-link:hover {
+  color: var(--primary-color);
 }
 
 /* Awards Section */
@@ -780,7 +808,6 @@ body {
 
   .hero-content {
     padding-right: 0;
-    padding-left: 1rem;
   }
 
   .hero-content h1 {
@@ -814,6 +841,10 @@ body {
 
   .contact-content {
     grid-template-columns: 1fr;
+  }
+
+  .skills-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 
   .section-title {
