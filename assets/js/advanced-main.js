@@ -1,7 +1,41 @@
+// Always start at the top of the page on reload
+if ('scrollRestoration' in history) {
+  history.scrollRestoration = 'manual';
+}
+const scrollToTop = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+scrollToTop();
+window.addEventListener('load', scrollToTop);
+
+// Dark / light mode toggle (initial theme is set by the inline script in <head>)
+const themeToggle = document.querySelector('.theme-toggle');
+const themeIcon = themeToggle ? themeToggle.querySelector('i') : null;
+
+function applyThemeIcon(theme) {
+  if (themeIcon) {
+    themeIcon.className = theme === 'dark' ? 'fas fa-sun' : 'fas fa-moon';
+  }
+  if (themeToggle) {
+    themeToggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+  }
+}
+
+if (themeToggle) {
+  themeToggle.addEventListener('click', () => {
+    const nextTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', nextTheme);
+    try {
+      localStorage.setItem('theme', nextTheme);
+    } catch (e) {}
+    applyThemeIcon(nextTheme);
+  });
+  applyThemeIcon(document.documentElement.getAttribute('data-theme') || 'dark');
+}
+
 // Smooth scroll navigation
 document.querySelectorAll('a[href^="#"]').forEach(anchor => {
   anchor.addEventListener('click', function (e) {
     e.preventDefault();
+    document.querySelector('.nav-menu')?.classList.remove('active');
     const target = document.querySelector(this.getAttribute('href'));
     if (target) {
       target.scrollIntoView({
@@ -37,7 +71,7 @@ const observer = new IntersectionObserver(function(entries) {
   });
 }, observerOptions);
 
-document.querySelectorAll('.skill-progress, .award-card, .portfolio-card').forEach(el => {
+document.querySelectorAll('.skill-chip, .award-card, .portfolio-card').forEach(el => {
   el.style.opacity = '0';
   el.style.transform = 'translateY(20px)';
   el.style.transition = 'all 0.6s ease';
@@ -47,10 +81,8 @@ document.querySelectorAll('.skill-progress, .award-card, .portfolio-card').forEa
 // Navbar background on scroll
 const navbar = document.querySelector('.navbar');
 window.addEventListener('scroll', () => {
-  if (window.scrollY > 50) {
-    navbar?.style.boxShadow = '0 2px 10px rgba(0, 0, 0, 0.1)';
-  } else {
-    navbar?.style.boxShadow = 'none';
+  if (navbar) {
+    navbar.style.boxShadow = window.scrollY > 50 ? '0 2px 10px rgba(0, 0, 0, 0.1)' : 'none';
   }
 });
 

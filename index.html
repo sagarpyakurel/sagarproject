@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
     <title>Sagar Pyakurel - DevOps / Cloud Engineer</title>
+    <script>(function () { var theme = 'dark'; try { theme = localStorage.getItem('theme') || 'dark'; } catch (e) { theme = 'dark'; } document.documentElement.setAttribute('data-theme', theme); if ('scrollRestoration' in history) { history.scrollRestoration = 'manual'; } })();</script>
     <link rel="stylesheet" href="assets/css/advanced-style.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
 </head>
@@ -14,13 +15,15 @@
             <div class="logo">Sagar Pyakurel</div>
             <ul class="nav-menu">
                 <li><a href="#home" class="nav-link">Home</a></li>
-                <li><a href="#about" class="nav-link">About</a></li>
-                <li><a href="#skills" class="nav-link">Skills</a></li>
                 <li><a href="#experience" class="nav-link">Experience</a></li>
-                <li><a href="#portfolio" class="nav-link">Portfolio</a></li>
+                <li><a href="#portfolio" class="nav-link">Projects</a></li>
+                <li><a href="#skills" class="nav-link">Skills</a></li>
                 <li><a href="#awards" class="nav-link">Awards</a></li>
                 <li><a href="#contact" class="nav-link">Contact</a></li>
             </ul>
+            <button class="theme-toggle" type="button" aria-label="Switch to dark mode" title="Toggle dark / light mode">
+                <i class="fas fa-moon" aria-hidden="true"></i>
+            </button>
             <div class="hamburger">
                 <span></span>
                 <span></span>
@@ -49,7 +52,7 @@
                 <a href="https://github.com/sagarpyakurel/" target="_blank" class="social-icon">
                     <i class="fab fa-github"></i>
                 </a>
-                <a href="https://www.linkedin.com/in/sgrpkl" target="_blank" class="social-icon">
+                <a href="https://www.linkedin.com/in/sagarpyakurel/" target="_blank" class="social-icon">
                     <i class="fab fa-linkedin"></i>
                 </a>
             </div>
@@ -60,135 +63,12 @@
         </div>
     </section>
 
-    <!-- About Section -->
-    <section id="about" class="about">
-        <div class="container">
-            <h2 class="section-title">About Me</h2>
-            <div class="about-content">
-                <div class="about-text">
-                    <p>DevOps / Cloud Engineer with an M.S. in Computer Science and hands-on experience in AWS deployment, Docker, Linux, and CI/CD. Background in Python/Django backend development, automation, and troubleshooting, with practical projects in Kubernetes orchestration, monitoring, and infrastructure as code.</p>
-                    <p>Currently a DevOps Engineer at Pinnacle ARC LLC. Previously a Graduate Teaching Assistant at Loyola University Chicago (Jan 2024 – Dec 2025), supporting Unix/Linux, Python, and Java/OOP courses, and a Software Engineer (Python/Django) at Code Himalaya in Nepal.</p>
-                </div>
-                <div class="about-stats">
-                    <div class="stat">
-                        <h3>4+</h3>
-                        <p>Years Experience</p>
-                    </div>
-                    <div class="stat">
-                        <h3>8</h3>
-                        <p>Projects</p>
-                    </div>
-                    <div class="stat">
-                        <h3>3.96</h3>
-                        <p>M.S. in CS GPA</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Skills Section -->
-    <section id="skills" class="skills">
-        <div class="container">
-            <h2 class="section-title">Technical Skills</h2>
-            <div class="skills-grid">
-                <div class="skill-item">
-                    <div class="skill-label"><span>Django / Django REST Framework</span><span class="skill-percent">90%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 90%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Python</span><span class="skill-percent">85%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 85%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Terraform</span><span class="skill-percent">80%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 80%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Prometheus</span><span class="skill-percent">75%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 75%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Grafana</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>AWS (EC2, S3, IAM)</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Docker</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-
-                <div class="skill-item">
-                    <div class="skill-label"><span>Kubernetes</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Jenkins / CI/CD</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Linux</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Java</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-
-                <div class="skill-item">
-                    <div class="skill-label"><span>JavaScript</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Bash</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>FastAPI</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Node.js / Express</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>PostgreSQL</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>MySQL</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>MongoDB</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-
-                <div class="skill-item">
-                    <div class="skill-label"><span>Git / GitLab CI</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Postman</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-                <div class="skill-item">
-                    <div class="skill-label"><span>Swagger / OpenAPI</span><span class="skill-percent">70%</span></div>
-                    <div class="skill-bar"><div class="skill-progress" style="width: 70%"></div></div>
-                </div>
-            </div>
-        </div>
-    </section>
-
     <!-- Experience Section -->
     <section id="experience" class="experience">
         <div class="container">
             <h2 class="section-title">Experience & Education</h2>
             <div class="timeline">
-                <div class="timeline-item">
+                <div class="timeline-item" tabindex="0">
                     <div class="timeline-marker"></div>
                     <div class="timeline-content">
                         <h3>DevOps Engineer</h3>
@@ -196,8 +76,7 @@
                         <p>Managed AWS infrastructure and deployed applications using Docker and Kubernetes. Maintained CI/CD pipelines, automated deployments, and monitored application performance.</p>
                     </div>
                 </div>
-
-                <div class="timeline-item">
+                <div class="timeline-item" tabindex="0">
                     <div class="timeline-marker"></div>
                     <div class="timeline-content">
                         <h3>M.S. in Computer Science</h3>
@@ -205,8 +84,7 @@
                         <p>Graduate studies at Loyola University Chicago, completed December 2025 with a 3.96 GPA.</p>
                     </div>
                 </div>
-
-                <div class="timeline-item">
+                <div class="timeline-item" tabindex="0">
                     <div class="timeline-marker"></div>
                     <div class="timeline-content">
                         <h3>Graduate Teaching Assistant</h3>
@@ -214,8 +92,7 @@
                         <p>Supported Unix/Linux, Python, and Java/OOP courses through laboratory instruction, student support, and technical troubleshooting. Debugged Java grading scripts across macOS/Linux, automated grading workflows, and addressed GlobalProtect access restrictions in virtual environments.</p>
                     </div>
                 </div>
-
-                <div class="timeline-item">
+                <div class="timeline-item" tabindex="0">
                     <div class="timeline-marker"></div>
                     <div class="timeline-content">
                         <h3>Software Engineer (Python/Django)</h3>
@@ -223,8 +100,7 @@
                         <p>Developed backend features and REST APIs for a Teaching &amp; Learning Management System using Django REST Framework and PostgreSQL. Containerized services with Docker, deployed the application to AWS EC2, and contributed to CI/CD implementation.</p>
                     </div>
                 </div>
-
-                <div class="timeline-item">
+                <div class="timeline-item" tabindex="0">
                     <div class="timeline-marker"></div>
                     <div class="timeline-content">
                         <h3>Support &amp; QA Engineer</h3>
@@ -241,29 +117,6 @@
         <div class="container">
             <h2 class="section-title">My Portfolio</h2>
             <div class="portfolio-grid">
-                <div class="portfolio-card">
-                    <div class="portfolio-image">
-                        <img src="images/portfolio/crm.png" alt="Customer Order Management" />
-                        <div class="portfolio-overlay">
-                            <h3>Customer Order Management</h3>
-                        </div>
-                    </div>
-                    <div class="portfolio-info">
-                        <h3>Customer Order Management</h3>
-                        <p>Backend functionality for customer order management, integrating external weather data.</p>
-                        <div class="portfolio-tags">
-                            <span class="tag">Django</span>
-                            <span class="tag">PostgreSQL</span>
-                            <span class="tag">External APIs</span>
-                        </div>
-                        <div class="portfolio-links">
-                            <a class="project-link" href="https://github.com/sagarpyakurel/CustumerOrderMgmtandWeatherApp" target="_blank" rel="noopener noreferrer">
-                                <i class="fab fa-github" aria-hidden="true"></i> View on GitHub
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="portfolio-card">
                     <div class="portfolio-image">
                         <div class="project-icon-wrap">
@@ -288,30 +141,6 @@
                         </div>
                     </div>
                 </div>
-
-                <div class="portfolio-card">
-                    <div class="portfolio-image">
-                        <img src="images/portfolio/weather.PNG" alt="Weather App" />
-                        <div class="portfolio-overlay">
-                            <h3>Weather App</h3>
-                        </div>
-                    </div>
-                    <div class="portfolio-info">
-                        <h3>Real-Time Weather Finder</h3>
-                        <p>Backend functionality integrating external weather data, providing real-time weather information.</p>
-                        <div class="portfolio-tags">
-                            <span class="tag">Django</span>
-                            <span class="tag">Weather API</span>
-                            <span class="tag">JavaScript</span>
-                        </div>
-                        <div class="portfolio-links">
-                            <a class="project-link" href="https://github.com/sagarpyakurel/weatherproject" target="_blank" rel="noopener noreferrer">
-                                <i class="fab fa-github" aria-hidden="true"></i> View on GitHub
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="portfolio-card">
                     <div class="portfolio-image">
                         <div class="project-icon-wrap">
@@ -337,7 +166,6 @@
                         </div>
                     </div>
                 </div>
-
                 <div class="portfolio-card">
                     <div class="portfolio-image">
                         <div class="project-icon-wrap">
@@ -362,7 +190,6 @@
                         </div>
                     </div>
                 </div>
-
                 <div class="portfolio-card">
                     <div class="portfolio-image">
                         <div class="project-icon-wrap">
@@ -388,7 +215,6 @@
                         </div>
                     </div>
                 </div>
-
                 <div class="portfolio-card">
                     <div class="portfolio-image">
                         <div class="project-icon-wrap">
@@ -413,7 +239,6 @@
                         </div>
                     </div>
                 </div>
-
                 <div class="portfolio-card">
                     <div class="portfolio-image">
                         <div class="project-icon-wrap">
@@ -441,7 +266,6 @@
                         </div>
                     </div>
                 </div>
-
                 <div class="portfolio-card">
                     <div class="portfolio-image">
                         <div class="project-icon-wrap">
@@ -466,6 +290,73 @@
                         </div>
                     </div>
                 </div>
+                <div class="portfolio-card">
+                    <div class="portfolio-image">
+                        <img src="images/portfolio/crm.png" alt="Customer Order Management" />
+                        <div class="portfolio-overlay">
+                            <h3>Customer Order Management</h3>
+                        </div>
+                    </div>
+                    <div class="portfolio-info">
+                        <h3>Customer Order Management</h3>
+                        <p>Backend functionality for customer order management, integrating external weather data.</p>
+                        <div class="portfolio-tags">
+                            <span class="tag">Django</span>
+                            <span class="tag">PostgreSQL</span>
+                            <span class="tag">External APIs</span>
+                        </div>
+                        <div class="portfolio-links">
+                            <a class="project-link" href="https://github.com/sagarpyakurel/CustumerOrderMgmtandWeatherApp" target="_blank" rel="noopener noreferrer">
+                                <i class="fab fa-github" aria-hidden="true"></i> View on GitHub
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                <div class="portfolio-card">
+                    <div class="portfolio-image">
+                        <img src="images/portfolio/weather.PNG" alt="Weather App" />
+                        <div class="portfolio-overlay">
+                            <h3>Weather App</h3>
+                        </div>
+                    </div>
+                    <div class="portfolio-info">
+                        <h3>Real-Time Weather Finder</h3>
+                        <p>Backend functionality integrating external weather data, providing real-time weather information.</p>
+                        <div class="portfolio-tags">
+                            <span class="tag">Django</span>
+                            <span class="tag">Weather API</span>
+                            <span class="tag">JavaScript</span>
+                        </div>
+                        <div class="portfolio-links">
+                            <a class="project-link" href="https://github.com/sagarpyakurel/weatherproject" target="_blank" rel="noopener noreferrer">
+                                <i class="fab fa-github" aria-hidden="true"></i> View on GitHub
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- Skills Section -->
+    <section id="skills" class="skills">
+        <div class="container">
+            <h2 class="section-title">Technical Skills</h2>
+            <div class="skills-chips">
+                <span class="skill-chip">Django / Django REST Framework <strong>90%</strong></span>
+                <span class="skill-chip">Python <strong>85%</strong></span>
+                <span class="skill-chip">Terraform <strong>80%</strong></span>
+                <span class="skill-chip">Prometheus <strong>75%</strong></span>
+                <span class="skill-chip">Grafana <strong>70%</strong></span>
+                <span class="skill-chip">AWS (EC2, S3, IAM) <strong>70%</strong></span>
+                <span class="skill-chip">Docker <strong>70%</strong></span>
+                <span class="skill-chip">Kubernetes <strong>70%</strong></span>
+                <span class="skill-chip">Jenkins / CI/CD <strong>70%</strong></span>
+                <span class="skill-chip">Linux <strong>70%</strong></span>
+                <span class="skill-chip">PostgreSQL <strong>70%</strong></span>
+                <span class="skill-chip">Git / GitLab CI <strong>70%</strong></span>
+            </div>
             </div>
         </div>
     </section>
@@ -517,7 +408,7 @@
                         <i class="fas fa-envelope"></i>
                         <div>
                             <h4>Email</h4>
-                            <p>sagarpyakurelofficial@gmail.com</p>
+                            <p><a class="contact-email-link" href="mailto:pyakurelsagarofficial@gmail.com">pyakurelsagarofficial@gmail.com</a></p>
                         </div>
                     </div>
                     <div class="contact-item">
@@ -571,7 +462,7 @@
                         <a href="https://github.com/sagarpyakurel/" target="_blank">
                             <i class="fab fa-github"></i>
                         </a>
-                        <a href="https://www.linkedin.com/in/sgrpkl" target="_blank">
+                        <a href="https://www.linkedin.com/in/sagarpyakurel/" target="_blank">
                             <i class="fab fa-linkedin"></i>
                         </a>
                     </div>
