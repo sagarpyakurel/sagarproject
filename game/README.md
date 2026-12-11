@@ -166,7 +166,7 @@ If you drive past the last lane onto the shoulder:
 - Your live position (1st–10th) is shown continuously and is worked out from real race distance, not points.
 - The **live race map** on the right side shows the whole race as one tall vertical bar from START (bottom) to FINISH (top), anchored above the rocket gauge so the two never overlap: a dot for every car in its own colour (you are the big red dot) travelling upward, a fill rising from the bottom for your progress, and a percentage — all updated continuously as positions change.
 - At exactly 3 miles the race finishes. The results screen shows your racer name, stage level, final score, finishing position (P1–P10), overtakes, distance, and best boost level.
-- Your best score is saved **separately for each stage level** and kept between visits, along with your name, chosen stage, and sound setting (all in `localStorage`).
+- Your name, chosen stage, and sound setting are kept between visits (all in `localStorage`). There is **no best score** in this game — it is a race, so the result shown is your finishing rank (P1–P10), not a stored high score.
 
 ## Small things that are in every race
 

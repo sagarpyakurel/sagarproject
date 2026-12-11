@@ -17,7 +17,6 @@ const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // the player steps up through 60% / 
 function levelTop(dl) { return speedCapacity() * (LEVEL_FRACTIONS[dl] || 1); }
 const BOOST_MUL = [0, 1.25, 1.45, 1.65];   // boost multipliers for rocket levels 1..3 (controllable, not extreme)
 const BOOST_TIME = [0, 2, 3, 5];           // seconds per boost level
-const BEST_KEY = 'extremeBoostRacingBest';
 const SOUND_KEY = 'extremeBoostRacingSound';
 const NAME_KEY = 'extremeBoostRacingName';
 const LEVEL_KEY = 'extremeBoostRacingLevel';
@@ -62,15 +61,9 @@ let scoreBonus = 0, obstaclesCrossed = 0, boostCharge = 0;
 let boostActive = false, boostTimeLeft = 0, boostLevelActive = 0, maxBoostLevel = 1;
 let shakeT = 0;
 let zoneIndex = -1;
-let bestScore = 0; // loaded per difficulty level via loadBestScore()
 let soundOn = localStorage.getItem(SOUND_KEY) !== 'off';
 let racerName = localStorage.getItem(NAME_KEY) || '';
 let gameLevel = Math.min(8, Math.max(1, parseInt(localStorage.getItem(LEVEL_KEY) || '1', 10) || 1));
-function bestKeyFor(lv) { return BEST_KEY + '_' + lv; }
-function loadBestScore() {
-  const per = parseInt(localStorage.getItem(bestKeyFor(gameLevel)) || '0', 10) || 0;
-  bestScore = per || (gameLevel === 1 ? (parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0) : 0); // legacy global best migrates to Level 1
-}
 const keys = { accel: false, brake: false, left: false, right: false };
 let steerSmooth = 0;
 let playerLatVel = 0, yawSpinVel = 0, spinAngle = 0;
@@ -1239,17 +1232,18 @@ function initAudio() {
 function updateAudio() {
   if (!audioCtx || !engineOsc) return;
   const t = audioCtx.currentTime;
+  const soundLive = soundOn && state !== 'paused'; // nothing audible while paused, whatever is active
   engineOsc.frequency.setTargetAtTime(50 + speed * 1.5, t, 0.1);
-  engineGain.gain.setTargetAtTime(soundOn && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'over') ? 0.045 : 0, t, 0.12);
-  noiseGain.gain.setTargetAtTime(soundOn && boostActive ? 0.1 : 0, t, 0.08);
-  if (windGain) windGain.gain.setTargetAtTime(soundOn && !grounded ? 0.1 + Math.min(0.12, Math.abs(vy) * 0.008) : 0, t, 0.09);
+  engineGain.gain.setTargetAtTime(soundLive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'over') ? 0.045 : 0, t, 0.12);
+  noiseGain.gain.setTargetAtTime(soundLive && boostActive ? 0.1 : 0, t, 0.08);
+  if (windGain) windGain.gain.setTargetAtTime(soundLive && !grounded ? 0.1 + Math.min(0.12, Math.abs(vy) * 0.008) : 0, t, 0.09);
   if (passGain) {
     let nearestGap = Infinity;
     competitors.forEach((o) => { if (o.state === 'racing') nearestGap = Math.min(nearestGap, Math.abs(o.dist - playerDist)); });
-    const passVol = soundOn && state === 'playing' ? Math.max(0, 1 - nearestGap / 55) * 0.055 : 0; // nearby cars louder, distant cars quieter
+    const passVol = soundLive && state === 'playing' ? Math.max(0, 1 - nearestGap / 55) * 0.055 : 0; // nearby cars louder, distant cars quieter
     passGain.gain.setTargetAtTime(passVol, t, 0.08);
   }
-  if (skidGain) skidGain.gain.setTargetAtTime(soundOn && state === 'playing' && isDrifting() ? 0.12 : 0, t, 0.05); // different sliding sound while brake+turn drifting
+  if (skidGain) skidGain.gain.setTargetAtTime(soundLive && state === 'playing' && isDrifting() ? 0.12 : 0, t, 0.05); // different sliding sound while brake+turn drifting
 }
 function crashSound() {
   if (!audioCtx || !soundOn) return;
@@ -1301,7 +1295,6 @@ function currentScore() { return Math.floor((playerDist / METERS_PER_MILE) * 100
 function boostLevel() { return boostLevelForCharge(boostCharge); }
 
 function resetRace() {
-  loadBestScore(); // authoritative per-level best for the level about to be raced
   skidMarks.forEach((m) => { m.dist = -9999; m.mesh.visible = false; });
   playerDist = 0; playerX = LANE_X[2]; speed = 0; // middle lane of 5
   scoreBonus = 0; obstaclesCrossed = 0; boostCharge = 0;
@@ -1391,10 +1384,12 @@ function updateCountdown(dt) {
 function pauseRace() {
   if (state !== 'playing') return;
   state = 'paused'; showPanel(pauseMenu);
+  if (audioCtx) audioCtx.suspend(); // silence everything instantly while paused (no boost/wind/engine tails)
 }
 function resumeRace() {
   if (state !== 'paused') return;
   state = 'playing'; hidePanel(pauseMenu);
+  if (audioCtx) audioCtx.resume();
 }
 function toMenu() {
   resetRace();
@@ -1403,25 +1398,18 @@ function toMenu() {
   $('countdown').classList.add('hidden');
   hud.classList.add('hidden');
   showPanel(mainMenu);
-  updateBestLabel();
-}
-function updateBestLabel() {
-  $('bestScore').textContent = bestScore > 0 ? 'BEST SCORE: ' + bestScore.toLocaleString() : '';
 }
 function endRace(victory) {
   const finalScore = currentScore();
   const finalMiles = Math.min(TOTAL_MILES, playerDist / METERS_PER_MILE);
   const rank = 1 + competitors.filter((c) => c.state !== 'idle' && c.dist > playerDist).length;
-  const isBest = finalScore > bestScore;
-  if (isBest) { bestScore = finalScore; localStorage.setItem(bestKeyFor(gameLevel), String(bestScore)); }
   $('endTitle').textContent = victory ? 'YOU MADE IT — ' + TOTAL_MILES + ' MILES!' : 'GAME OVER';
   $('endRacer').textContent = (racerName || 'RACER').toUpperCase();
   $('endLevel').textContent = 'LEVEL ' + gameLevel + ' — ' + ZONES[gameLevel - 1].name.toUpperCase();
-  $('endScore').textContent = finalScore.toLocaleString() + (isBest ? '  ★ NEW BEST!' : '');
+  $('endScore').textContent = finalScore.toLocaleString(); // score is shown, but the race result that matters is the rank below
   $('endDist').textContent = finalMiles.toFixed(2) + ' MI';
   $('endObstacles').textContent = obstaclesCrossed;
   $('endBoostLv').textContent = maxBoostLevel;
-  $('endBest').textContent = bestScore.toLocaleString();
   $('endPos').textContent = 'P' + rank + ' / 10';
   $('endOutcome').textContent = victory
     ? (rank === 1 ? 'WINNER! You won the race!' : rank <= 3 ? 'Podium finish!' : 'Finished P' + rank)
@@ -1908,8 +1896,6 @@ function animate() {
 
 // ---------- Level select (after racer name) ----------
 function refreshMenuLevel() {
-  loadBestScore();
-  updateBestLabel(); // menu best follows the selected difficulty level
   $('menuLevel').textContent = 'LEVEL ' + gameLevel + ' — ' + ZONES[gameLevel - 1].name.toUpperCase();
   document.querySelectorAll('.level-btn').forEach((b) => {
     b.classList.toggle('selected', parseInt(b.dataset.level, 10) === gameLevel);
@@ -1970,6 +1956,5 @@ refreshMenuLevel();
 zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
-updateBestLabel();
 updateHUD();
 animate();
