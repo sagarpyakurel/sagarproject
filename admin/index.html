@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Traffic Control — Sagar Pyakurel</title>
+<style>
+  :root{
+    --bg:#070b16; --panel:rgba(13,18,35,.88); --panel2:rgba(255,255,255,.06);
+    --line:rgba(0,212,255,.28); --cyan:#00d4ff; --violet:#533483; --gold:#ffd75e;
+    --text:#f2f6ff; --muted:#9fb0cc;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  a{color:inherit}
+  .hero{
+    position:relative; overflow:hidden; padding:56px 20px 40px; text-align:center;
+    background:
+      linear-gradient(180deg, rgba(7,11,22,.45), rgba(7,11,22,.92)),
+      url('../game/images/worlds/countryside.jpg') center 62%/cover no-repeat;
+    border-bottom:1px solid var(--line);
+  }
+  .eyebrow{letter-spacing:.34em;font-size:.72rem;font-weight:800;color:var(--gold);text-transform:uppercase}
+  .hero h1{margin:.35em 0 .25em;font-size:clamp(2rem,5.4vw,3.4rem);font-weight:900;font-style:italic;line-height:1.05;
+    text-shadow:0 4px 0 var(--violet),0 12px 34px rgba(0,0,0,.7)}
+  .hero p{max-width:640px;margin:0 auto;color:#dbe7ff;font-size:clamp(.92rem,2vw,1.05rem);line-height:1.55;text-shadow:0 2px 10px rgba(0,0,0,.8)}
+  .pill{display:inline-flex;gap:8px;align-items:center;margin-top:18px;padding:7px 16px;border-radius:99px;
+    background:rgba(8,12,24,.72);border:1px solid var(--line);font-size:.78rem;font-weight:800;letter-spacing:.08em}
+  .pill .dot{width:9px;height:9px;border-radius:50%;background:#3dff7a;box-shadow:0 0 10px #3dff7a}
+  .pill button{background:none;border:none;color:var(--cyan);font:inherit;cursor:pointer;padding:0}
+  .pill button:hover{text-decoration:underline}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 18px 60px}
+  h2.section{font-size:1.05rem;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan);margin:34px 0 14px;font-weight:900}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;
+    box-shadow:0 16px 44px rgba(0,0,0,.45);transition:transform .2s ease,border-color .2s ease;
+  }
+  .card:hover{transform:translateY(-3px);border-color:var(--cyan)}
+  .card .icon{font-size:1.7rem;line-height:1}
+  .card h3{margin:.5em 0 .3em;font-size:1.12rem;font-style:italic}
+  .card p{margin:0 0 14px;color:var(--muted);font-size:.92rem;line-height:1.5;min-height:2.7em}
+  .open-btn{
+    display:inline-block;padding:9px 18px;border-radius:99px;text-decoration:none;font-weight:900;font-size:.8rem;letter-spacing:.08em;
+    background:linear-gradient(135deg,var(--cyan),var(--violet));color:#fff;box-shadow:0 8px 22px rgba(0,212,255,.3);
+  }
+  .open-btn:hover{filter:brightness(1.15)}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+  th,td{padding:12px 16px;text-align:left;font-size:.94rem;border-bottom:1px solid rgba(255,255,255,.07)}
+  th{color:var(--gold);letter-spacing:.1em;font-size:.72rem;text-transform:uppercase}
+  tr:last-child td{border-bottom:none}
+  td .sub{color:var(--muted);font-size:.84rem}
+  .ok{color:#3dff7a;font-weight:900}
+  .muted-ok{color:var(--muted);font-weight:700}
+  .rowbtn{padding:7px 14px;border-radius:99px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.3);
+    color:#fff;text-decoration:none;font-weight:800;font-size:.76rem;letter-spacing:.06em;white-space:nowrap}
+  .rowbtn:hover{background:linear-gradient(135deg,var(--cyan),var(--violet));border-color:transparent}
+  .checklist{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px 20px}
+  .checklist label{display:flex;gap:12px;align-items:flex-start;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.07);cursor:pointer;line-height:1.5}
+  .checklist label:last-child{border-bottom:none}
+  .checklist input{width:19px;height:19px;margin-top:2px;accent-color:#00d4ff;flex:none;cursor:pointer}
+  .checklist .done{color:var(--muted);text-decoration:line-through}
+  .checklist a{color:var(--cyan)}
+  .note{margin-top:16px;color:var(--muted);font-size:.9rem;line-height:1.6;background:var(--panel2);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:14px 18px}
+  footer{text-align:center;color:var(--muted);font-size:.82rem;padding:10px 20px 34px}
+  @media (max-width:640px){ th:nth-child(2),td:nth-child(2){display:none} }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="eyebrow">Sagar Pyakurel · Traffic Control</div>
+  <h1>VISITOR ANALYTICS</h1>
+  <p>Your numbers live safely in Google Analytics, protected by your Google login.
+     This page is your shortcut panel: one click to each report, plus the tracked pages and the one-time setup checklist.</p>
+  <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+    <div class="pill"><span class="dot"></span> GTM-NDV2B8FX installed
+      <button id="copyGtm" type="button">COPY ID</button>
+    </div>
+    <div class="pill"><span class="dot"></span> Umami installed</div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <h2 class="section">Open in Google Analytics</h2>
+  <div class="cards">
+    <div class="card">
+      <div class="icon">⚡</div>
+      <h3>Realtime visitors</h3>
+      <p>Who is on your site right now — pages, countries, and devices, live as it happens.</p>
+      <a class="open-btn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN REALTIME ↗</a>
+    </div>
+    <div class="card">
+      <div class="icon">👥</div>
+      <h3>Users · 28 days</h3>
+      <p>How many different people visited recently — total users and new vs returning visitors.</p>
+      <a class="open-btn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN REPORTS ↗</a>
+    </div>
+    <div class="card">
+      <div class="icon">📄</div>
+      <h3>Page views</h3>
+      <p>Portfolio vs game traffic: which pages get opened most, and where people spend time.</p>
+      <a class="open-btn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN PAGES ↗</a>
+    </div>
+    <div class="card">
+      <div class="icon">📊</div>
+      <h3>Umami dashboard</h3>
+      <p>Simple, privacy-friendly stats in one clean page — visitors, pages, browsers, countries. No setup beyond this script.</p>
+      <a class="open-btn" href="https://cloud.umami.is/analytics/us" target="_blank" rel="noopener">OPEN UMAMI ↗</a>
+    </div>
+    <div class="card">
+      <div class="icon">🌍</div>
+      <h3>Where from?</h3>
+      <p>Countries, cities, traffic sources (search, social, direct), browsers and devices.</p>
+      <a class="open-btn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN ACQUISITION ↗</a>
+    </div>
+  </div>
+
+  <h2 class="section">All reports at a glance</h2>
+  <table>
+    <tr><th>Report</th><th>What it answers</th><th></th></tr>
+    <tr><td><strong>Realtime overview</strong></td><td>Who is visiting right now?</td><td><a class="rowbtn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN ↗</a></td></tr>
+    <tr><td><strong>Reports snapshot</strong></td><td>Users, sessions and views at a glance (last 28 days by default)</td><td><a class="rowbtn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN ↗</a></td></tr>
+    <tr><td><strong>Acquisition overview</strong></td><td>How did visitors find you — Google search, LinkedIn, direct links?</td><td><a class="rowbtn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN ↗</a></td></tr>
+    <tr><td><strong>Demographics overview</strong></td><td>Which countries and cities are your visitors in?</td><td><a class="rowbtn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN ↗</a></td></tr>
+    <tr><td><strong>Tech overview</strong></td><td>Phones, laptops, browsers and screen sizes people use</td><td><a class="rowbtn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN ↗</a></td></tr>
+    <tr><td><strong>Pages and screens</strong></td><td>Portfolio page vs game page — which gets more views?</td><td><a class="rowbtn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN ↗</a></td></tr>
+    <tr><td><strong>Events</strong></td><td>Individual actions Google records (page views, scrolls, clicks)</td><td><a class="rowbtn" href="https://analytics.google.com/" target="_blank" rel="noopener">OPEN ↗</a></td></tr>
+  </table>
+
+  <h2 class="section">Pages tracked on this site</h2>
+  <table>
+    <tr><th>Page</th><th>Tracking</th><th>Open</th></tr>
+    <tr><td><strong>Portfolio home</strong><div class="sub">Your résumé site</div></td><td class="ok">GTM + Umami ✓</td><td><a class="rowbtn" href="/" target="_blank" rel="noopener">VIEW ↗</a></td></tr>
+    <tr><td><strong>Extreme Boost Racing game</strong><div class="sub">Playable game section</div></td><td class="ok">GTM + Umami ✓</td><td><a class="rowbtn" href="/game/" target="_blank" rel="noopener">VIEW ↗</a></td></tr>
+    <tr><td><strong>This admin page</strong><div class="sub">Intentionally not tracked — admin visits shouldn't count</div></td><td class="muted-ok">No tracking</td><td><a class="rowbtn" href="/admin/">REFRESH ↗</a></td></tr>
+  </table>
+
+  <h2 class="section">One-time setup checklist</h2>
+  <div class="checklist" id="checklist">
+    <label><input type="checkbox" data-key="gtmTag"><span><strong>In Tag Manager:</strong> open container <strong>GTM-NDV2B8FX</strong> at <a href="https://tagmanager.google.com/" target="_blank" rel="noopener">tagmanager.google.com</a>, add a **Google tag / GA4 Configuration** tag with your Measurement ID, trigger = <em>All Pages</em>.</span></label>
+    <label><input type="checkbox" data-key="gaStream"><span><strong>In Google Analytics:</strong> create the Web data stream for this site's domain under Admin → Data streams (this gives you the <strong>G-…</strong> Measurement ID used above).</span></label>
+    <label><input type="checkbox" data-key="publish"><span><strong>Submit &amp; publish</strong> the Tag Manager container (top-right “Submit” button) so the tag goes live on the site.</span></label>
+    <label><input type="checkbox" data-key="test"><span><strong>Test:</strong> open your site, then check **Reports → Realtime** in Analytics — you should appear as 1 active user. Tick this only when you can see yourself.</span></label>
+  </div>
+
+  <div class="note">
+    📊 <strong>Umami needs no publishing step</strong> — its script (installed on the portfolio and game pages) starts recording page views as soon as this deploy is live, and the Umami dashboard above is the fastest place to check your visitor numbers. GTM still needs its one-time publish from the checklist below.
+    <br><br>
+    🔒 <strong>About this page’s privacy:</strong> this admin page is public at <strong>/admin/</strong>, but it contains no visitor data itself —
+    every number sits behind your Google login in Analytics. Bookmark this address; anyone opening it only sees these shortcuts.
+    Numbers start flowing once the checklist above is complete (nothing is recorded retroactively), and your own visits count too
+    unless you add an internal-traffic exclusion for your home IP in Analytics (Admin → Data streams → Configure tag settings).
+  </div>
+
+</main>
+
+<footer>Extreme Boost Racing · Traffic Control · Container GTM-NDV2B8FX · <span id="year"></span></footer>
+
+<script>
+  document.getElementById('year').textContent = new Date().getFullYear();
+
+  var copyBtn = document.getElementById('copyGtm');
+  if (copyBtn) copyBtn.addEventListener('click', function () {
+    function done() { copyBtn.textContent = 'COPIED ✓'; setTimeout(function () { copyBtn.textContent = 'COPY ID'; }, 1500); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText('GTM-NDV2B8FX').then(done, done);
+    else done();
+  });
+
+  var KEY = 'adminSetupChecklist';
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { saved = {}; }
+  document.querySelectorAll('#checklist input[type="checkbox"]').forEach(function (cb) {
+    if (saved[cb.dataset.key]) { cb.checked = true; cb.parentElement.classList.add('done'); }
+    cb.addEventListener('change', function () {
+      cb.parentElement.classList.toggle('done', cb.checked);
+      saved[cb.dataset.key] = cb.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+    });
+  });
+</script>
+
+</body>
+</html>
