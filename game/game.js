@@ -1,12 +1,12 @@
-/* EXTREME BOOST RACING - 8 MILES (2 LAPS, CIRCULAR CIRCUIT)
+/* EXTREME BOOST RACING - 10 MILES (2 LAPS, CIRCULAR CIRCUIT)
    Lightweight Three.js arcade racer: procedural road, 8 environments,
    obstacle/boost/scoring systems, HTML HUD. Delta-time based. */
 
 // ---------- Constants ----------
-const TOTAL_MILES = 8;
+const TOTAL_MILES = 10;
 const METERS_PER_MILE = 400;              // arcade scale: race length = TOTAL_MILES * METERS_PER_MILE units
 const TOTAL_DIST = TOTAL_MILES * METERS_PER_MILE;
-const LAP_DIST = 1600; // one lap = 4 miles; the race is 2 laps = 8 miles on a closed circular circuit
+const LAP_DIST = 2000; // one lap = 5 miles; the race is 2 laps = 10 miles on a closed circular circuit
 const ROAD_WIDTH = 25;
 const ROAD_HALF = ROAD_WIDTH / 2;
 const LANE_X = [-10, -5, 0, 5, 10]; // 5 wide racing lanes (5 units apart) -- roomy, not narrow/congested
@@ -73,7 +73,8 @@ let mpMode = false; // true while a multiplayer race/lobby is active (set by mul
 let mpHumanCount = 0;
 const MP_SEAT_COLORS = [0xff5030, 0x2f7de1, 0xf4d03f, 0x28b463, 0xaf7ac5, 0xf39c12]; // seats: 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange
 let mpFly = null; // local fly-off state when an MP opponent hits you (see startPlayerFlyOff)
-let slideCapped = false, driftHoldTimer = 0; // slide LV2 top-up: once topped to LV2 by sliding, slide-source charging pauses until spent
+let slideCapped = false, driftHoldTimer = 0; // slide LV2 cap: slide-source charging fills only to LV2 until boost is spent
+let flightUphill = false; // was this flight launched off an uphill? (flight boost ladder, set at take-off)
 let driftYawSmooth = 0; // smoothed visual slide yaw while brake+turn drifting
 let driftLatVel = 0; // inertia: sideways slide momentum (builds in a drift, decays after release)
 let camXSmooth = null;
@@ -99,9 +100,9 @@ function roadY(d) {
   // Integer harmonics over one lap: elevation and slope match perfectly at the start/finish seam (circular road).
   const ld = lapFloat(d);
   const a = (ld / LAP_DIST) * Math.PI * 2;
-  return 3.5 * Math.sin(2 * a) + 1.8 * Math.sin(5 * a + 0.8) + jumpBump(ld);
+  return 4.2 * Math.sin(2 * a) + 1.2 * Math.sin(4 * a + 0.8) + jumpBump(ld); // longer, gentler uphills: dominant wave spans half a lap (~1000 units) so climbs stretch far enough to slide mid-uphill
 }
-const JUMPS = [320, 560, 800, 1020, 1240, 1460]; // ramp jumps per lap (repeat every lap on the circular circuit)
+const JUMPS = [320, 560, 800, 1020, 1240, 1460, 1680, 1900]; // ramp jumps per lap (repeat every lap on the circular circuit)
 function jumpBump(d) {
   let h = 0;
   for (const c of JUMPS) {
@@ -118,7 +119,7 @@ function jumpBump(d) {
   return h;
 }
 function trackPointAtAngle(a) {
-  const R = 255 + 38 * Math.sin(2 * a + 0.7) + 22 * Math.sin(3 * a + 2.1) + 10 * Math.sin(5 * a + 4.0);
+  const R = 318 + 48 * Math.sin(2 * a + 0.7) + 28 * Math.sin(3 * a + 2.1) + 12 * Math.sin(5 * a + 4.0); // mean radius scaled so lap circumference ~= LAP_DIST (2000)
   return { x: R * Math.sin(a), z: R * Math.cos(a) };
 }
 function trackPoint(d, lat) {
@@ -746,9 +747,9 @@ const playerGhost = { group: car, tailMat: playerTailMat, glowMat: boostGlowMat,
 const skidMarks = [];
 let skidIdx = 0, skidTimer = 0;
 (function buildSkidMarks() {
-  const geo = new THREE.PlaneGeometry(0.7, 3.2); // wider/longer scratches
+  const geo = new THREE.PlaneGeometry(0.55, 2.6); // subtle scratches
   for (let i = 0; i < 160; i++) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.68, depthWrite: false });
+    const mat = new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.5, depthWrite: false });
     mat.polygonOffset = true; mat.polygonOffsetFactor = -1;
     const mesh = new THREE.Mesh(geo, mat);
     mesh.rotation.x = -Math.PI / 2;
@@ -769,7 +770,7 @@ function dropSkidMarks(dt) {
     const tpSkid = trackPoint(rearDist, playerX + off);
     m.mesh.position.set(tpSkid.x, roadY(rearDist) + 0.05, tpSkid.z);
     m.mesh.rotation.set(-Math.PI / 2, 0, car.rotation.y); // scratches aligned with actual travel/slide direction
-    m.mesh.material.opacity = 0.68;
+    m.mesh.material.opacity = 0.5;
     m.mesh.visible = true;
   });
 }
@@ -1351,7 +1352,7 @@ function initAudio() {
   pass.connect(pf); pf.connect(passGain); passGain.connect(audioCtx.destination);
   pass.start();
   const skid = audioCtx.createBufferSource(); skid.buffer = buf; skid.loop = true;
-  const sf = audioCtx.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 2600; sf.Q.value = 2.2;
+  const sf = audioCtx.createBiquadFilter(); sf.type = 'bandpass'; sf.frequency.value = 1400; sf.Q.value = 0.8; // soft tyre hiss, not a screech
   skidGain = audioCtx.createGain(); skidGain.gain.value = 0;
   skid.connect(sf); sf.connect(skidGain); skidGain.connect(audioCtx.destination);
   skid.start();
@@ -1370,7 +1371,7 @@ function updateAudio() {
     const passVol = soundLive && state === 'playing' ? Math.max(0, 1 - nearestGap / 55) * 0.055 : 0; // nearby cars louder, distant cars quieter
     passGain.gain.setTargetAtTime(passVol, t, 0.08);
   }
-  if (skidGain) skidGain.gain.setTargetAtTime(soundLive && state === 'playing' && isDrifting() ? 0.12 : 0, t, 0.05); // different sliding sound while brake+turn drifting
+  if (skidGain) skidGain.gain.setTargetAtTime(soundLive && state === 'playing' && isDrifting() && speed > 20 ? 0.045 : 0, t, 0.08); // quiet sliding sound only at real drift speeds
 }
 function crashSound() {
   if (!audioCtx || !soundOn) return;
@@ -1431,7 +1432,7 @@ function resetRace() {
   steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
   driveLevel = 1; levelTimer = 0; boostEnergy = 0;
   playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; driftYawSmooth = 0; driftLatVel = 0; playerThirdTimer = 0; playerThirdUsed = false; slideCapped = false; driftHoldTimer = 0;
-  carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0;
+  carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0; flightUphill = false;
   const startHeading = trackPoint(0, 0).yaw; // one shared heading for the whole grid (loop tangent at the start line)
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
   const tpStart = trackPoint(0, playerX); car.position.set(tpStart.x, carAbsY, tpStart.z);
@@ -1655,7 +1656,7 @@ function applyZone(idx) {
 let lastGaugeKey = '';
 function updateRocketGauge(force) {
   const lvl = Math.max(0, Math.min(3, boostCharge));
-  const key = lvl + '|' + (boostActive ? boostLevelActive : 0) + '|' + Math.round(boostEnergy * 20);
+  const key = lvl + '|' + (boostActive ? boostLevelActive : 0) + '|' + Math.round(boostEnergy * 100); // fine steps: the fill visibly creeps up
   if (!force && key === lastGaugeKey) return;
   lastGaugeKey = key;
   // Big rocket fills with red from the bottom as boost charges (0..3 levels)
@@ -1667,6 +1668,8 @@ function updateRocketGauge(force) {
   const heldLvl = boostActive ? 0 : lvl; // fuel is spent while boosting
   if (lo) lo.setAttribute('stop-opacity', heldLvl >= 3 ? 1 : heldLvl === 2 ? 0.72 : heldLvl === 1 ? 0.45 : 0.35);
   if (hi) hi.setAttribute('stop-opacity', heldLvl >= 3 ? 0.35 : heldLvl === 2 ? 0.22 : 0.14);
+  const rocketIcon = document.querySelector('#rocketGauge .rocket-icon');
+  if (rocketIcon) rocketIcon.style.filter = boostActive ? '' : `drop-shadow(0 6px 18px rgba(255, 42, 42, ${(0.25 + 0.75 * fill).toFixed(2)}))`; // glow grows as charge builds
   $('rocketLevelLabel').textContent = 'LV ' + (boostActive ? boostLevelActive : lvl);
   $('rocketState').textContent = boostActive ? 'BOOSTING!' : (lvl > 0 ? 'READY - SPACE' : 'CHARGE BOOST');
   $('rocketGauge').classList.toggle('boosting', boostActive);
@@ -1735,15 +1738,16 @@ resize();
 const clock = new THREE.Clock();
 const camTargetFov = { v: 68 };
 
-function addBoostEnergy(amount) {
-  if (boostCharge >= 3) { boostEnergy = Math.min(boostEnergy + amount, 0.99); return; }
-  boostEnergy += amount;
-  while (boostEnergy >= 1 && boostCharge < 3) {
-    boostEnergy -= 1;
-    boostCharge++;
-    maxBoostLevel = Math.max(maxBoostLevel, boostCharge);
-  }
-  if (boostCharge >= 3 && boostEnergy > 0.99) boostEnergy = 0.99;
+function addBoostEnergy(amount, cap) {
+  // Slow, steady charging. cap (default 3) limits the TOTAL charge+fraction this source may
+  // reach; if already at/above the cap (e.g. charge from hits) nothing is taken away.
+  const lim = cap == null ? 3 : cap;
+  const current = boostCharge + boostEnergy;
+  if (current >= lim) return;
+  const total = Math.min(lim, current + amount);
+  boostCharge = Math.min(lim, Math.floor(total));
+  boostEnergy = total - boostCharge;
+  if (boostCharge > maxBoostLevel) maxBoostLevel = boostCharge;
 }
 
 function flashDeduction(cls) {
@@ -1770,7 +1774,7 @@ function updateCar(dt) {
   playerX += steerSmooth * lateralSpeed * (grounded ? 1 : 0.55) * controlFactor * dt;
   playerX += playerLatVel * dt;
   if (isDrifting()) {
-    const slideTargetVel = steerSmooth * speed * 0.35; // momentum builds toward the turn direction (left turn -> slide left)
+    const slideTargetVel = steerSmooth * speed * 0.18; // momentum builds gently toward the turn direction (left turn -> slide left)
     driftLatVel += (slideTargetVel - driftLatVel) * dampFactor(6, dt);
   } else {
     driftLatVel *= Math.exp(-2.5 * dt); // inertia: the slide carries on briefly after brake/turn is released
@@ -1811,21 +1815,16 @@ function updateCar(dt) {
   // Controlled driving charges boost: accelerating, braking, and turning all add energy.
   // README §10: shoulder penalties take priority -- driving charge must not offset the drain while off-road.
   if (!isOffroad) {
-    if (keys.accel) addBoostEnergy(dt * 0.04); // plain accelerating only trickles boost
+    if (keys.accel) addBoostEnergy(dt * 0.015); // plain accelerating only trickles boost
     if (isDrifting()) {
       driftHoldTimer += dt;
-      if (driftHoldTimer >= 0.35 && boostCharge < 2) { // qualifying slide (0.35s of drift) tops charge up to LV2, once until spent
-        boostCharge = 2; boostEnergy = 0; slideCapped = true;
-        maxBoostLevel = Math.max(maxBoostLevel, 2);
-        updateRocketGauge(true); flashDeduction('deduct-hit');
-      }
+      if (driftHoldTimer >= 0.35) slideCapped = true; // qualifying slide: from here, slide-source charging fills slowly to an LV2 cap (no instant jump)
     } else driftHoldTimer = 0;
-    if (!slideCapped) { // while slide-capped at LV2, brake/turn/drift charging pauses (no stacking past LV2 from sliding)
-      if (keys.brake && speed > 20) addBoostEnergy(dt * 0.22);
-      if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostEnergy(dt * 0.18);
-      if (isDrifting()) addBoostEnergy(dt * 0.3); // brake + side-turn slide: extra boost for the slide
-    }
-    if (!grounded && speed > 10) addBoostEnergy(dt * 0.25); // flight itself charges boost
+    const slideCap = slideCapped ? 2 : 3; // sliding can fill to LV2 max until boost is spent; hits/other sources can still reach LV3
+    if (keys.brake && speed > 20) addBoostEnergy(dt * 0.08, slideCap);
+    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostEnergy(dt * 0.06, slideCap);
+    if (isDrifting()) addBoostEnergy(dt * 0.1, slideCap); // brake + side-turn slide: extra boost for the slide (combined drift ≈0.24/s)
+    if (!grounded && speed > 10) addBoostEnergy(dt * 0.1); // flight itself charges boost slowly
   }
   if (boostCharge < 2) slideCapped = false; // spending/losing boost below LV2 re-arms slide charging
 
@@ -1848,7 +1847,7 @@ function updateCar(dt) {
   // releasing the accelerator coasts down naturally at 16/s instead of stopping dead (README §9)
   let rate;
   if (speed < target) rate = boostActive ? 48 : LEVEL_RATES[driveLevel]; // same acceleration in every environment
-  else rate = keys.brake ? (isDrifting() ? 55 : 90) : (keys.accel ? 55 : 16); // braking responsive, but scrub slower mid-slide so the slide lasts
+  else rate = keys.brake ? (isDrifting() ? 14 : 90) : (keys.accel ? 55 : 16); // brake+slide scrubs only a little speed (the slide holds); plain braking stays responsive
   if (speed < target) speed = Math.min(target, speed + rate * dt);
   else speed = Math.max(target, speed - rate * dt);
 
@@ -1869,7 +1868,7 @@ function updateCar(dt) {
     vy = slopeNow * Math.max(speed, 0);
     carAbsY += vy * dt;
     if (carAbsY > surfY + 0.02 && vy > 0.5) {
-      grounded = false; airTime = 0; // launched off a crest — ballistic flight
+      grounded = false; airTime = 0; flightUphill = slopeNow > 0.015; // launched off a crest — remember if this flight took off uphill
     } else {
       carAbsY = surfY;
     }
@@ -1879,13 +1878,17 @@ function updateCar(dt) {
     carAbsY += vy * dt;
     if (carAbsY <= surfY) {
       carAbsY = surfY; grounded = true; landTimer = 0.3;
-      if (airTime > 0.9) addBoostEnergy(1); // big flight earns a full boost charge on landing
+      if (airTime > 0.25) { // flight boost ladder: one flight tops you to LV1; if you already hold LV1 the next tops to LV2; LV3 only from LV2 + an uphill flight; otherwise LV1 power only
+        const flightCap = (boostCharge >= 2 && flightUphill) ? 3 : (boostCharge >= 1 ? 2 : 1);
+        if (boostCharge + boostEnergy < flightCap) { boostCharge = flightCap; boostEnergy = 0; maxBoostLevel = Math.max(maxBoostLevel, flightCap); updateRocketGauge(true); }
+      }
+      flightUphill = false;
       if (airTime > 0.25) landSound();
       airTime = 0; vy = 0;
     }
   }
   car.position.set(tpNow.x, carAbsY, tpNow.z);
-  const targetRoll = -steerSmooth * (isDrifting() ? 0.16 : 0.08); // body rolls harder while sliding
+  const targetRoll = -steerSmooth * (isDrifting() ? 0.12 : 0.08); // body rolls slightly harder while sliding
   car.rotation.z += (targetRoll - car.rotation.z) * dampFactor(8, dt);
   const targetPitch = grounded
     ? -Math.atan(slopeNow) * 0.8 + (keys.accel ? -0.012 : keys.brake ? 0.02 : 0)
@@ -1898,8 +1901,8 @@ function updateCar(dt) {
     spinAngle += (nearest - spinAngle) * dampFactor(4, dt);
   }
   const headingNow = tpNow.yaw;
-  const driftTargetYaw = isDrifting() ? -steerSmooth * 0.3 : 0; // nose into the turn, rear steps out (stronger slide angle)
-  driftYawSmooth += (driftTargetYaw - driftYawSmooth) * dampFactor(6, dt);
+  const driftTargetYaw = isDrifting() ? -steerSmooth * 0.16 : 0; // nose into the turn, rear steps out (subtle, natural slide angle)
+  driftYawSmooth += (driftTargetYaw - driftYawSmooth) * dampFactor(4, dt); // eases in/out instead of snapping
   car.rotation.y = headingNow - steerSmooth * 0.07 + spinAngle + driftYawSmooth;
   playerLatVelNow = dt > 0 ? (playerX - pxBefore) / dt : 0;
   dropSkidMarks(dt); // leave slide scratches while brake+turn drifting
@@ -1911,7 +1914,7 @@ function updateCar(dt) {
   const glowTarget = boostActive ? 0.55 : 0;
   boostGlowMat.opacity += (glowTarget - boostGlowMat.opacity) * dampFactor(10, dt);
   boostLight.intensity += ((boostActive ? 2.2 : 0) - boostLight.intensity) * dampFactor(8, dt);
-  camTargetFov.v = boostActive ? 73 : (isDrifting() ? 71 : 68); // subtle FOV kick while sliding
+  camTargetFov.v = boostActive ? 73 : (isDrifting() ? 69.5 : 68); // barely-there FOV widening while sliding
 
   if (boostActive) {
     boostTimeLeft -= dt;
@@ -1984,13 +1987,13 @@ function updateCamera(dt, t) {
   const cy = roadY(playerDist);
   const backDist = 11.5 + camAirBlend * 2.5; // closer chase distance along the track tangent
   const targetCamX = tpCam.x - tpCam.tx * backDist, targetCamZ = tpCam.z - tpCam.tz * backDist;
-  camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(isDrifting() ? 5 : 8, dt); // longer lag while sliding = cinematic swing behind the car
-  camZSmooth = camZSmooth === null ? targetCamZ : camZSmooth + (targetCamZ - camZSmooth) * dampFactor(isDrifting() ? 5 : 8, dt);
+  camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(isDrifting() ? 6.5 : 8, dt); // longer lag while sliding = cinematic swing behind the car
+  camZSmooth = camZSmooth === null ? targetCamZ : camZSmooth + (targetCamZ - camZSmooth) * dampFactor(isDrifting() ? 6.5 : 8, dt);
   let camX = camXSmooth, camZ = camZSmooth;
   // Follow the car into the air: raise the camera with its height while airborne
   const clearance = Math.max(0, carAbsY - cy);
   camAirBlend += (Math.min(1, clearance / 4) - camAirBlend) * dampFactor(5, dt);
-  const targetCamY = cy + 4.9 - (isDrifting() ? 0.6 : 0) + clearance * 0.85; // closer camera, dips low while sliding
+  const targetCamY = cy + 4.9 - (isDrifting() ? 0.25 : 0) + clearance * 0.85; // closer camera, dips slightly while sliding
   camYSmooth = camYSmooth === null ? targetCamY : camYSmooth + (targetCamY - camYSmooth) * dampFactor(5, dt);
   let camY = camYSmooth;
   if (isOffroad && speed > 5) camY += Math.sin(performance.now() * 0.045) * 0.045;
@@ -2001,7 +2004,7 @@ function updateCamera(dt, t) {
     camX += (Math.random() - 0.5) * s;
     camY += (Math.random() - 0.5) * s;
   }
-  const tpAhead = trackPoint(playerDist + 28, playerX * 0.85 + driftLatVel * 0.35); // look into the slide direction (cinematic pan)
+  const tpAhead = trackPoint(playerDist + 28, playerX * 0.85 + driftLatVel * 0.2); // look gently into the slide direction
   const lookX = tpAhead.x, lookY = cy + 1.6 + clearance * 0.75, lookZ = tpAhead.z;
   if (menuBlend < 1) {
     const ma = Math.sin(t * 0.25) * 0.6;

@@ -1,6 +1,6 @@
-# Extreme Boost Racing – 8 Miles (2 Laps)
+# Extreme Boost Racing – 10 Miles (2 Laps)
 
-A simple 3D browser racing game. You race 9 rival cars over 8 miles (2 laps of a circular circuit), earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and finish by rank — there is no score.
+A simple 3D browser racing game. You race 9 rival cars over 10 miles (2 laps of a circular circuit), earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and finish by rank — there is no score.
 
 Everything is made in code — road, cars, people, sounds. There are no downloaded game files and nothing to install. You only need an internet connection once, for the Three.js library.
 
@@ -46,7 +46,7 @@ Three different things must not be confused:
 1. Type your racer name. It is saved and shown on screen.
 2. Pick an environment, press CONTINUE, then START GAME.
 3. The camera sweeps smoothly from the menu view to behind your car during the 3-2-1-GO countdown. All 10 cars wait stationary, straight and parallel on the start line.
-4. Drive 2 laps (8 miles total) back to the finish gantry on the start/finish line. Crashes never end the race — a hit car flies off, vanishes, and reappears ghosted (see *Crashes and hits*).
+4. Drive 2 laps (10 miles total) back to the finish gantry on the start/finish line. Crashes never end the race — a hit car flies off, vanishes, and reappears ghosted (see *Crashes and hits*).
 5. At the finish your **rank** is shown. After 2 seconds the game automatically takes you to the environment select page. Pressing ENTER during those 2 seconds instead starts the next environment's race straight away (see *Finishing*).
 
 ## Speeds are the same everywhere
@@ -88,7 +88,7 @@ How you earn it:
 | Turn hard at speed | a small amount |
 | Brake + turn slide (drift) | tops charge up to LV2 (see below) |
 | Fly through the air | boost while airborne |
-| Land from a big jump | +1 full level |
+| Land from a flight | tops up by ladder: to LV1; to LV2 if you already hold LV1; to LV3 only if you hold LV2 **and** the flight launched uphill |
 | Hit another car | see *Crashes and hits* |
 
 How you spend it — press SPACE when you have at least LV1:
@@ -101,7 +101,7 @@ How you spend it — press SPACE when you have at least LV1:
 
 Using boost spends **all** of it, including the part-filled bit. The rocket gauge sits at the bottom-right, just above the BOOST button: faint red at LV1, brighter at LV2, full bright red at LV3. While boosting, the gauge reads empty and the timer bar under the speedometer counts down the burst.
 
-**Slide boost (LV2 top-up):** holding a brake + turn drift for ~0.35s tops your charge up to **LV2**. While that slide-earned charge is unspent, further sliding/braking/turning does not stack past LV2 — spending boost (or dropping below LV2) re-arms it. Hits can still take you to LV3.
+**Slide boost (slow fill to LV2):** holding a brake + turn drift for ~0.35s qualifies the slide, after which brake/turn/drift charging fills your charge slowly toward an **LV2 cap** (no instant jump). While that slide-capped charge is unspent, sliding alone does not stack past LV2 — spending boost (or dropping below LV2) re-arms it. Hits can still take you to LV3.
 
 **Third-place max boost (high-tier cars only):** sit continuously in **3rd position** (exactly two cars ahead of you) for **3 seconds** and you automatically get a one-time maximum boost — a full LV3 charge for the player, an activated LV3 boost for a high-tier rival. Leaving 3rd position resets the 3-second timer, and each car can earn it only **once per race**. Medium and medium-low cars never earn it. (The six high-tier cars are you and rivals 2–6.)
 
@@ -130,10 +130,10 @@ Press brake **and** turn hard together at speed, on the ground, and the car slid
 - earns extra boost while you hold it,
 - slides with **inertia**: sideways momentum builds toward the turn (brake + turn left = the car keeps sliding left) and carries on briefly after you release the brake/turn, like a real handbrake slide,
 - turns the car's nose into the slide so the rear steps out, with the body rolling,
-- drifts sideways into the turn and scrubs speed more gently than a straight brake, so the slide lasts,
+- drifts sideways into the turn and scrubs only a little speed while sliding (plain braking still stops you quickly), so the slide holds instead of killing your speed,
 - drops dark skid scratch marks from the rear wheels, aligned with the slide direction,
-- plays a tyre screech sound that you only hear while sliding,
-- shifts the camera against the turn, dips it low, widens the view slightly, and pans the look direction into the slide — a cinematic chase view that follows the slide.
+- plays a quiet tyre hiss that you only hear while sliding at speed,
+- shifts the camera gently against the turn, dips it slightly, widens the view a touch, and pans the look direction into the slide — a calm cinematic chase view that follows the slide without swinging around.
 
 Simply tapping brake or simply turning is not a drift — you need both together at speed.
 
@@ -151,7 +151,7 @@ If you drive past the outer lane onto the shoulder:
 - Ramps launch the car into the air with simple, believable flying and landing.
 - While you are airborne, the whole race slows smoothly to 0.45× — you, the rivals, physics, collisions, and timers together — then eases back to full speed on landing. The sky, plane, and sounds keep running normally.
 - The camera rises and follows your height in the air.
-- Big jumps pay +1 boost charge when you land.
+- Landing from a flight pays boost by ladder: first flight tops you to LV1, a following flight with LV1 held tops you to LV2, and LV3 requires holding LV2 and launching the flight uphill — otherwise flights only ever give LV1 power.
 - Rivals jump the same ramps the same way.
 
 ## Steering and camera
@@ -162,7 +162,7 @@ If you drive past the outer lane onto the shoulder:
 
 ## Finishing, rank, and results
 
-- The race finishes at exactly 8 miles (2 laps of the circular circuit). There is no crash-based game over — collisions always recover.
+- The race finishes at exactly 10 miles (2 laps of the circular circuit). There is no crash-based game over — collisions always recover.
 - Your live position (1st–10th) is shown continuously, worked out from real race distance. Overtakes are counted for the results tally only (once per overtake) and give no points — **there is no score in this game at all**. The only result is your rank.
 - The **live race map** on the right side shows the whole race as one tall vertical bar from **START (bottom)** to **FINISH (top)**, anchored above the rocket gauge so the two never overlap: a dot for every car in its own colour (you are the big red dot) travelling upward, a fill rising from the bottom for your progress, and a percentage — updated continuously. (The map is beside the rocket gauge, not over it.)
 - The results screen shows your racer name, environment name, finishing position (**P1–P10**), overtakes, distance, and highest boost level reached — no score row.
@@ -226,7 +226,7 @@ In every environment you will also find: all scenery types (trees, mountains, ro
 | Boost | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s (multiplies each car's own tier top) |
 | Ghost / respawn | Ghost 3s · you reappear ~1.35s after being hit · hit rivals fly off (~0.8s), vanish, ghost-return behind the landing spot |
 | Slow motion | 0.45× while airborne |
-| Ramps at (every lap) | 320 · 560 · 800 · 1020 · 1240 · 1460 of 1600 units |
+| Ramps at (every lap) | 320 · 560 · 800 · 1020 · 1240 · 1460 · 1680 · 1900 of 2000 units |
 | After finishing | Rank shown for 2s → environment select page (ENTER skips ahead to the next environment's race) |
 
 ## Files

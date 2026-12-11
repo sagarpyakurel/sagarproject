@@ -32,7 +32,7 @@ Add **online multiplayer racing for 2–6 players** to the existing single-playe
 | 6 | READY meaning | **READY appears only after loading is finished.** It means “loaded and prepared”. There is no separate lobby-ready step. |
 | 7 | Car colours/plates | **By seat:** Seat 1 captain = red “1”, Seat 2 = blue “2”, Seat 3 = yellow “3” *(Default)*. The local car recolours to your seat at race start. Floating **name tags** above opponents, tinted in seat colour. |
 | 8 | Multiplayer speeds | **All human cars are high tier: top speed 62**, identical acceleration/boost/drive-stage rules. Single-player tiers (medium, medium-low rivals) do not exist in multiplayer. |
-| 9 | Slide boost rule | A qualifying slide (brake + turn drift held ~0.35s, *Default*) **tops charge up to at least LV2**. Repeated slides while that boost is unspent do not raise the slide portion above LV2. Hits and normal charging can still reach LV3. Spending boost (activating) re-arms slide charging. **Applies everywhere — single-player too.** |
+| 9 | Slide boost rule | A qualifying slide (brake + turn drift held ~0.35s, *Default*) **fills charge slowly toward an LV2 cap** (no instant jump). Repeated slides while that boost is unspent do not raise the slide portion above LV2. Hits and normal charging can still reach LV3. Spending boost (activating) re-arms slide charging. **Applies everywhere — single-player too.** |
 | 10 | Hit authority | The **captain arbitrates** (changed during implementation — see below): only the captain’s client runs contact detection (same approach logic: behind-and-closing, or who steered into whom) from one consistent viewpoint and broadcasts one HIT event with a unique id; striker gains +2 activated, victim loses 1 and flies off. | Striker-decides was tested first and raced: each client sees its own exact position vs the other’s lagged interpolation, so *both* could believe they were behind/closing and both claimed striker. One viewpoint cannot disagree with itself. |
 | 11 | Slow-motion | If **any** human car is airborne, the whole simulation slows to **0.45× for everyone** (from broadcast airborne state, tightened by launch/land events). |
 | 12 | Pause in multiplayer | **No race pause.** ESC opens a small menu (Resume = close it, Leave Room = exit). The race keeps running for everyone, including you locally. No audio suspend on this menu (the race is live). |
@@ -140,7 +140,7 @@ Browser A (captain) ──WebRTC data── Browser B
 - **Slow-mo agreement:** airborne flags in snapshots plus immediate launch/land events
   drive a shared desired timescale (0.45× if any human airborne, else 1×), eased with
   the existing `dampFactor` so all clients settle to the same speed within a frame or two.
-- **Finish/rank:** a client finishes when its own distance reaches 8 miles (2 laps); it also
+- **Finish/rank:** a client finishes when its own distance reaches 10 miles (2 laps); it also
   records others’ FINISH events (with synced timestamps). Rank at own finish =
   1 + count of players already finished; pending players are ranked behind by distance
   when the captain finalizes (all finished, disconnected, or a finalize timeout).
@@ -172,7 +172,7 @@ Browser A (captain) ──WebRTC data── Browser B
 | `state` | each → all | snapshot (Section 6) | ~15×/sec during race |
 | `airborne` | each → all | `on/off` | launch/land transitions |
 | `hit` | striker → all | `id, strikerSeat, victimSeat, kind` | contact (once per hit) |
-| `finish` | each → all | `seat, atTime` | crossing 8 miles |
+| `finish` | each → all | `seat, atTime` | crossing 10 miles |
 | `final` | captain → all | ordered ranks | all finished/disconnected |
 | `leave` | any → all | `seat` | voluntary leave |
 | `ping/pong` | guest ↔ captain | timestamps | clock sync, ~1×/sec in race |
@@ -207,7 +207,7 @@ Snow behind a progress view; all-loaded state reached on every screen.
 ### Phase 4 — Race sync core, 2 players
 Spawn (Section 7), synced countdown, own-car simulation unchanged, state broadcast +
 interpolation for the opponent, name tags, live map with 2 dots. *Gate:* two tabs
-drive the full 8 miles (2 laps) together — jumping, boosting, drifting visibly on the other
+drive the full 10 miles (2 laps) together — jumping, boosting, drifting visibly on the other
 screen — with no teleporting or positional fighting.
 
 ### Phase 5 — Rule parity
