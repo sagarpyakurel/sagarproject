@@ -28,8 +28,6 @@
       </div>
 
       <div class="hud-tr">
-        <div class="hud-label">SCORE</div>
-        <div id="hudScore">0</div>
         <div class="hud-tr-btns">
           <button id="hudSoundBtn" class="icon-btn" type="button" aria-label="Toggle sound">&#128266;</button>
           <button id="pauseBtn" class="icon-btn" type="button" aria-label="Pause">&#10074;&#10074;</button>
@@ -84,17 +82,17 @@
     <!-- Level select (after racer name) -->
     <div id="levelSelect" class="overlay hidden">
       <div class="menu-card small">
-        <h2>SELECT LEVEL</h2>
-        <p class="how-note">Higher levels start in tougher worlds — and your car gets faster too.</p>
+        <h2>SELECT YOUR WORLD</h2>
+        <p class="how-note">Every world races at the same speed — pick the look you like.</p>
         <div class="level-grid">
-          <button class="level-btn" type="button" data-level="1"><span class="lvl-num">LV 1</span><span class="lvl-name">Countryside</span><span class="lvl-tag">Very Easy</span></button>
-          <button class="level-btn" type="button" data-level="2"><span class="lvl-num">LV 2</span><span class="lvl-name">Forest</span><span class="lvl-tag">Easy</span></button>
-          <button class="level-btn" type="button" data-level="3"><span class="lvl-num">LV 3</span><span class="lvl-name">Desert</span><span class="lvl-tag">Medium</span></button>
-          <button class="level-btn" type="button" data-level="4"><span class="lvl-num">LV 4</span><span class="lvl-name">Mountain</span><span class="lvl-tag">Challenging</span></button>
-          <button class="level-btn" type="button" data-level="5"><span class="lvl-num">LV 5</span><span class="lvl-name">Snow</span><span class="lvl-tag">Hard</span></button>
-          <button class="level-btn" type="button" data-level="6"><span class="lvl-num">LV 6</span><span class="lvl-name">Tropical</span><span class="lvl-tag">Harder</span></button>
-          <button class="level-btn" type="button" data-level="7"><span class="lvl-num">LV 7</span><span class="lvl-name">Sunset City</span><span class="lvl-tag">Expert</span></button>
-          <button class="level-btn" type="button" data-level="8"><span class="lvl-num">LV 8</span><span class="lvl-name">Neon Night</span><span class="lvl-tag">Extreme</span></button>
+          <button class="level-btn" type="button" data-level="1"><img class="world-thumb" src="images/worlds/countryside.jpg" alt="Countryside world preview" loading="eager"><span class="lvl-name">Countryside</span></button>
+          <button class="level-btn" type="button" data-level="2"><img class="world-thumb" src="images/worlds/forest.jpg" alt="Forest world preview" loading="eager"><span class="lvl-name">Forest</span></button>
+          <button class="level-btn" type="button" data-level="3"><img class="world-thumb" src="images/worlds/desert.jpg" alt="Desert world preview" loading="eager"><span class="lvl-name">Desert</span></button>
+          <button class="level-btn" type="button" data-level="4"><img class="world-thumb" src="images/worlds/mountain.jpg" alt="Mountain world preview" loading="eager"><span class="lvl-name">Mountain</span></button>
+          <button class="level-btn" type="button" data-level="5"><img class="world-thumb" src="images/worlds/snow.jpg" alt="Snow world preview" loading="eager"><span class="lvl-name">Snow</span></button>
+          <button class="level-btn" type="button" data-level="6"><img class="world-thumb" src="images/worlds/tropical.jpg" alt="Tropical world preview" loading="eager"><span class="lvl-name">Tropical</span></button>
+          <button class="level-btn" type="button" data-level="7"><img class="world-thumb" src="images/worlds/sunset-city.jpg" alt="Sunset City world preview" loading="eager"><span class="lvl-name">Sunset City</span></button>
+          <button class="level-btn" type="button" data-level="8"><img class="world-thumb" src="images/worlds/neon-night.jpg" alt="Neon Night world preview" loading="eager"><span class="lvl-name">Neon Night</span></button>
         </div>
         <div class="menu-btns">
           <button id="levelContinueBtn" class="btn btn-primary" type="button">CONTINUE &#9654;</button>
@@ -106,14 +104,14 @@
     <div id="mainMenu" class="overlay hidden">
       <div class="menu-card">
         <h1 class="game-title">EXTREME BOOST<br />RACING</h1>
-        <p class="game-subtitle">3 MILES &bull; 8 LEVELS &bull; ONE EPIC DRIVE</p>
+        <p class="game-subtitle">3 MILES &bull; 8 WORLDS &bull; ONE EPIC DRIVE</p>
         <p id="menuRacer" class="best-score"></p>
         <p id="menuLevel" class="best-score"></p>
         <div class="menu-btns">
           <button id="startBtn" class="btn btn-primary" type="button">&#9654; START GAME</button>
           <button id="howBtn" class="btn btn-secondary" type="button">HOW TO PLAY</button>
           <button id="soundBtn" class="btn btn-secondary" type="button">&#128266; SOUND: ON</button>
-          <button id="changeLevelBtn" class="btn btn-secondary" type="button">CHANGE LEVEL</button>
+          <button id="changeLevelBtn" class="btn btn-secondary" type="button">CHANGE WORLD</button>
         </div>
       </div>
     </div>
@@ -153,8 +151,7 @@
         <h2 id="endTitle">GAME OVER</h2>
         <div class="end-stats">
           <div class="end-stat"><span class="hud-label">RACER</span><span id="endRacer">RACER</span></div>
-          <div class="end-stat"><span class="hud-label">LEVEL</span><span id="endLevel">LEVEL 1</span></div>
-          <div class="end-stat"><span class="hud-label">FINAL SCORE</span><span id="endScore">0</span></div>
+          <div class="end-stat"><span class="hud-label">ENVIRONMENT</span><span id="endLevel">Countryside</span></div>
           <div class="end-stat"><span class="hud-label">DISTANCE</span><span id="endDist">0.00 MI</span></div>
           <div class="end-stat"><span class="hud-label">CARS OVERTAKEN</span><span id="endObstacles">0</span></div>
           <div class="end-stat"><span class="hud-label">HIGHEST BOOST LV</span><span id="endBoostLv">1</span></div>

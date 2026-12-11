@@ -12,8 +12,8 @@ const LANE_X = [-10, -5, 0, 5, 10]; // 5 wide racing lanes (5 units apart) -- ro
 const CHUNK_LEN = 40;
 const CHUNK_COUNT = 24;
 const LEVEL_RATES = [0, 36, 50, 62];       // acceleration rate per speed level (snappy but still progressive)
-function speedCapacity() { return 44 + (gameLevel - 1) * 4.5; } // ONE top-speed capacity for every car: slow on Level 1, gradually faster on higher levels (44 -> 75.5)
-const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // the player steps up through 60% / 80% / 100% of the shared capacity
+function speedCapacity() { return 62; } // FIXED high-tier top speed in EVERY environment -- speed never depends on the selected world
+const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // player (a high-tier car) steps up through 60% / 80% / 100% of the fixed high top speed
 function levelTop(dl) { return speedCapacity() * (LEVEL_FRACTIONS[dl] || 1); }
 const BOOST_MUL = [0, 1.25, 1.45, 1.65];   // boost multipliers for rocket levels 1..3 (controllable, not extreme)
 const BOOST_TIME = [0, 2, 3, 5];           // seconds per boost level
@@ -46,7 +46,6 @@ const $ = (id) => document.getElementById(id);
 const wrap = $('gameWrap');
 const hud = $('hud');
 const hudSpeed = $('hudSpeed'), hudLevel = $('hudLevel'), hudDist = $('hudDist'), hudZone = $('hudZone');
-const hudScore = $('hudScore');
 const progressFill = $('progressFill');
 const boostTimerWrap = $('boostTimerWrap'), boostTimerFill = $('boostTimerFill');
 const boostBtn = $('boostBtn');
@@ -57,7 +56,7 @@ const mainMenu = $('mainMenu'), howTo = $('howTo'), pauseMenu = $('pauseMenu'), 
 let state = 'menu'; // menu | playing | paused | over
 let finished = false;
 let playerDist = 0, playerX = 0, speed = 0;
-let scoreBonus = 0, obstaclesCrossed = 0, boostCharge = 0;
+let obstaclesCrossed = 0, boostCharge = 0;
 let boostActive = false, boostTimeLeft = 0, boostLevelActive = 0, maxBoostLevel = 1;
 let shakeT = 0;
 let zoneIndex = -1;
@@ -68,6 +67,7 @@ const keys = { accel: false, brake: false, left: false, right: false };
 let steerSmooth = 0;
 let playerLatVel = 0, yawSpinVel = 0, spinAngle = 0;
 let playerLatVelNow = 0; // actual lateral velocity this step (steering + slide), used to decide who steered into whom
+let playerThirdTimer = 0, playerThirdUsed = false; // 3s continuously in 3rd place (high tier) earns one max boost per race
 let driftYawSmooth = 0; // smoothed visual slide yaw while brake+turn drifting
 let camXSmooth = null;
 let raceCamBlend = 0; // 0 = menu camera, 1 = chase camera (sweeps during countdown)
@@ -82,6 +82,7 @@ let playerHitCd = 0;
 let driveLevel = 1, levelTimer = 0, boostEnergy = 0;
 let countdownT = 0, lastCountNum = -1;
 let respawnTimer = 0, hitDist = 0, hitLaneX = 0;
+let finishRedirectTimer = null; // 2s after results show the rank, open environment select
 let finishCounter = 0;
 
 // ---------- Road profile (continuous curves + hills) ----------
@@ -802,11 +803,11 @@ for (let i = 0; i < 9; i++) {
   competitors.push({
     group: parts.group, wheels: parts.wheels, bodyMat: parts.bodyMat, tailMat: parts.tailMat, glowMat: parts.glowMat,
     number: i + 2,
-    skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7,
-    state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: 50, targetSpeed: 50,
+    skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: i < 5 ? 1 : i < 8 ? 0.85 : 0.7, thirdTimer: 0, thirdBoostUsed: false, // rivals 2-6 high, 7-9 medium, 10 medium-low (player is the 6th high car)
+    state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: speedCapacity() * (i < 5 ? 1 : i < 8 ? 0.85 : 0.7), targetSpeed: 50,
     boostT: 0, boostCharge: 0, boostMul: 0, nextBoostIn: 3 + Math.random() * 5, braking: false, hitCd: 0,
     crashT: 0, flyT: 0, latVel: 0, yaw: 0, yawVel: 0, vy: 0, absY: 0, grounded: true, airTime: 0,
-    finished: false, finishRank: 0, leader: null, gap: Infinity, countedPass: false, ghostT: 0, respawnAt: 0, landTimer: 0, slowT: 0, approachStriker: null, prevLanePos: null
+    finished: false, finishRank: 0, leader: null, gap: Infinity, countedPass: false, ghostT: 0, respawnAt: 0, landTimer: 0, approachStriker: null, prevLanePos: null
   });
 }
 
@@ -850,7 +851,7 @@ function activateCompetitorBoost(c) {
   c.boostCharge = 0; // like the player: activating spends the whole charge
   c.boostT = BOOST_TIME[lvl];
   c.boostMul = BOOST_MUL[lvl]; // same boost multipliers as the player
-  c.speed = Math.min((c.speed || 0) + 6, speedCapacity() * c.boostMul);
+  c.speed = Math.min((c.speed || 0) + 10, (c.baseSpeed || speedCapacity()) * c.boostMul); // visible surge kick // boost multiplies this car's own tier top speed
 }
 function gainBoostCompetitor(c, amount) {
   c.boostCharge = Math.min(3, (c.boostCharge || 0) + (amount || 1));
@@ -944,8 +945,8 @@ function respawnCompetitor(c) {
       || (Math.abs(playerX - x) < 2.6 && Math.abs(playerDist - dist) < 14);
     if (blocked) continue;
     c.state = 'racing'; c.finished = false; c.dist = dist; c.laneIdx = lane; c.lanePos = x;
-    c.speed = speedCapacity() * 0.55; c.boostT = 0; c.boostMul = 0; c.nextBoostIn = 3 + Math.random() * 5; c.hitCd = 0; c.braking = false; // stored boostCharge survives: hit rivals do not lose it (README §5)
-    c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.respawnAt = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.slowT = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;
+    c.speed = (c.baseSpeed || speedCapacity()) * 0.55; c.boostT = 0; c.boostMul = 0; c.nextBoostIn = 1.5 + Math.random() * 2.5; c.hitCd = 0; c.braking = false; // stored boostCharge survives: hit rivals do not lose it (README §5)
+    c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.respawnAt = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;
     resetGroupOpacity(c.group); refreshCarMats(c);
     if (c.glowMat) c.glowMat.opacity = 0;
     c.tailMat.emissiveIntensity = 1.3;
@@ -1007,25 +1008,38 @@ function updateCompetitors(dt) {
       c.laneIdx = bestLane;
     }
 
-    let target = c.baseSpeed; // == speedCapacity(): identical top-speed capacity for every car
+    let target = c.baseSpeed; // this rival's fixed tier top speed -- same in every environment
     const slopeNowC = (roadCenterX(c.dist + 5) - roadCenterX(c.dist - 5)) / 10;
     const slopeAheadC = (roadCenterX(c.dist + 45) - roadCenterX(c.dist + 35)) / 10;
-    target *= 1 - Math.min(0.28, Math.abs(slopeAheadC - slopeNowC) * 0.9); // ease off for sharp curves
+    target *= 1 - Math.min(0.12, Math.abs(slopeAheadC - slopeNowC) * 0.45); // ease off only slightly for sharp curves (was up to -28%: rivals looked slow)
 
     if (c.boostT > 0) { c.boostT -= dt; target *= (c.boostMul || BOOST_MUL[3]); } // same boost multipliers as the player
     c.nextBoostIn -= dt;
     if (c.nextBoostIn <= 0) {
-      c.nextBoostIn = 4 + Math.random() * 5 - (c.skill - 0.82) * 8; // periodic fuel charge (skill only affects how often, never top speed)
+      c.nextBoostIn = 1.8 + Math.random() * 2.2 - (c.skill - 0.82) * 4; // frequent fuel charge (skill only affects how often, never top speed)
       c.boostCharge = Math.min(3, (c.boostCharge || 0) + 1);
-      if ((own.gap < 35 && own.gap > 8) || !c.grounded) activateCompetitorBoost(c);
+      if ((own.gap < 45 && own.gap > 6) || !c.grounded || c.speed < c.baseSpeed * 0.85) activateCompetitorBoost(c); // eager: traffic ahead, airborne, or simply below top speed
     }
     if (c.glowMat) c.glowMat.opacity += ((c.boostT > 0 ? 0.55 : 0) - c.glowMat.opacity) * dampFactor(8, dt);
 
-    if (c.slowT > 0) { c.slowT -= dt; target = Math.min(target, speedCapacity() * 0.35); } // flying-hit slow-down: capped for 2s
+    // Third-place max boost (high-tier rivals only): 3s continuously in 3rd earns an activated LV3 boost, once per race
+    if (c.tierFactor === 1) {
+      let rnk = 1 + (playerDist > c.dist ? 1 : 0);
+      competitors.forEach((o) => { if (o !== c && o.state !== 'idle' && o.dist > c.dist) rnk++; });
+      if (rnk === 3 && !c.thirdBoostUsed) {
+        c.thirdTimer += dt;
+        if (c.thirdTimer >= 3) {
+          c.thirdBoostUsed = true; c.thirdTimer = 0;
+          c.boostCharge = 0; c.boostT = BOOST_TIME[3]; c.boostMul = BOOST_MUL[3];
+          c.speed = Math.min(c.speed + 6, c.baseSpeed * c.boostMul);
+        }
+      } else if (rnk !== 3) c.thirdTimer = 0;
+    }
+
     if (own.gap < 16 && !own.leaderIsPlayer) target = Math.min(target, own.speed);
     if (own.gap < 9 && !own.leaderIsPlayer) target = Math.min(target, own.speed * 0.85); // (when the leader is the PLAYER, this rival may close in and hit it from behind if boxed in -- README §5.3)
     c.braking = target < c.speed - 2 || own.gap < 13;
-    const rateC = target > c.speed ? 44 : 48; // smooth acceleration, stronger braking
+    const rateC = target > c.speed ? 62 : 48; // rivals gain speed fast (they read as slow next to the player otherwise), firm braking
     c.speed = target > c.speed ? Math.min(target, c.speed + rateC * dt) : Math.max(target, c.speed - rateC * dt);
     c.tailMat.emissiveIntensity = c.braking ? 4.2 : 1.3;
 
@@ -1039,7 +1053,7 @@ function updateCompetitors(dt) {
     if (c.landTimer > 0) c.landTimer -= dt;
     const slopeBackC = (roadY(c.dist) - roadY(c.dist - 5)) / 5;
     if (c.grounded) {
-      const capC = speedCapacity() * (c.boostT > 0 ? (c.boostMul || BOOST_MUL[3]) : 1) * 1.3;
+      const capC = c.baseSpeed * (c.boostT > 0 ? (c.boostMul || BOOST_MUL[3]) : 1) * 1.3;
       c.speed = Math.max(0, Math.min(capC, c.speed - slopeBackC * 14 * dt));
     }
     const prevDistC = c.dist;
@@ -1072,11 +1086,10 @@ function updateCompetitors(dt) {
       c.finishRank = ++finishCounter;
     }
 
-    // Overtaken by the player: counts toward Cars Overtaken + bonus (no boost, per later instructions)
+    // Overtaken by the player: counted for the results tally only (no score, no boost)
     if (!c.countedPass && c.dist < playerDist - 3.5) {
       c.countedPass = true;
       obstaclesCrossed++;
-      scoreBonus += 150;
     }
     if (c.dist > playerDist + 12) c.countedPass = false;
   });
@@ -1169,24 +1182,12 @@ function updateCompetitors(dt) {
         playerHitCd = 1;
         c.approachStriker = null;
         gainPlayerBoost(); // you hit it: YOU keep driving, the rival takes the hit (never the reverse)
-        if (playerAirborne) {
-          // Flying/landing hit: nudge the rival a little front and slow it for 2 seconds (it keeps racing)
-          c.dist += 6;
-          c.speed *= 0.3;
-          c.slowT = 2;
-          c.latVel = sideDir * 7;
-          c.yawVel = sideDir * 1.8;
-          c.yaw = 0;
-          playerLatVel = -sideDir * 2.5;
-          shakeT = Math.max(shakeT, 0.35);
-          crashSound();
-        } else {
-          // Ground hit: rival flies tumbling off the road, vanishes, reappears ghosted just behind where it lands
-          flyOffCompetitor(c, sideDir);
-          playerLatVel = -sideDir * 2.5;
-          shakeT = Math.max(shakeT, 0.3);
-          crashSound();
-        }
+        // Same outcome in the air as on the road: rival flies tumbling off the road,
+        // vanishes, and ghost-respawns just behind where it lands
+        flyOffCompetitor(c, sideDir);
+        playerLatVel = -sideDir * 2.5;
+        shakeT = Math.max(shakeT, 0.35);
+        crashSound();
       }
     }
   });
@@ -1291,20 +1292,19 @@ function toggleSound() {
 }
 
 // ---------- Race flow ----------
-function currentScore() { return Math.floor((playerDist / METERS_PER_MILE) * 1000) + scoreBonus; }
 function boostLevel() { return boostLevelForCharge(boostCharge); }
 
 function resetRace() {
   skidMarks.forEach((m) => { m.dist = -9999; m.mesh.visible = false; });
   playerDist = 0; playerX = LANE_X[2]; speed = 0; // middle lane of 5
-  scoreBonus = 0; obstaclesCrossed = 0; boostCharge = 0;
+  obstaclesCrossed = 0; boostCharge = 0;
   boostActive = false; boostTimeLeft = 0; boostLevelActive = 0; maxBoostLevel = 1;
   shakeT = 0; finished = false; zoneIndex = -1;
   chunks.forEach((c, i) => { c.baseDist = i * CHUNK_LEN - 80; });
   layoutChunks();
   steerSmooth = 0; camXSmooth = null; camYSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
   driveLevel = 1; levelTimer = 0; boostEnergy = 0;
-  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0;
+  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; playerThirdTimer = 0; playerThirdUsed = false;
   carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0;
   const startHeading = -Math.atan((roadCenterX(4) - roadCenterX(-4)) / 8); // one shared heading for the whole grid
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
@@ -1320,10 +1320,10 @@ function resetRace() {
   finishCounter = 0;
   competitors.forEach((c) => {
     c.state = 'racing'; c.finished = false; c.finishRank = 0; c.crashT = 0;
-    c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.boostT = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.slowT = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;  
-    c.nextBoostIn = 3 + Math.random() * 5; c.hitCd = 0; c.braking = false; c.countedPass = false; c.ghostT = 0; c.respawnAt = 0;
-    c.aggression = (c.baseAggression || 1) * (0.85 + (gameLevel - 1) * 0.05); // higher levels: more aggressive AI (top speed stays the shared capacity)
-    c.speed = 0; c.baseSpeed = speedCapacity(); c.boostCharge = 0; c.boostMul = 0; // identical capacity for every car (slow Level 1 -> faster upper levels)
+    c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.boostT = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;  
+    c.nextBoostIn = 1.5 + Math.random() * 2.5; c.hitCd = 0; c.braking = false; c.countedPass = false; c.ghostT = 0; c.respawnAt = 0;
+    c.aggression = c.baseAggression || 1; // per-driver personality, identical in every environment
+    c.speed = 0; c.baseSpeed = speedCapacity() * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; // fixed tiers in every environment: 62 high / 52.7 medium / 43.4 medium-low
     resetGroupOpacity(c.group);
     refreshCarMats(c);
     if (c.glowMat) c.glowMat.opacity = 0;
@@ -1332,8 +1332,7 @@ function resetRace() {
     c.group.scale.setScalar(CAR_SCALE); // keep rivals big across resets
     c.group.visible = true;
   });
-  const headStart = (gameLevel - 1) * 2; // rivals start a little further ahead on higher levels
-  const gridSlots = [[12 + headStart, 0], [12 + headStart, 1], [12 + headStart, 2], [12 + headStart, 3], [12 + headStart, 4], [22 + headStart, 0], [22 + headStart, 1], [22 + headStart, 3], [22 + headStart, 4]]; // two straight, spaced-out rows across the 5 wide lanes (player fills back-centre)
+  const gridSlots = [[12, 0], [12, 1], [12, 2], [12, 3], [12, 4], [22, 0], [22, 1], [22, 3], [22, 4]]; // two straight, spaced-out rows across the 5 wide lanes (player fills back-centre) -- same grid in every environment
   competitors.forEach((c, i) => {
     c.dist = gridSlots[i][0]; c.laneIdx = gridSlots[i][1]; c.lanePos = LANE_X[c.laneIdx];
     c.absY = roadY(c.dist);
@@ -1349,6 +1348,7 @@ function showPanel(el) { el.classList.remove('hidden'); }
 function hidePanel(el) { el.classList.add('hidden'); }
 
 function startRace() {
+  if (finishRedirectTimer) { clearTimeout(finishRedirectTimer); finishRedirectTimer = null; }
   initAudio();
   resetRace();
   state = 'countdown';
@@ -1392,6 +1392,7 @@ function resumeRace() {
   if (audioCtx) audioCtx.resume();
 }
 function toMenu() {
+  if (finishRedirectTimer) { clearTimeout(finishRedirectTimer); finishRedirectTimer = null; }
   resetRace();
   state = 'menu';
   hidePanel(howTo); hidePanel(pauseMenu); hidePanel(endMenu);
@@ -1400,13 +1401,11 @@ function toMenu() {
   showPanel(mainMenu);
 }
 function endRace(victory) {
-  const finalScore = currentScore();
-  const finalMiles = Math.min(TOTAL_MILES, playerDist / METERS_PER_MILE);
+  const finalMiles = Math.min(TOTAL_MILES, playerDist / METERS_PER_MILE); // no score is calculated: the race result is the rank
   const rank = 1 + competitors.filter((c) => c.state !== 'idle' && c.dist > playerDist).length;
   $('endTitle').textContent = victory ? 'YOU MADE IT — ' + TOTAL_MILES + ' MILES!' : 'GAME OVER';
   $('endRacer').textContent = (racerName || 'RACER').toUpperCase();
-  $('endLevel').textContent = 'LEVEL ' + gameLevel + ' — ' + ZONES[gameLevel - 1].name.toUpperCase();
-  $('endScore').textContent = finalScore.toLocaleString(); // score is shown, but the race result that matters is the rank below
+  $('endLevel').textContent = ZONES[gameLevel - 1].name; // environment name only (no level number)
   $('endDist').textContent = finalMiles.toFixed(2) + ' MI';
   $('endObstacles').textContent = obstaclesCrossed;
   $('endBoostLv').textContent = maxBoostLevel;
@@ -1414,8 +1413,23 @@ function endRace(victory) {
   $('endOutcome').textContent = victory
     ? (rank === 1 ? 'WINNER! You won the race!' : rank <= 3 ? 'Podium finish!' : 'Finished P' + rank)
     : 'Crashed out — P' + rank + ' at the finish';
+  if (victory && gameLevel < 8) {
+    gameLevel++; // completing a stage advances the selector: Enter/Restart now starts the NEXT stage
+    localStorage.setItem(LEVEL_KEY, String(gameLevel));
+    refreshMenuLevel();
+  }
   showPanel(endMenu);
   boostBtn.disabled = true;
+  if (victory) {
+    finishRedirectTimer = setTimeout(() => {
+      finishRedirectTimer = null;
+      if (state !== 'over') return;
+      hidePanel(endMenu);
+      hud.classList.add('hidden');
+      refreshMenuLevel(); // selector already advanced to the next environment
+      showPanel($('levelSelect'));
+    }, 2000);
+  }
 }
 function finishRace() {
   if (finished) return;
@@ -1560,7 +1574,6 @@ function updateHUD() {
   $('hudPosNow').textContent = ordinal(1 + competitors.filter((c) => c.state !== 'idle' && c.dist > playerDist).length);
   progressFill.style.width = (miles / TOTAL_MILES * 100).toFixed(2) + '%';
   updateRaceMap();
-  hudScore.textContent = currentScore().toLocaleString();
   updateRocketGauge();
   if (boostActive) {
     const total = BOOST_TIME[boostLevelActive] || 1;
@@ -1635,6 +1648,20 @@ function updateCar(dt) {
   $('offroadWarn').classList.toggle('hidden', !isOffroad);
   $('offroadDeducted').textContent = totalDeducted;
 
+  // Third-place max boost (the player is a high-tier car): sit continuously in 3rd
+  // position for 3 seconds to earn a full LV3 charge -- once per race. Leaving 3rd resets the timer.
+  {
+    const myRank = 1 + competitors.filter((o) => o.state !== 'idle' && o.dist > playerDist).length;
+    if (myRank === 3 && !playerThirdUsed) {
+      playerThirdTimer += dt;
+      if (playerThirdTimer >= 3) {
+        playerThirdUsed = true; playerThirdTimer = 0;
+        boostCharge = 3; boostEnergy = 0; maxBoostLevel = 3;
+        updateRocketGauge(true); flashDeduction('deduct-hit'); beep(880, 0.18, 'sine', 0.12);
+      }
+    } else if (myRank !== 3) playerThirdTimer = 0;
+  }
+
   // Controlled driving charges boost: accelerating, braking, and turning all add energy.
   // README §10: shoulder penalties take priority -- driving charge must not offset the drain while off-road.
   if (!isOffroad) {
@@ -1663,7 +1690,7 @@ function updateCar(dt) {
   // Responsive build-up when accelerating; braking stays responsive (90/s), but
   // releasing the accelerator coasts down naturally at 16/s instead of stopping dead (README §9)
   let rate;
-  if (speed < target) rate = boostActive ? 48 : LEVEL_RATES[driveLevel] * (0.9 + (gameLevel - 1) * 0.03);
+  if (speed < target) rate = boostActive ? 48 : LEVEL_RATES[driveLevel]; // same acceleration in every environment
   else rate = keys.brake ? (isDrifting() ? 55 : 90) : (keys.accel ? 55 : 16); // braking responsive, but scrub slower mid-slide so the slide lasts
   if (speed < target) speed = Math.min(target, speed + rate * dt);
   else speed = Math.max(target, speed - rate * dt);
@@ -1772,7 +1799,7 @@ function updateWorld(dt) {
 
   // Environment by distance (every 5 miles)
   const zi = zoneAt(playerDist);
-  if (zi !== zoneIndex) { zoneIndex = zi; applyZone(zi); }
+  if (zi !== zoneIndex && state !== 'over') { zoneIndex = zi; applyZone(zi); } // freeze the raced palette behind the results screen (selector may already have advanced)
 
   if (state !== 'playing') return;
 
@@ -1896,7 +1923,14 @@ function animate() {
 
 // ---------- Level select (after racer name) ----------
 function refreshMenuLevel() {
-  $('menuLevel').textContent = 'LEVEL ' + gameLevel + ' — ' + ZONES[gameLevel - 1].name.toUpperCase();
+  $('menuLevel').textContent = ZONES[gameLevel - 1].name.toUpperCase(); // world name only (no level number)
+  const card = document.querySelector('#levelSelect .menu-card');
+  if (card) {
+    const slug = ZONES[gameLevel - 1].name.toLowerCase().replace(/ /g, '-');
+    card.style.backgroundImage = `linear-gradient(rgba(8,12,24,.62), rgba(8,12,24,.78)), url("images/worlds/${slug}.jpg")`;
+    card.style.backgroundSize = 'cover';
+    card.style.backgroundPosition = 'center';
+  }
   document.querySelectorAll('.level-btn').forEach((b) => {
     b.classList.toggle('selected', parseInt(b.dataset.level, 10) === gameLevel);
   });

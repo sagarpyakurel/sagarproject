@@ -1,6 +1,6 @@
 # Extreme Boost Racing – 3 Miles
 
-A simple 3D browser racing game. You race 9 rival cars over 3 miles, earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and try to finish first.
+A simple 3D browser racing game. You race 9 rival cars over 3 miles, earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and finish by rank — there is no score.
 
 Everything is made in code — road, cars, people, sounds. There are no downloaded game files and nothing to install. You only need an internet connection once, for the Three.js library.
 
@@ -29,59 +29,55 @@ python3 -m http.server 8000
 | D or → | Turn right |
 | SPACE or BOOST button | Use boost |
 | ESC or P | Pause / resume |
+| ENTER | Start / restart (see *Finishing* below) |
 
-## Three kinds of “level” (important)
+## Words used in this guide
 
-This guide uses three different words, and they are not the same thing:
+Three different things must not be confused:
 
-1. **Stage level (1–8)** — the difficulty you pick before the race. It chooses the colours of the world and how fast all cars can go.
-2. **Drive stage (LV1–LV3)** — your normal speed while driving. You start slow (LV1) and unlock faster stages by holding accelerate at top speed.
+1. **Environment** — the world you pick before the race (Countryside, Forest, Desert, Mountain, Snow, Tropical, Sunset City, Neon Night). It changes only colours, fog, and lighting.
+2. **Drive stage (LV1–LV3)** — your car's normal speed while driving. You start at LV1 and unlock faster stages by holding accelerate at top speed.
 3. **Boost level (LV1–LV3)** — rocket fuel. You earn it while driving and by hitting cars, then spend it all at once with SPACE.
 
-Rule for the whole game: **no feature is locked by stage.** Every stage (1–8) has everything — all scenery types, headlights, the crowd, ramps, the plane, drifting, crashes, and all boost levels. The air is always clear: there are no weather particles in any stage.
+**Standing rule: speed and rules are the same in every environment.** No feature is locked by environment, and no car gets faster or slower because of where you are racing. See *Speeds are the same everywhere* below.
 
 ## How to play
 
 1. Type your racer name. It is saved and shown on screen.
-2. Pick a stage level (table below), then press CONTINUE and START GAME.
-3. The camera sweeps smoothly from the menu view to behind your car during the 3-2-1-GO countdown. All 10 cars wait stationary, straight in a line.
-4. Drive 3 miles to the finish gantry. There is no crash game-over — a hit always sends a car disappearing and reappearing (see *Crashes and hits*).
+2. Pick an environment, press CONTINUE, then START GAME.
+3. The camera sweeps smoothly from the menu view to behind your car during the 3-2-1-GO countdown. All 10 cars wait stationary, straight and parallel on the start line.
+4. Drive 3 miles to the finish gantry. Crashes never end the race — a hit car flies off, vanishes, and reappears ghosted (see *Crashes and hits*).
+5. At the finish your **rank** is shown. After 2 seconds the game automatically takes you to the environment select page. Pressing ENTER during those 2 seconds instead starts the next environment's race straight away (see *Finishing*).
 
-## Stage levels
+## Speeds are the same everywhere
 
-| Stage | World colours | Top speed of every car |
+Speeds do **not** depend on the environment. The same car tiers race in every world:
+
+| Tier | Top speed | Cars |
 | --- | --- | --- |
-| 1 | Countryside (blue sky, green fields) | 44 |
-| 2 | Forest (shaded, foggy) | 48.5 |
-| 3 | Desert (hot, dusty) | 53 |
-| 4 | Mountain (misty, rocky) | 57.5 |
-| 5 | Snow (bright white) | 62 |
-| 6 | Tropical (turquoise, lush green) | 66.5 |
-| 7 | Sunset City (orange sunset) | 71 |
-| 8 | Neon Night (dark, glowing) | 75.5 |
+| High | 62 | You, plus rivals 2, 3, 4, 5, 6 — 6 cars |
+| Medium | 52.7 (85% of high) | Rivals 7, 8, 9 — 3 cars |
+| Medium-low | 43.4 (70% of high) | Rival 10 — 1 car |
 
-Top speed formula: `44 + (stage − 1) × 4.5`. Higher stages are faster for **all** cars, rivals start a little further ahead, and rivals change lanes a little bolder. The colours stay the same for the whole race.
+(10 cars in total: you + 9 rivals. The rival groupings above are 5 high + 3 medium + 1 medium-low, plus you as the sixth high-speed car.)
 
-In every stage you will also see: all scenery types (trees, mountains, rocks, cactus, bushes, buildings, neon signs), headlights, cheering people by the road, clouds, and the plane. Scenery is deliberately sparse and set well back from the road, weighted toward each stage's signature props (trees in Countryside, pines and snow peaks in Snow, and so on), so the driving view stays clean and readable — including in the Snow stage, which is bright and clear with no falling snow.
-
-## Speed and drive stages
-
-Your normal speed grows in three stages. Rivals drive straight at full stage speed (100%).
+Your own normal driving speed grows in three drive stages, as fractions of the high top speed (62):
 
 | Drive stage | Your top speed |
 | --- | --- |
-| LV1 (race start) | 60% of top speed |
-| LV2 | 80% of top speed |
-| LV3 | 100% of top speed |
+| LV1 (race start) | 37.2 (60%) |
+| LV2 | 49.6 (80%) |
+| LV3 | 62 (100%) |
 
-- Hold accelerate at the top of a stage for about a moment to unlock the next stage.
-- Letting go of accelerate makes the car **coast down gently** — it does not stop suddenly.
-- Brake slows the car quickly and lights the brake lights.
-- Hills matter: downhill builds speed, uphill loses it.
+- Hold accelerate at the top of a stage for a moment to unlock the next stage. Falling well below the previous stage's top speed drops back one stage.
+- Acceleration is quick (36 / 50 / 62 by drive stage; 48 while boosting). Letting go of accelerate **coasts down gently** (16/s) — the car glides, it does not stop dead. Brake slows quickly (90/s) and lights the brake lights.
+- Boost multiplies **each car's own tier top speed**, so a medium rival boosting is still slower than a high car not boosting.
+- Hills matter: downhill builds speed, uphill loses it, bounded by a terrain cap of 130% of the current target (drive-stage or boost speed).
+- Braking + turning (drift) scrubs speed a little more gently than pure braking so the slide lasts.
 
 ## Boost (rocket fuel)
 
-Boost charge is a number from 0 to LV3, plus a part-filled bar toward the next level. There are **no fuel pickups on the road** — you earn boost only by driving and by hitting cars. Passing a car gives points, never boost.
+Boost charge is a number from 0 to LV3, plus a part-filled bar toward the next level. There are **no fuel pickups on the road** — you earn boost only by driving and by hitting cars. Passing a car gives no boost.
 
 How you earn it:
 
@@ -103,46 +99,47 @@ How you spend it — press SPACE when you have at least LV1:
 | LV2 | ×1.45 | 3 seconds |
 | LV3 | ×1.65 | 5 seconds |
 
-Using boost spends **all** of it, including the part-filled bit. The rocket gauge sits at the bottom-right, just above the BOOST button, and shows what you have stored: faint red at LV1, brighter at LV2, full bright red at LV3. While boosting, the gauge reads empty and a timer bar counts down the burst.
+Using boost spends **all** of it, including the part-filled bit. The rocket gauge sits at the bottom-right, just above the BOOST button: faint red at LV1, brighter at LV2, full bright red at LV3. While boosting, the gauge reads empty and the timer bar under the speedometer counts down the burst.
+
+**Third-place max boost (high-tier cars only):** sit continuously in **3rd position** (exactly two cars ahead of you) for **3 seconds** and you automatically get a one-time maximum boost — a full LV3 charge for the player, an activated LV3 boost for a high-tier rival. Leaving 3rd position resets the 3-second timer, and each car can earn it only **once per race**. Medium and medium-low cars never earn it. (The six high-tier cars are you and rivals 2–6.)
 
 ## Crashes and hits
 
-The car that started the contact is the striker. The game decides this when the cars first come together — by who was behind and closing in, or by who steered into whom side-by-side — so a hit you start can never flip and hurt you instead.
+The car that started the contact is the striker. The game decides this when the cars first come together — by who was behind and closing in, or by who steered into whom side-by-side — so a hit you start can never flip and hurt you instead. Ghosted cars never collide and never transfer boost, and cooldowns ensure one contact awards boost only once.
 
 | Situation | Striker gets | Victim gets |
 | --- | --- | --- |
-| You drive into a rival on the ground | +1 boost charge | **Flies tumbling off the road** (~0.8s airborne), vanishes, then reappears ghosted just behind where it lands |
-| You land/fly onto a rival | +1 boost charge | Nudged a little further front, speed cut, slowed for 2 seconds — keeps racing |
+| You drive into a rival, on the ground **or** in the air | +1 boost charge | **Flies tumbling off the road** (~0.8s airborne), vanishes, then reappears ghosted just behind where it lands |
 | A rival hits you (for example rear-ending a slow you) | Boost activated at LV2 or higher | You lose **1** boost level, disappear, and reappear ghosted just behind the hit |
 | Rivals hit each other | +1 boost charge, activated | Keeps its boost charge, separating jolt, keeps racing — never disappears |
 
 Good to know:
 
-- A “ghost” car is semi-transparent and cannot collide for 3 seconds while it fades back to solid.
+- A “ghost” car is semi-transparent and cannot collide for 3 seconds while it fades back to solid. Its stored boost charge survives a crash; only an already-active boost is interrupted.
 - A rival knocked flying cannot collide with anyone while it tumbles off the road — there is no wreck left sitting on the racing line.
-- Crash sounds play only when **you** are involved.
-- A rival boxed in directly behind a slow you (slowest drive stage, or you braking) will hold its line and rear-end you. At higher speeds it normally changes lane to overtake instead.
-- While you are respawning, the rivals pause briefly, so the car that hit you is only a little ahead when you reappear — never unfairly far away.
+- A rival boxed in directly behind a slow you (slowest drive stage, or you braking) holds its line and rear-ends you. At higher speeds it normally changes lane to overtake instead.
+- While you are respawning (~1.35s), rivals pause briefly, so the car that hit you is only a little further ahead when you reappear — never unfairly far away.
+- Crash sounds play only when **you** are involved. Rival-vs-rival hits are silent.
 
 ## Drifting (brake + turn slide)
 
-Press brake **and** turn hard together at speed and the car slides. A good slide:
+Press brake **and** turn hard together at speed, on the ground, and the car slides. A good slide:
 
 - earns extra boost while you hold it,
 - turns the car's nose into the slide so the rear steps out, with the body rolling,
-- scrubs speed more gently than a straight brake, so the slide lasts long enough to enjoy,
-- drops dark skid scratch marks from the rear wheels,
+- drifts sideways into the turn and scrubs speed more gently than a straight brake, so the slide lasts,
+- drops dark skid scratch marks from the rear wheels, aligned with the slide direction,
 - plays a tyre screech sound that you only hear while sliding,
-- shifts the camera against the turn and dips it low so you can clearly see the slide angle.
+- shifts the camera against the turn and dips it low so the slide angle reads clearly.
 
-Simply tapping brake or simply turning is not a drift — you need both together, on the ground, at speed.
+Simply tapping brake or simply turning is not a drift — you need both together at speed.
 
 ## Road edge (shoulder)
 
-If you drive past the last lane onto the shoulder:
+If you drive past the outer lane onto the shoulder:
 
 - you lose **1 boost level every second** (shown live as OFF-ROAD −1 LV/s),
-- your speed is held down,
+- your speed is held down to 85% of top speed,
 - no boost is earned while you are out there, so driving tricks cannot cancel the loss,
 - everything stops the moment you are back on the road. The gauge never goes below empty.
 
@@ -156,34 +153,61 @@ If you drive past the last lane onto the shoulder:
 
 ## Steering and camera
 
-- Steering is smoothed and speed-sensitive: quick and light when slow, calmer at high speed, so boost stays controllable.
-- The chase camera sits close behind the car (~11.5 units back, ~5 up), so cars look big and solid, follows you sideways and into the air, widens slightly while boosting, shakes on impacts, and swings low and sideways while drifting.
-- Movement is always smooth — no snapping, teleporting, or sudden camera jumps, including the sweep from the menu camera into the race at the countdown.
+- Steering is smoothed and speed-sensitive: quick and light when slow, calmer at high speed, so boost stays controllable. Steering authority drops while airborne and while spinning out from a hit, then recovers smoothly.
+- Movement is continuous — no snapping, teleporting, or sudden camera jumps. The camera sweeps from the menu view into the chase view during the countdown instead of cutting.
+- The chase camera sits close behind the car (~11.5 units back, ~5 up), so cars look big and solid. It follows you sideways and into the air, shakes on impacts, widens slightly while boosting, and swings low and sideways while drifting.
 
-## Scoring, position, and results
+## Finishing, rank, and results
 
-- 1,000 points for every mile completed, plus 150 for each car you overtake (once per overtake).
-- Your live position (1st–10th) is shown continuously and is worked out from real race distance, not points.
-- The **live race map** on the right side shows the whole race as one tall vertical bar from START (bottom) to FINISH (top), anchored above the rocket gauge so the two never overlap: a dot for every car in its own colour (you are the big red dot) travelling upward, a fill rising from the bottom for your progress, and a percentage — all updated continuously as positions change.
-- At exactly 3 miles the race finishes. The results screen shows your racer name, stage level, final score, finishing position (P1–P10), overtakes, distance, and best boost level.
-- Your name, chosen stage, and sound setting are kept between visits (all in `localStorage`). There is **no best score** in this game — it is a race, so the result shown is your finishing rank (P1–P10), not a stored high score.
+- The race finishes at exactly 3 miles. There is no crash-based game over — collisions always recover.
+- Your live position (1st–10th) is shown continuously, worked out from real race distance. Overtakes are counted for the results tally only (once per overtake) and give no points — **there is no score in this game at all**. The only result is your rank.
+- The **live race map** on the right side shows the whole race as one tall vertical bar from **START (bottom)** to **FINISH (top)**, anchored above the rocket gauge so the two never overlap: a dot for every car in its own colour (you are the big red dot) travelling upward, a fill rising from the bottom for your progress, and a percentage — updated continuously. (The map is beside the rocket gauge, not over it.)
+- The results screen shows your racer name, environment name, finishing position (**P1–P10**), overtakes, distance, and highest boost level reached — no score row.
+- **After the rank is shown for 2 seconds, the game automatically takes you to the environment select page.** Completing a race also advances the selected environment to the next one in the list (Countryside → Forest → … → Neon Night; finishing Neon Night leaves it selected), so the select page opens with the next world highlighted. Pressing ENTER (or RESTART) during those 2 seconds instead skips the wait and starts that next environment's race immediately.
+- Your name, chosen environment, and sound setting are kept between visits (all in `localStorage`). There is no best score and nothing score-related is stored.
 
-## Small things that are in every race
+## Environments
 
-- The numbered grid start and countdown (Section *How to play*).
-- Brake lights on every car, including yours during the countdown.
-- The propeller plane crossing the sky — random direction and height each time, pure scenery, never touches the race.
+Pick any of the eight worlds; the pick changes **only** the palette (sky, fog, lighting, ground colours). Speeds, rules, rivals, and features are identical everywhere.
+
+- **Countryside** — blue sky, green fields
+- **Forest** — shaded greens, denser fog
+- **Desert** — warm dusty sky, sandy ground
+- **Mountain** — pale misty blue-grey, rocky ground
+- **Snow** — bright, icy white, clear air with no falling snow
+- **Tropical** — turquoise sky, lush green ground
+- **Sunset City** — warm orange sunset sky and sunlight
+- **Neon Night** — near-black sky, violet glow
+
+In every environment you will also find: all scenery types (trees, mountains, rocks, cactus, bushes, buildings, neon signs) — weighted toward that world's signature props so the roadside reads clean, and set well back from the road; headlights (softer by day, stronger at dusk/night); cheering people along both edges; clouds and the plane. Scenery is deliberately sparse near the road so the driving view stays clear.
+
+## Cars and AI
+
+- Exactly 10 racing cars: you (red, plate “1”) plus 9 numbered rivals (plates 2–10) in distinct colours and body variants, all modelled large and clear. There is no other traffic.
+- Rival speed tiers are fixed (see *Speeds are the same everywhere*): rivals 2–6 are high tier, 7–9 medium, 10 medium-low. The player is a high-tier car.
+- Grid start: two straight rows across all 5 lanes (front row of 5 rivals, back row of 4 with you at back-centre), every car aligned straight and parallel on the start line, stationary for the 3-2-1-GO countdown — the same grid in every environment.
+- Every rival gains speed quickly (acceleration 62/s, matching your top drive stage, and barely easing off in curves) so rivals keep pace with you instead of trailing off. Rivals change lanes intelligently (scoring lanes by the **two** cars ahead and never merging into an occupied lane), follow traffic without rear-ending a rival leader, overtake, and **boost frequently**: they earn a charge every few seconds and spend it eagerly — when traffic is ahead, when airborne, or whenever below their tier top speed, surging visibly — plus boosts gained from hits. Each driver has its own aggression/personality and boost cadence; top speed is fixed by tier.
+- Rivals use the same jump physics as you, and show brake lights when braking.
+
+## Sound and pausing
+
+- All sound is synthesized with WebAudio — no sound files. Engine pitch follows speed; boost adds a noise rush; flight adds wind; landings thud; countdowns beep; passing cars get louder when near; drifting adds a tyre screech; crashes sound only when you are involved.
+- **Pausing silences everything**: the whole audio context is suspended on pause (no engine, boost, wind, or skid sound leaks through) and resumed on unpause. The SOUND toggle is also saved between visits.
+
+## Small things in every race
+
+- The numbered grid start, countdown camera sweep, and brake lights (yours already work during the countdown).
+- The propeller plane crossing the sky roughly every 4–11 seconds — random direction and height each flight, pure scenery, never touches the race.
 - Cheering roadside people (bouncing, waving) recycled ahead forever, so the crowd never runs out.
-- Cars numbered 1 (you, red) to 10, all modelled big and clear so the rivals are easy to tell apart.
-- All sounds are made by the computer (engine pitch follows speed, passing cars get louder when near, wind in flight, landing thud, slide screech). Toggle with the SOUND buttons.
+- Ramps at the same places in every environment, and rivals using them too.
 
 ## Technical notes (for anyone changing the code)
 
 - One file does everything: `game.js`. Three.js 0.160.0 loads from a CDN; there is no build step and there are no asset files — textures are drawn on canvas at runtime.
-- The road is maths, not a model: centre-line, hills, and ramps are functions of distance, shared by rendering, physics, AI, and camera. Road + scenery recycle in 24 chunks behind/ahead of the player with a seeded generator (same look every run, no popping in fog).
-- Physics runs with sub-steps at high speed so fast cars cannot tunnel through each other, and every smoothing effect (steering, camera, pitch/roll, fades) uses frame-rate-independent exponential easing, so the feel is the same on slow and fast screens.
-- Depth precision was tightened (near 0.5, far 900) and number plates are opaque, polygon-offset, pushed clear of the bodywork, and texture-filtered — together these kill z-fighting and distance shimmer (“plate flicker”).
-- One single boost/fuel system handles earning, spending, and losing charge, so the HUD gauge and the game state can never disagree.
+- The road is maths, not a model: centre-line, hills, and ramps are functions of distance, shared by rendering, physics, AI, and camera. The 5-wide-lane road (25 units) and scenery recycle in 24 chunks behind/ahead of the player with a seeded generator, so there is no popping in fog and the route looks the same every run.
+- Physics runs with sub-steps at high speed (≤ ~1.5 units per step) so fast cars cannot tunnel through each other, with delta-time clamped. Every smoothing effect (steering, camera, pitch/roll, fades, countdown sweep, slow-motion easing) uses frame-rate-independent exponential easing, so the feel is the same on slow and fast screens.
+- Number plates are opaque, polygon-offset, pushed clear of the bodywork, and texture-filtered, with a tightened camera depth range — together these kill z-fighting and distance shimmer (“plate flicker”).
+- One single boost/fuel system handles earning, spending, and losing charge, so the HUD gauge and the game state can never disagree. The live map and all HUD values are read from game state every frame.
 - Pooled objects everywhere (cars, props, crowd, skid marks, clouds) keep frame rates smooth on modest hardware.
 
 ### Tuning values currently in the code
@@ -191,20 +215,21 @@ If you drive past the last lane onto the shoulder:
 | Thing | Value |
 | --- | --- |
 | Road | 25 units wide, 5 lanes × 5 units |
-| Stage top speed | 44 + (stage − 1) × 4.5 |
-| Drive stages | 60% / 80% / 100% of top speed |
-| Acceleration | 36 / 50 / 62 by drive stage, 48 while boosting |
+| Speed tiers (all environments) | High 62 · Medium 52.7 · Medium-low 43.4 |
+| Your drive stages | 37.2 / 49.6 / 62 (60% / 80% / 100% of high) |
+| Acceleration | Player 36 / 50 / 62 by drive stage, 48 while boosting · Rivals gain speed at 62 |
 | Slowing down | Brake fast; accelerator released = gentle coast |
-| Boost | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s |
-| Ghost time | 3 seconds |
+| Boost | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s (multiplies each car's own tier top) |
+| Ghost / respawn | Ghost 3s · you reappear ~1.35s after being hit · hit rivals fly off (~0.8s), vanish, ghost-return behind the landing spot |
 | Slow motion | 0.45× while airborne |
 | Ramps at | 320 · 560 · 800 · 1020 of 1200 units |
+| After finishing | Rank shown for 2s → environment select page (ENTER skips ahead to the next environment's race) |
 
 ## Files
 
 | File | What it is |
 | --- | --- |
-| `index.html` | Page, HUD, menus, stage selection |
+| `index.html` | Page, HUD (including live map and rocket gauge), menus, environment selection |
 | `style.css` | HUD and menu styling (16:9 layout) |
 | `game.js` | All game logic — road, cars, AI, collisions, boost, drift, crowd, plane, audio |
 | `README.md` | This guide |
