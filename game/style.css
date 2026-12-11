@@ -212,6 +212,14 @@ body {
 .level-btn:hover .world-thumb { transform: scale(1.07); }
 .level-btn:hover { transform: translateY(-2px); border-color: #00d4ff; }
 .level-btn.selected { border-color: #00d4ff; box-shadow: 0 10px 26px rgba(0,212,255,.5); }
+.world-credit {
+  margin: 0 0 12px; font-weight: 900; font-style: italic; text-transform: uppercase;
+  font-size: clamp(.78rem, 2.2vw, 1.15rem); letter-spacing: .22em; line-height: 1.5;
+  background: linear-gradient(90deg, #ffd75e, #00d4ff, #ffd75e);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  text-shadow: 0 2px 14px rgba(255,215,94,.25);
+}
+.world-credit::before, .world-credit::after { content: " ◆ "; -webkit-text-fill-color: #ffd75e; }
 .lvl-name {
   position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 6px 8px;
   background: linear-gradient(180deg, transparent, rgba(4,6,16,.78));
