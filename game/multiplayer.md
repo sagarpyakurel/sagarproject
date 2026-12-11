@@ -140,7 +140,7 @@ Browser A (captain) ──WebRTC data── Browser B
 - **Slow-mo agreement:** airborne flags in snapshots plus immediate launch/land events
   drive a shared desired timescale (0.45× if any human airborne, else 1×), eased with
   the existing `dampFactor` so all clients settle to the same speed within a frame or two.
-- **Finish/rank:** a client finishes when its own distance reaches 3 miles; it also
+- **Finish/rank:** a client finishes when its own distance reaches 8 miles (2 laps); it also
   records others’ FINISH events (with synced timestamps). Rank at own finish =
   1 + count of players already finished; pending players are ranked behind by distance
   when the captain finalizes (all finished, disconnected, or a finalize timeout).
@@ -172,7 +172,7 @@ Browser A (captain) ──WebRTC data── Browser B
 | `state` | each → all | snapshot (Section 6) | ~15×/sec during race |
 | `airborne` | each → all | `on/off` | launch/land transitions |
 | `hit` | striker → all | `id, strikerSeat, victimSeat, kind` | contact (once per hit) |
-| `finish` | each → all | `seat, atTime` | crossing 3 miles |
+| `finish` | each → all | `seat, atTime` | crossing 8 miles |
 | `final` | captain → all | ordered ranks | all finished/disconnected |
 | `leave` | any → all | `seat` | voluntary leave |
 | `ping/pong` | guest ↔ captain | timestamps | clock sync, ~1×/sec in race |
@@ -207,7 +207,7 @@ Snow behind a progress view; all-loaded state reached on every screen.
 ### Phase 4 — Race sync core, 2 players
 Spawn (Section 7), synced countdown, own-car simulation unchanged, state broadcast +
 interpolation for the opponent, name tags, live map with 2 dots. *Gate:* two tabs
-drive the full 3 miles together — jumping, boosting, drifting visibly on the other
+drive the full 8 miles (2 laps) together — jumping, boosting, drifting visibly on the other
 screen — with no teleporting or positional fighting.
 
 ### Phase 5 — Rule parity

@@ -257,6 +257,8 @@
     renderLobby();
   }
   function leaveToMenu(msg) {
+    if (audioCtx) audioCtx.suspend(); // leaving silences everything immediately (lobby/menu stay quiet)
+    if (typeof boostActive !== 'undefined' && boostActive && typeof stopBoost === 'function') stopBoost();
     const wasCaptain = isCaptain;
     if (transport && phase !== 'idle') {
       try {
@@ -500,6 +502,7 @@
     beginCountdown(goAt);
   }
   function beginCountdown(goAt) {
+    if (audioCtx) audioCtx.resume(); // racing sound (incl. countdown beeps) lives again from here
     goAtSynced = goAt;
     phase = 'countdown';
     countdownShown = -1;
@@ -562,7 +565,8 @@
       } else return;
       c.dist = snap.dist; c.lanePos = snap.lane; c.speed = snap.speed; c.absY = snap.absY;
       c.grounded = !snap.airborne;
-      c.group.position.set(roadCenterX(snap.dist) + snap.lane, snap.absY, -snap.dist);
+      const tpSnap = trackPoint(snap.dist, snap.lane);
+      c.group.position.set(tpSnap.x, snap.absY, tpSnap.z);
       c.group.rotation.y = snap.yaw;
       c.group.rotation.x = snap.pitch;
       c.wheels.forEach((w) => { w.rotation.x -= (snap.speed * dt) / 0.42; });
@@ -830,6 +834,7 @@
 
   // ---------- Public API + UI wiring ----------
   function resetLobbyForRematch() {
+    if (audioCtx) audioCtx.suspend(); // back in the lobby: silent until the next countdown resumes audio
     phase = 'lobby';
     readySet.clear(); loadedSet.clear();
     if (isCaptain) loadedSet.delete(meId());

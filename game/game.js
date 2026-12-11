@@ -1,11 +1,12 @@
-/* EXTREME BOOST RACING - 3 MILES
+/* EXTREME BOOST RACING - 8 MILES (2 LAPS, CIRCULAR CIRCUIT)
    Lightweight Three.js arcade racer: procedural road, 8 environments,
    obstacle/boost/scoring systems, HTML HUD. Delta-time based. */
 
 // ---------- Constants ----------
-const TOTAL_MILES = 3;
-const METERS_PER_MILE = 400;              // arcade scale so a race lasts ~3-4 minutes
+const TOTAL_MILES = 8;
+const METERS_PER_MILE = 400;              // arcade scale: race length = TOTAL_MILES * METERS_PER_MILE units
 const TOTAL_DIST = TOTAL_MILES * METERS_PER_MILE;
+const LAP_DIST = 1600; // one lap = 4 miles; the race is 2 laps = 8 miles on a closed circular circuit
 const ROAD_WIDTH = 25;
 const ROAD_HALF = ROAD_WIDTH / 2;
 const LANE_X = [-10, -5, 0, 5, 10]; // 5 wide racing lanes (5 units apart) -- roomy, not narrow/congested
@@ -74,7 +75,9 @@ const MP_SEAT_COLORS = [0xff5030, 0x2f7de1, 0xf4d03f, 0x28b463, 0xaf7ac5, 0xf39c
 let mpFly = null; // local fly-off state when an MP opponent hits you (see startPlayerFlyOff)
 let slideCapped = false, driftHoldTimer = 0; // slide LV2 top-up: once topped to LV2 by sliding, slide-source charging pauses until spent
 let driftYawSmooth = 0; // smoothed visual slide yaw while brake+turn drifting
+let driftLatVel = 0; // inertia: sideways slide momentum (builds in a drift, decays after release)
 let camXSmooth = null;
+let camZSmooth = null;
 let raceCamBlend = 0; // 0 = menu camera, 1 = chase camera (sweeps during countdown)
 let camYSmooth = null;
 let camAirBlend = 0;
@@ -91,8 +94,14 @@ let finishRedirectTimer = null; // 2s after results show the rank, open environm
 let finishCounter = 0;
 
 // ---------- Road profile (continuous curves + hills) ----------
-function roadCenterX(d) { return 19 * Math.sin(d * 0.0048) + 11 * Math.sin(d * 0.012 + 1.3) + 6.5 * Math.sin(d * 0.025 + 4); }
-const JUMPS = [320, 560, 800, 1020]; // ramp jumps within the 3-mile race
+function lapFloat(d) { return ((d % LAP_DIST) + LAP_DIST) % LAP_DIST; }
+function roadY(d) {
+  // Integer harmonics over one lap: elevation and slope match perfectly at the start/finish seam (circular road).
+  const ld = lapFloat(d);
+  const a = (ld / LAP_DIST) * Math.PI * 2;
+  return 3.5 * Math.sin(2 * a) + 1.8 * Math.sin(5 * a + 0.8) + jumpBump(ld);
+}
+const JUMPS = [320, 560, 800, 1020, 1240, 1460]; // ramp jumps per lap (repeat every lap on the circular circuit)
 function jumpBump(d) {
   let h = 0;
   for (const c of JUMPS) {
@@ -108,9 +117,24 @@ function jumpBump(d) {
   }
   return h;
 }
-function roadY(d) { return 3.5 * Math.sin(d * 0.007) + 1.8 * Math.sin(d * 0.02 + 0.8) + jumpBump(d); }
+function trackPointAtAngle(a) {
+  const R = 255 + 38 * Math.sin(2 * a + 0.7) + 22 * Math.sin(3 * a + 2.1) + 10 * Math.sin(5 * a + 4.0);
+  return { x: R * Math.sin(a), z: R * Math.cos(a) };
+}
+function trackPoint(d, lat) {
+  // World position on the closed circular circuit at race distance d (wraps every lap), lateral offset lat (right = +).
+  const a = (lapFloat(d) / LAP_DIST) * Math.PI * 2;
+  const p = trackPointAtAngle(a);
+  const p2 = trackPointAtAngle(a + 0.01), p1 = trackPointAtAngle(a - 0.01);
+  let tx = p2.x - p1.x, tz = p2.z - p1.z;
+  const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+  const nx = -tz, nz = tx; // right-hand normal (at start: facing +X, right is +Z)
+  const off = lat || 0;
+  return { x: p.x + nx * off, y: roadY(d), z: p.z + nz * off, tx, tz, nx, nz, yaw: Math.atan2(-tx, -tz) };
+}
+function roadCenterX(d) { return trackPoint(d, 0).x; } // kept for any legacy slope sampling; positions use trackPoint
 function zoneAt(d) {
-  return gameLevel - 1; // the whole 3-mile race stays in the selected level's environment
+  return gameLevel - 1; // the whole 4-mile race stays in the selected level's environment
 }
 function boostLevelForCharge(p) { return Math.max(1, Math.min(3, p || 0)); }
 function dampFactor(rate, dt) { return 1 - Math.exp(-rate * dt); } // smooth, frame-rate independent easing
@@ -248,14 +272,15 @@ function placeProp(mesh, key, dist, side, lateral, rng) {
   let radius = 1.5; // footprint radius: prop is pushed out so it never overlaps the road
   if (e.kind === 'pine') { const s = 0.9 + rng() * 0.8; mesh.scale.set(s, s * (0.9 + rng() * 0.4), s); yOff = 0; radius = 1.05 * s; }
   else if (e.kind === 'cone') { const s = 0.9 + rng() * 0.9; mesh.scale.set(s, s, s); yOff = 2.2 * s; radius = 1.7 * s; }
-  else if (e.kind === 'mountain') { const s = 2.2 + rng() * 2; mesh.scale.set(s, s * (1 + rng() * 0.6), s); yOff = 2.2 * mesh.scale.y; radius = 1.7 * mesh.scale.x; }
+  else if (e.kind === 'mountain') { const s = 2.2 + rng() * 2; mesh.scale.set(s, s * (0.75 + rng() * 0.35), s); yOff = 2.2 * mesh.scale.y; radius = 1.7 * mesh.scale.x; } // broader, less needle-like peaks
   else if (e.kind === 'rock') { const s = 0.8 + rng() * 1.5; mesh.scale.set(s, s * 0.8, s); yOff = 1.05 * s; radius = 1.5 * s; }
   else if (e.kind === 'cyl') { const s = 0.9 + rng() * 0.7; mesh.scale.set(s, s, s); yOff = 1.45 * s; radius = 0.55 * s; }
   else if (e.kind === 'bush') { mesh.scale.set(1.4 + rng(), 0.9, 1.4 + rng()); yOff = 1.2; radius = 1.5 * mesh.scale.x; }
   else if (e.kind === 'building') { const sy = 6 + rng() * 10; mesh.scale.set(4 + rng() * 3, sy, 4 + rng() * 3); yOff = sy / 2; radius = Math.max(mesh.scale.x, mesh.scale.z) / 2; }
-  else { const sy = 2 + rng() * 2.5; mesh.scale.set(3 + rng() * 2, sy, 1.2); yOff = sy / 2 + 1.2; radius = Math.max(mesh.scale.x, mesh.scale.z) / 2; }
+  else { const sy = 2 + rng() * 2.5; mesh.scale.set(2 + rng() * 1.5, sy, 1.0); yOff = sy / 2; radius = Math.max(mesh.scale.x, mesh.scale.z) / 2; } // neon signs sit ON the ground (was floating +1.2)
   const lat = Math.max(Math.abs(lateral), ROAD_HALF + radius + 3.5); // keep well clear of the road surface
-  mesh.position.set(roadCenterX(dist) + side * lat, gy + yOff, -dist);
+  const tpProp = trackPoint(dist, side * lat);
+  mesh.position.set(tpProp.x, gy + yOff, tpProp.z);
   mesh.rotation.y = rng() * Math.PI;
   mesh.visible = true;
 }
@@ -284,12 +309,12 @@ function updateStrip(mesh, width, baseDist, yOff, worldUV) {
   const step = CHUNK_LEN / (ROWS - 1);
   for (let r = 0; r < ROWS; r++) {
     const dist = baseDist + r * step;
-    const cx = roadCenterX(dist), y = roadY(dist) + yOff;
-    pos[(r * 2) * 3] = cx - width / 2; pos[(r * 2) * 3 + 1] = y; pos[(r * 2) * 3 + 2] = -dist;
-    pos[(r * 2 + 1) * 3] = cx + width / 2; pos[(r * 2 + 1) * 3 + 1] = y; pos[(r * 2 + 1) * 3 + 2] = -dist;
+    const tpL = trackPoint(dist, -width / 2), tpR = trackPoint(dist, width / 2), y = roadY(dist) + yOff;
+    pos[(r * 2) * 3] = tpL.x; pos[(r * 2) * 3 + 1] = y; pos[(r * 2) * 3 + 2] = tpL.z;
+    pos[(r * 2 + 1) * 3] = tpR.x; pos[(r * 2 + 1) * 3 + 1] = y; pos[(r * 2 + 1) * 3 + 2] = tpR.z;
     if (worldUV) {
-      uv[(r * 2) * 2] = (cx - width / 2) / 24; uv[(r * 2) * 2 + 1] = dist / 24;
-      uv[(r * 2 + 1) * 2] = (cx + width / 2) / 24; uv[(r * 2 + 1) * 2 + 1] = dist / 24;
+      uv[(r * 2) * 2] = tpL.x / 24; uv[(r * 2) * 2 + 1] = dist / 24;
+      uv[(r * 2 + 1) * 2] = tpR.x / 24; uv[(r * 2 + 1) * 2 + 1] = dist / 24;
     } else {
       uv[(r * 2) * 2] = 0; uv[(r * 2) * 2 + 1] = dist / 24;
       uv[(r * 2 + 1) * 2] = 1; uv[(r * 2 + 1) * 2 + 1] = dist / 24;
@@ -321,6 +346,7 @@ function rebuildChunk(chunk) {
   updateStrip(chunk.ground, 280, chunk.baseDist, -0.18, true);
   const zone = ZONES[zoneAt(chunk.baseDist + CHUNK_LEN / 2)];
   chunk.groundMat.color.setHex(zone.ground);
+  if (zone.name === 'Snow') chunk.groundMat.color.multiplyScalar(1.35); // bright clean snowfield (the shared noise texture otherwise greys it)
   const rng = seededRand(Math.floor(chunk.baseDist) + 7);
   for (let s = 0; s < chunk.props.length; s++) {
     const dist = chunk.baseDist + rng() * CHUNK_LEN;
@@ -347,7 +373,9 @@ layoutChunks();
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const banner = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 3, 1.6, 0.5), new THREE.MeshStandardMaterial({ map: tex }));
   banner.position.y = 7.4; g.add(banner);
-  g.position.set(roadCenterX(TOTAL_DIST), roadY(TOTAL_DIST), -TOTAL_DIST);
+  const tpFin = trackPoint(TOTAL_DIST, 0);
+  g.position.set(tpFin.x, tpFin.y, tpFin.z);
+  g.rotation.y = tpFin.yaw;
   scene.add(g);
 })();
 
@@ -389,9 +417,11 @@ function updateSkyObjects(dt) {
       c.lat = (Math.random() * 2 - 1) * 95;
       c.y = 36 + Math.random() * 28;
     }
-    c.g.position.set(roadCenterX(c.dist) + c.lat, roadY(c.dist) + c.y, -c.dist);
+    const tpCloud = trackPoint(c.dist, c.lat);
+    c.g.position.set(tpCloud.x, roadY(c.dist) + c.y, tpCloud.z);
   });
-  sunDisc.position.set(camera.position.x - 130, roadY(playerDist) + 72, -playerDist - 520);
+  const tpSun = trackPoint(playerDist, 0);
+  sunDisc.position.set(camera.position.x - 130, roadY(playerDist) + 72, tpSun.z - 520);
   sunDisc.lookAt(camera.position);
 }
 
@@ -461,7 +491,8 @@ function updatePlane(dt) {
   }
   planeFly.x += 26 * dt * planeFly.dir;
   const dAhead = playerDist + 170;
-  planeGroup.position.set(roadCenterX(dAhead) + planeFly.x, roadY(dAhead) + planeFly.h + Math.sin(clock.elapsedTime * 1.5) * 1.5, -dAhead);
+  const tpPlane = trackPoint(dAhead, planeFly.x);
+  planeGroup.position.set(tpPlane.x, roadY(dAhead) + planeFly.h + Math.sin(clock.elapsedTime * 1.5) * 1.5, tpPlane.z);
   planeBank.rotation.z = Math.sin(planeFly.x * 0.02) * 0.18;
   planeProp.rotation.z += dt * 35;
   if (Math.abs(planeFly.x) > 170) {
@@ -481,8 +512,10 @@ const crowdArmGeo = new THREE.BoxGeometry(1.0, 0.13, 0.13); // both arms raised 
 function placePerson(p, dist, side, off) {
   p.dist = dist; p.side = side; p.off = off;
   p.baseY = roadY(dist) - 0.15;
-  p.group.position.set(roadCenterX(dist) + side * (ROAD_HALF + off), p.baseY, -dist);
-  p.group.rotation.set(0, Math.sin(p.phase) * 0.14, 0); // face the approaching cars, slight sway variation
+  const tpPerson = trackPoint(dist, side * (ROAD_HALF + off));
+  p.baseYaw = tpPerson.yaw + Math.PI; // face back along the track toward approaching cars (arm bar reads to drivers)
+  p.group.position.set(tpPerson.x, p.baseY, tpPerson.z);
+  p.group.rotation.set(0, p.baseYaw + Math.sin(p.phase) * 0.14, 0);
 }
 (function buildCrowd() {
   for (let i = 0; i < 96; i++) {
@@ -505,7 +538,7 @@ function updateCrowd(dt, t) {
       placePerson(p, playerDist + 300 + Math.random() * 140, Math.random() < 0.5 ? -1 : 1, 1.3 + Math.random() * 2.4);
     }
     p.group.position.y = p.baseY + Math.abs(Math.sin(t * 5.5 + p.phase)) * 0.16; // bouncing/cheering
-    p.group.rotation.y = Math.sin(t * 5.5 + p.phase) * 0.14;
+    p.group.rotation.y = (p.baseYaw || 0) + Math.sin(t * 5.5 + p.phase) * 0.14;
     p.arm.rotation.z = Math.sin(t * 9 + p.phase) * 0.45; // waving raised arms
   });
 }
@@ -733,7 +766,8 @@ function dropSkidMarks(dt) {
   [-1.35, 1.35].forEach((off) => {
     const m = skidMarks[skidIdx++ % skidMarks.length];
     m.dist = rearDist;
-    m.mesh.position.set(roadCenterX(rearDist) + playerX + off, roadY(rearDist) + 0.05, -rearDist);
+    const tpSkid = trackPoint(rearDist, playerX + off);
+    m.mesh.position.set(tpSkid.x, roadY(rearDist) + 0.05, tpSkid.z);
     m.mesh.rotation.set(-Math.PI / 2, 0, car.rotation.y); // scratches aligned with actual travel/slide direction
     m.mesh.material.opacity = 0.68;
     m.mesh.visible = true;
@@ -900,12 +934,12 @@ function respawnPlayer() {
   playerX = hitLaneX;
   speed = speedCapacity() * 0.6; vy = 0; grounded = true; airTime = 0;
   carAbsY = roadY(playerDist);
-  steerSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0;
-  camXSmooth = null; camYSmooth = null; camAirBlend = 0; timeScale = 1;
+  steerSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; driftYawSmooth = 0; driftLatVel = 0;
+  camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1;
   car.rotation.set(0, 0, 0);
   resetGroupOpacity(car);
   refreshCarMats(playerGhost);
-  car.position.set(roadCenterX(playerDist) + playerX, carAbsY, -playerDist);
+  const tpCarPos = trackPoint(playerDist, playerX); car.position.set(tpCarPos.x, carAbsY, tpCarPos.z);
   car.visible = true;
   startGhost(playerGhost);
   shakeT = Math.max(shakeT, 0.3);
@@ -929,12 +963,12 @@ function setupMultiplayerGrid(seats) {
     return [2, 1, 3, 0, 4][seat - 1]; // ...rivals fill the front row centre-out (only 5 lanes exist)
   };
   const distForSeat = (seat) => (seats.length >= 4 && seat !== 0 ? 12 : 0); // 4-6P: captain alone on the back row
-  const heading0 = -Math.atan((roadCenterX(4) - roadCenterX(-4)) / 8);
+  const heading0 = trackPoint(0, 0).yaw;
   const localSeat = seats.find((s) => s.isLocal);
   playerDist = distForSeat(localSeat.seat); playerX = LANE_X[laneForSeat(localSeat.seat)]; speed = 0;
   carAbsY = roadY(playerDist); vy = 0; grounded = true; airTime = 0; landTimer = 0;
   car.rotation.set(0, heading0, 0);
-  car.position.set(roadCenterX(playerDist) + playerX, carAbsY, -playerDist);
+  const tpCarPos = trackPoint(playerDist, playerX); car.position.set(tpCarPos.x, carAbsY, tpCarPos.z);
   car.visible = true;
   applySeatAppearance(playerParts, localSeat.seat);
   let slot = 0;
@@ -949,7 +983,7 @@ function setupMultiplayerGrid(seats) {
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0;
     c.approachStriker = null; c.prevLanePos = c.lanePos; c.countedPass = false;
     c.absY = roadY(c.dist);
-    c.group.position.set(roadCenterX(c.dist) + c.lanePos, c.absY, -c.dist);
+    const tpCPos = trackPoint(c.dist, c.lanePos); c.group.position.set(tpCPos.x, c.absY, tpCPos.z);
     c.group.rotation.set(0, heading0, 0);
     c.group.visible = true;
     applySeatAppearance(c, s.seat);
@@ -984,7 +1018,7 @@ function updatePlayerFlyOff(dt) {
   if (carAbsY < floorY) { carAbsY = floorY; mpFly.vy *= -0.25; if (Math.abs(mpFly.vy) < 1) mpFly.vy = 0; }
   mpFly.yawVel *= Math.exp(-1.4 * dt);
   mpFly.yaw += mpFly.yawVel * dt;
-  car.position.set(roadCenterX(playerDist) + playerX, carAbsY, -playerDist);
+  const tpCarPos = trackPoint(playerDist, playerX); car.position.set(tpCarPos.x, carAbsY, tpCarPos.z);
   car.rotation.y = mpFly.yaw;
   car.rotation.x = Math.atan2(mpFly.vy, Math.max(speed, 1)) * 0.8;
   wheels.forEach((w) => { w.rotation.x -= (speed * dt) / 0.42; });
@@ -1040,7 +1074,8 @@ function respawnCompetitor(c) {
     if (c.glowMat) c.glowMat.opacity = 0;
     c.tailMat.emissiveIntensity = 1.3;
     c.absY = roadY(dist);
-    c.group.position.set(roadCenterX(dist) + x, c.absY, -dist);
+    const tpResp = trackPoint(dist, x);
+    c.group.position.set(tpResp.x, c.absY, tpResp.z);
     c.group.rotation.set(0, 0, 0);
     c.group.visible = true;
     startGhost(c);
@@ -1070,7 +1105,7 @@ function updateCompetitors(dt) {
       if (c.absY < floorY) { c.absY = floorY; c.vy *= -0.25; if (Math.abs(c.vy) < 1) c.vy = 0; }
       c.yaw += c.yawVel * dt;
       c.yawVel *= Math.exp(-1.4 * dt);
-      c.group.position.set(roadCenterX(c.dist) + c.lanePos, c.absY, -c.dist);
+      const tpCPos = trackPoint(c.dist, c.lanePos); c.group.position.set(tpCPos.x, c.absY, tpCPos.z);
       c.group.rotation.y = c.yaw;
       c.group.rotation.x = Math.atan2(c.vy, Math.max(c.speed, 1)) * 0.8;
       c.wheels.forEach((w) => { w.rotation.x -= (c.speed * dt) / 0.42; });
@@ -1099,9 +1134,8 @@ function updateCompetitors(dt) {
     }
 
     let target = c.baseSpeed; // this rival's fixed tier top speed -- same in every environment
-    const slopeNowC = (roadCenterX(c.dist + 5) - roadCenterX(c.dist - 5)) / 10;
-    const slopeAheadC = (roadCenterX(c.dist + 45) - roadCenterX(c.dist + 35)) / 10;
-    target *= 1 - Math.min(0.12, Math.abs(slopeAheadC - slopeNowC) * 0.45); // ease off only slightly for sharp curves (was up to -28%: rivals looked slow)
+    const curveDiffC = Math.atan2(Math.sin(trackPoint(c.dist + 40, 0).yaw - trackPoint(c.dist, 0).yaw), Math.cos(trackPoint(c.dist + 40, 0).yaw - trackPoint(c.dist, 0).yaw));
+    target *= 1 - Math.min(0.12, Math.abs(curveDiffC) * 0.5); // ease off only slightly for sharp upcoming curves (was up to -28%: rivals looked slow)
 
     if (c.boostT > 0) { c.boostT -= dt; target *= (c.boostMul || BOOST_MUL[3]); } // same boost multipliers as the player
     c.nextBoostIn -= dt;
@@ -1162,11 +1196,11 @@ function updateCompetitors(dt) {
       const surfC = roadY(c.dist);
       if (c.absY <= surfC) { c.absY = surfC; c.grounded = true; c.landTimer = 0.3; c.vy = 0; c.airTime = 0; }
     }
-    const dx = (roadCenterX(c.dist + 4) - roadCenterX(c.dist - 4)) / 8;
+    const tpRace = trackPoint(c.dist, c.lanePos);
     const dy = (roadY(c.dist + 4) - roadY(c.dist - 4)) / 8;
-    c.group.position.set(roadCenterX(c.dist) + c.lanePos, c.absY, -c.dist);
+    c.group.position.set(tpRace.x, c.absY, tpRace.z);
     c.yaw = (c.yaw || 0) * Math.exp(-2 * dt);
-    c.group.rotation.y = -Math.atan(dx) + c.yaw;
+    c.group.rotation.y = tpRace.yaw + c.yaw;
     const targetPitchC = c.grounded ? -Math.atan(dy) : Math.atan2(c.vy, Math.max(c.speed, 1)) * 0.8;
     c.group.rotation.x += (targetPitchC - c.group.rotation.x) * dampFactor(10, dt);
     c.wheels.forEach((w) => { w.rotation.x -= (c.speed * dt) / 0.42; });
@@ -1328,8 +1362,8 @@ function updateAudio() {
   const soundLive = soundOn && state !== 'paused'; // nothing audible while paused, whatever is active
   engineOsc.frequency.setTargetAtTime(50 + speed * 1.5, t, 0.1);
   engineGain.gain.setTargetAtTime(soundLive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'over') ? 0.045 : 0, t, 0.12);
-  noiseGain.gain.setTargetAtTime(soundLive && boostActive ? 0.1 : 0, t, 0.08);
-  if (windGain) windGain.gain.setTargetAtTime(soundLive && !grounded ? 0.1 + Math.min(0.12, Math.abs(vy) * 0.008) : 0, t, 0.09);
+  noiseGain.gain.setTargetAtTime(soundLive && boostActive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff') ? 0.1 : 0, t, 0.08);
+  if (windGain) windGain.gain.setTargetAtTime(soundLive && !grounded && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff') ? 0.1 + Math.min(0.12, Math.abs(vy) * 0.008) : 0, t, 0.09);
   if (passGain) {
     let nearestGap = Infinity;
     competitors.forEach((o) => { if (o.state === 'racing') nearestGap = Math.min(nearestGap, Math.abs(o.dist - playerDist)); });
@@ -1394,13 +1428,13 @@ function resetRace() {
   shakeT = 0; finished = false; zoneIndex = -1;
   chunks.forEach((c, i) => { c.baseDist = i * CHUNK_LEN - 80; });
   layoutChunks();
-  steerSmooth = 0; camXSmooth = null; camYSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
+  steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
   driveLevel = 1; levelTimer = 0; boostEnergy = 0;
-  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; playerThirdTimer = 0; playerThirdUsed = false; slideCapped = false; driftHoldTimer = 0;
+  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; driftYawSmooth = 0; driftLatVel = 0; playerThirdTimer = 0; playerThirdUsed = false; slideCapped = false; driftHoldTimer = 0;
   carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0;
-  const startHeading = -Math.atan((roadCenterX(4) - roadCenterX(-4)) / 8); // one shared heading for the whole grid
+  const startHeading = trackPoint(0, 0).yaw; // one shared heading for the whole grid (loop tangent at the start line)
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
-  car.position.set(roadCenterX(0) + playerX, carAbsY, 0);
+  const tpStart = trackPoint(0, playerX); car.position.set(tpStart.x, carAbsY, tpStart.z);
   playerTailMat.emissiveIntensity = 1.3;
   resetGroupOpacity(car);
   refreshCarMats(playerGhost);
@@ -1433,7 +1467,7 @@ function resetRace() {
   competitors.forEach((c, i) => {
     c.dist = gridSlots[i][0]; c.laneIdx = gridSlots[i][1]; c.lanePos = LANE_X[c.laneIdx];
     c.absY = roadY(c.dist);
-    c.group.position.set(roadCenterX(c.dist) + c.lanePos, c.absY, -c.dist);
+    const tpCPos = trackPoint(c.dist, c.lanePos); c.group.position.set(tpCPos.x, c.absY, tpCPos.z);
     c.group.rotation.set(0, startHeading, 0); // every rival straight and parallel on the start line
   });
   speedLines.classList.remove('active');
@@ -1504,6 +1538,7 @@ function toMenu() {
   showPanel(mainMenu);
 }
 function endRace(victory) {
+  if (boostActive) stopBoost(); // race over: kill the boost loop so its noise can't drone behind results/lobby
   const finalMiles = Math.min(TOTAL_MILES, playerDist / METERS_PER_MILE); // no score is calculated: the race result is the rank
   const rank = 1 + competitors.filter((c) => c.state !== 'idle' && c.dist > playerDist).length;
   $('endTitle').textContent = victory ? 'YOU MADE IT — ' + TOTAL_MILES + ' MILES!' : 'GAME OVER';
@@ -1734,7 +1769,13 @@ function updateCar(dt) {
   const controlFactor = 1 - Math.min(0.7, Math.abs(yawSpinVel) * 0.18); // spinning out: steering authority drops until recovered
   playerX += steerSmooth * lateralSpeed * (grounded ? 1 : 0.55) * controlFactor * dt;
   playerX += playerLatVel * dt;
-  if (isDrifting()) playerX += steerSmooth * speed * 0.12 * dt; // slide: the car drifts sideways into the turn
+  if (isDrifting()) {
+    const slideTargetVel = steerSmooth * speed * 0.35; // momentum builds toward the turn direction (left turn -> slide left)
+    driftLatVel += (slideTargetVel - driftLatVel) * dampFactor(6, dt);
+  } else {
+    driftLatVel *= Math.exp(-2.5 * dt); // inertia: the slide carries on briefly after brake/turn is released
+  }
+  playerX += driftLatVel * dt;
   playerLatVel *= Math.exp(-(grounded ? 3 : 0.8) * dt);
   playerX = Math.max(-(ROAD_HALF + 2.4), Math.min(ROAD_HALF + 2.4, playerX));
 
@@ -1821,7 +1862,7 @@ function updateCar(dt) {
 
   playerDist += speed * dt;
 
-  const cx = roadCenterX(playerDist);
+  const tpNow = trackPoint(playerDist, playerX);
   const edgeBlend = Math.max(0, Math.min(1, (Math.abs(playerX) - (ROAD_HALF - 1)) / 1.6));
   const surfY = roadY(playerDist) - 0.18 * edgeBlend;
   if (grounded) {
@@ -1843,7 +1884,7 @@ function updateCar(dt) {
       airTime = 0; vy = 0;
     }
   }
-  car.position.set(cx + playerX, carAbsY, -playerDist);
+  car.position.set(tpNow.x, carAbsY, tpNow.z);
   const targetRoll = -steerSmooth * (isDrifting() ? 0.16 : 0.08); // body rolls harder while sliding
   car.rotation.z += (targetRoll - car.rotation.z) * dampFactor(8, dt);
   const targetPitch = grounded
@@ -1856,8 +1897,8 @@ function updateCar(dt) {
     const nearest = Math.round(spinAngle / (Math.PI * 2)) * Math.PI * 2;
     spinAngle += (nearest - spinAngle) * dampFactor(4, dt);
   }
-  const headingNow = -Math.atan((roadCenterX(playerDist + 4) - roadCenterX(playerDist - 4)) / 8);
-  const driftTargetYaw = isDrifting() ? -steerSmooth * 0.22 : 0; // nose into the turn, rear steps out
+  const headingNow = tpNow.yaw;
+  const driftTargetYaw = isDrifting() ? -steerSmooth * 0.3 : 0; // nose into the turn, rear steps out (stronger slide angle)
   driftYawSmooth += (driftTargetYaw - driftYawSmooth) * dampFactor(6, dt);
   car.rotation.y = headingNow - steerSmooth * 0.07 + spinAngle + driftYawSmooth;
   playerLatVelNow = dt > 0 ? (playerX - pxBefore) / dt : 0;
@@ -1870,7 +1911,7 @@ function updateCar(dt) {
   const glowTarget = boostActive ? 0.55 : 0;
   boostGlowMat.opacity += (glowTarget - boostGlowMat.opacity) * dampFactor(10, dt);
   boostLight.intensity += ((boostActive ? 2.2 : 0) - boostLight.intensity) * dampFactor(8, dt);
-  camTargetFov.v = boostActive ? 73 : 68;
+  camTargetFov.v = boostActive ? 73 : (isDrifting() ? 71 : 68); // subtle FOV kick while sliding
 
   if (boostActive) {
     boostTimeLeft -= dt;
@@ -1928,9 +1969,9 @@ function updateWorld(dt) {
 function updateCamera(dt, t) {
   if (state === 'menu') {
     const a = Math.sin(t * 0.25) * 0.6;
-    const cx0 = roadCenterX(0), cy0 = roadY(0);
-    camera.position.set(cx0 + Math.sin(a) * 9, cy0 + 3.2, 8.5);
-    camera.lookAt(cx0, cy0 + 1, -2);
+    const tp0 = trackPoint(0, 0);
+    camera.position.set(tp0.x + Math.sin(a) * 9, tp0.y + 3.2, tp0.z + 8.5);
+    camera.lookAt(tp0.x, tp0.y + 1, tp0.z - 2);
     if (Math.abs(camera.fov - 60) > 0.1) { camera.fov = 60; camera.updateProjectionMatrix(); }
     return;
   }
@@ -1939,11 +1980,13 @@ function updateCamera(dt, t) {
     raceCamBlend = Math.min(1, raceCamBlend + dt / 2.6);
     menuBlend = raceCamBlend * raceCamBlend * (3 - 2 * raceCamBlend); // smoothstep sweep: menu camera -> chase camera
   }
-  const cx = roadCenterX(playerDist);
+  const tpCam = trackPoint(playerDist, playerX);
   const cy = roadY(playerDist);
-  const targetCamX = cx + playerX; // directly behind the car: full lateral follow, car stays centred
-  camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(8, dt);
-  let camX = camXSmooth;
+  const backDist = 11.5 + camAirBlend * 2.5; // closer chase distance along the track tangent
+  const targetCamX = tpCam.x - tpCam.tx * backDist, targetCamZ = tpCam.z - tpCam.tz * backDist;
+  camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(isDrifting() ? 5 : 8, dt); // longer lag while sliding = cinematic swing behind the car
+  camZSmooth = camZSmooth === null ? targetCamZ : camZSmooth + (targetCamZ - camZSmooth) * dampFactor(isDrifting() ? 5 : 8, dt);
+  let camX = camXSmooth, camZ = camZSmooth;
   // Follow the car into the air: raise the camera with its height while airborne
   const clearance = Math.max(0, carAbsY - cy);
   camAirBlend += (Math.min(1, clearance / 4) - camAirBlend) * dampFactor(5, dt);
@@ -1951,20 +1994,21 @@ function updateCamera(dt, t) {
   camYSmooth = camYSmooth === null ? targetCamY : camYSmooth + (targetCamY - camYSmooth) * dampFactor(5, dt);
   let camY = camYSmooth;
   if (isOffroad && speed > 5) camY += Math.sin(performance.now() * 0.045) * 0.045;
-  if (isDrifting()) camX -= steerSmooth * 3.4; // slide viewpoint: camera shifts further against the turn so the drift angle reads clearly
-  let camZ = -playerDist + 11.5 + camAirBlend * 2.5; // closer chase distance
+  if (isDrifting()) { camX -= tpCam.nx * steerSmooth * 3.4; camZ -= tpCam.nz * steerSmooth * 3.4; } // slide viewpoint: camera shifts against the turn along the track normal
   if (shakeT > 0) {
     shakeT -= dt;
     const s = shakeT * 1.4;
     camX += (Math.random() - 0.5) * s;
     camY += (Math.random() - 0.5) * s;
   }
-  const lookX = roadCenterX(playerDist + 28) + playerX * 0.85, lookY = cy + 1.6 + clearance * 0.75, lookZ = -playerDist - 28;
+  const tpAhead = trackPoint(playerDist + 28, playerX * 0.85 + driftLatVel * 0.35); // look into the slide direction (cinematic pan)
+  const lookX = tpAhead.x, lookY = cy + 1.6 + clearance * 0.75, lookZ = tpAhead.z;
   if (menuBlend < 1) {
     const ma = Math.sin(t * 0.25) * 0.6;
-    const mx = roadCenterX(0) + Math.sin(ma) * 9, my = roadY(0) + 3.2, mz = 8.5; // menu showcase pose
+    const tp0b = trackPoint(0, 0);
+    const mx = tp0b.x + Math.sin(ma) * 9, my = tp0b.y + 3.2, mz = tp0b.z + 8.5; // menu showcase pose
     camera.position.set(mx + (camX - mx) * menuBlend, my + (camY - my) * menuBlend, mz + (camZ - mz) * menuBlend);
-    camera.lookAt(roadCenterX(0) + (lookX - roadCenterX(0)) * menuBlend, (roadY(0) + 1) + (lookY - (roadY(0) + 1)) * menuBlend, -2 + (lookZ + 2) * menuBlend);
+    camera.lookAt(tp0b.x + (lookX - tp0b.x) * menuBlend, (tp0b.y + 1) + (lookY - (tp0b.y + 1)) * menuBlend, (tp0b.z - 2) + (lookZ - (tp0b.z - 2)) * menuBlend);
   } else {
     camera.position.set(camX, camY, camZ);
     camera.lookAt(lookX, lookY, lookZ);
@@ -1975,7 +2019,7 @@ function updateCamera(dt, t) {
   }
   // Keep the shadow light centred on the action
   sun.position.set(camX + 35, cy + 55, camZ + 25);
-  sun.target.position.set(cx, cy, -playerDist - 20);
+  sun.target.position.set(tpAhead.x, cy, tpAhead.z);
   sun.target.updateMatrixWorld();
 }
 
@@ -2007,7 +2051,7 @@ function animate() {
     speed = Math.max(0, speed - 60 * dt);
     if (speed > 0) {
       playerDist += speed * dt;
-      car.position.set(roadCenterX(playerDist) + playerX, roadY(playerDist), -playerDist);
+      const tpAnimPos = trackPoint(playerDist, playerX); car.position.set(tpAnimPos.x, roadY(playerDist), tpAnimPos.z);
     }
     if (respawnTimer >= 1.35) respawnPlayer();
   } else if (state === 'over') {
@@ -2017,13 +2061,14 @@ function animate() {
       playerDist += speed * dt;
       const slide = keys.left ? -1 : keys.right ? 1 : 0;
       playerX += slide * 4 * dt;
-      car.position.set(roadCenterX(playerDist) + playerX, roadY(playerDist), -playerDist);
+      const tpAnimPos = trackPoint(playerDist, playerX); car.position.set(tpAnimPos.x, roadY(playerDist), tpAnimPos.z);
     }
     boostGlowMat.opacity = Math.max(0, boostGlowMat.opacity - dt * 2);
     boostLight.intensity = Math.max(0, boostLight.intensity - dt * 6);
   } else if (state === 'menu') {
-    car.position.set(roadCenterX(0), roadY(0), 0);
-    car.rotation.set(0, 0.4, 0);
+    const tpMenu = trackPoint(0, 0);
+    car.position.set(tpMenu.x, tpMenu.y, tpMenu.z);
+    car.rotation.set(0, tpMenu.yaw + 0.4, 0);
     wheels.forEach((w) => { w.rotation.x = 0; });
   }
 

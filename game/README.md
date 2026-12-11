@@ -1,6 +1,6 @@
-# Extreme Boost Racing – 3 Miles
+# Extreme Boost Racing – 8 Miles (2 Laps)
 
-A simple 3D browser racing game. You race 9 rival cars over 3 miles, earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and finish by rank — there is no score.
+A simple 3D browser racing game. You race 9 rival cars over 8 miles (2 laps of a circular circuit), earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and finish by rank — there is no score.
 
 Everything is made in code — road, cars, people, sounds. There are no downloaded game files and nothing to install. You only need an internet connection once, for the Three.js library.
 
@@ -46,7 +46,7 @@ Three different things must not be confused:
 1. Type your racer name. It is saved and shown on screen.
 2. Pick an environment, press CONTINUE, then START GAME.
 3. The camera sweeps smoothly from the menu view to behind your car during the 3-2-1-GO countdown. All 10 cars wait stationary, straight and parallel on the start line.
-4. Drive 3 miles to the finish gantry. Crashes never end the race — a hit car flies off, vanishes, and reappears ghosted (see *Crashes and hits*).
+4. Drive 2 laps (8 miles total) back to the finish gantry on the start/finish line. Crashes never end the race — a hit car flies off, vanishes, and reappears ghosted (see *Crashes and hits*).
 5. At the finish your **rank** is shown. After 2 seconds the game automatically takes you to the environment select page. Pressing ENTER during those 2 seconds instead starts the next environment's race straight away (see *Finishing*).
 
 ## Speeds are the same everywhere
@@ -128,11 +128,12 @@ Good to know:
 Press brake **and** turn hard together at speed, on the ground, and the car slides. A good slide:
 
 - earns extra boost while you hold it,
+- slides with **inertia**: sideways momentum builds toward the turn (brake + turn left = the car keeps sliding left) and carries on briefly after you release the brake/turn, like a real handbrake slide,
 - turns the car's nose into the slide so the rear steps out, with the body rolling,
 - drifts sideways into the turn and scrubs speed more gently than a straight brake, so the slide lasts,
 - drops dark skid scratch marks from the rear wheels, aligned with the slide direction,
 - plays a tyre screech sound that you only hear while sliding,
-- shifts the camera against the turn and dips it low so the slide angle reads clearly.
+- shifts the camera against the turn, dips it low, widens the view slightly, and pans the look direction into the slide — a cinematic chase view that follows the slide.
 
 Simply tapping brake or simply turning is not a drift — you need both together at speed.
 
@@ -161,7 +162,7 @@ If you drive past the outer lane onto the shoulder:
 
 ## Finishing, rank, and results
 
-- The race finishes at exactly 3 miles. There is no crash-based game over — collisions always recover.
+- The race finishes at exactly 8 miles (2 laps of the circular circuit). There is no crash-based game over — collisions always recover.
 - Your live position (1st–10th) is shown continuously, worked out from real race distance. Overtakes are counted for the results tally only (once per overtake) and give no points — **there is no score in this game at all**. The only result is your rank.
 - The **live race map** on the right side shows the whole race as one tall vertical bar from **START (bottom)** to **FINISH (top)**, anchored above the rocket gauge so the two never overlap: a dot for every car in its own colour (you are the big red dot) travelling upward, a fill rising from the bottom for your progress, and a percentage — updated continuously. (The map is beside the rocket gauge, not over it.)
 - The results screen shows your racer name, environment name, finishing position (**P1–P10**), overtakes, distance, and highest boost level reached — no score row.
@@ -225,7 +226,7 @@ In every environment you will also find: all scenery types (trees, mountains, ro
 | Boost | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s (multiplies each car's own tier top) |
 | Ghost / respawn | Ghost 3s · you reappear ~1.35s after being hit · hit rivals fly off (~0.8s), vanish, ghost-return behind the landing spot |
 | Slow motion | 0.45× while airborne |
-| Ramps at | 320 · 560 · 800 · 1020 of 1200 units |
+| Ramps at (every lap) | 320 · 560 · 800 · 1020 · 1240 · 1460 of 1600 units |
 | After finishing | Rank shown for 2s → environment select page (ENTER skips ahead to the next environment's race) |
 
 ## Files
