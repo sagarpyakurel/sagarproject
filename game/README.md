@@ -1,539 +1,211 @@
-# Extreme Boost Racing – 40 Miles
+# Extreme Boost Racing – 3 Miles
 
-A lightweight 3D browser racing game built with Three.js, plain JavaScript, HTML and CSS.
-Pick a level (its environment), then drive its 3-mile race against 9 rivals,
-and reach the finish.
+A simple 3D browser racing game. You race 9 rival cars over 3 miles, earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and try to finish first.
 
-## Run it locally
+Everything is made in code — road, cars, people, sounds. There are no downloaded game files and nothing to install. You only need an internet connection once, for the Three.js library.
 
-Option 1 — just open the file:
+## Quick start
 
-```
-open game/index.html        # macOS
-# or double-click game/index.html in your file manager
-```
-
-Option 2 — local server (recommended):
+Easiest way — double-click this file:
 
 ```
-cd sagarproject
+game/index.html
+```
+
+Better way — run a small local server from the project folder:
+
+```
 python3 -m http.server 8000
 # then open http://localhost:8000/game/
 ```
 
-The game loads Three.js from a CDN, so an internet connection is needed.
-No build step, no dependencies to install.
-
 ## Controls
 
-| Key | Action |
+| Key | What it does |
 | --- | --- |
-| W / ↑ | Accelerate |
-| S / ↓ | Brake |
-| A / ← | Steer left |
-| D / → | Steer right |
-| SPACE or BOOST button | Activate boost |
+| W or ↑ | Accelerate |
+| S or ↓ | Brake |
+| A or ← | Turn left |
+| D or → | Turn right |
+| SPACE or BOOST button | Use boost |
 | ESC or P | Pause / resume |
 
-## How it works
+## Three kinds of “level” (important)
 
-Racing Game – Complete Gameplay Specification
+This guide uses three different words, and they are not the same thing:
 
-1. Procedural Road and Track
+1. **Stage level (1–8)** — the difficulty you pick before the race. It chooses the colours of the world and how fast all cars can go.
+2. **Drive stage (LV1–LV3)** — your normal speed while driving. You start slow (LV1) and unlock faster stages by holding accelerate at top speed.
+3. **Boost level (LV1–LV3)** — rocket fuel. You earn it while driving and by hitting cars, then spend it all at once with SPACE.
 
-Generate a narrow, 10-lane racing road with a total width of 30 game units (3 units per lane).
+Rule for the whole game: **no feature is locked by stage.** Every stage (1–8) has everything — all scenery types, headlights, the crowd, ramps, the plane, drifting, crashes, and all boost levels. The air is always clear: there are no weather particles in any stage.
 
-Include frequent bends, smooth curves, hills, elevation changes, downhill sections and occasional ramps.
+## How to play
 
-Generate the road continuously in reusable chunks. Recycle chunks behind the player without loading screens or visible gaps.
+1. Type your racer name. It is saved and shown on screen.
+2. Pick a stage level (table below), then press CONTINUE and START GAME.
+3. The camera sweeps smoothly from the menu view to behind your car during the 3-2-1-GO countdown. All 10 cars wait stationary, straight in a line.
+4. Drive 3 miles to the finish gantry. There is no crash game-over — a hit always sends a car disappearing and reappearing (see *Crashes and hits*).
 
-Each race is exactly 3 miles long.
+## Stage levels
 
-Each level has its own fixed environment for the entire 3-mile race. Do not change environments during a race.
+| Stage | World colours | Top speed of every car |
+| --- | --- | --- |
+| 1 | Countryside (blue sky, green fields) | 44 |
+| 2 | Forest (shaded, foggy) | 48.5 |
+| 3 | Desert (hot, dusty) | 53 |
+| 4 | Mountain (misty, rocky) | 57.5 |
+| 5 | Snow (bright white) | 62 |
+| 6 | Tropical (turquoise, lush green) | 66.5 |
+| 7 | Sunset City (orange sunset) | 71 |
+| 8 | Neon Night (dark, glowing) | 75.5 |
 
-2. Racer Name and Level Selection
+Top speed formula: `44 + (stage − 1) × 4.5`. Higher stages are faster for **all** cars, rivals start a little further ahead, and rivals change lanes a little bolder. The colours stay the same for the whole race.
 
-When a new visitor enters the game, ask for their racer name before starting.
+In every stage you will also see: all scenery types (trees, mountains, rocks, cactus, bushes, buildings, neon signs), headlights, cheering people by the road, clouds, and the plane. Scenery is deliberately sparse and set well back from the road, weighted toward each stage's signature props (trees in Countryside, pines and snow peaks in Snow, and so on), so the driving view stays clean and readable — including in the Snow stage, which is bright and clear with no falling snow.
 
-Save the name in localStorage and display it on the HUD.
+## Speed and drive stages
 
-Allow players to select one of 8 difficulty levels:
+Your normal speed grows in three stages. Rivals drive straight at full stage speed (100%).
 
-Level
+| Drive stage | Your top speed |
+| --- | --- |
+| LV1 (race start) | 60% of top speed |
+| LV2 | 80% of top speed |
+| LV3 | 100% of top speed |
 
-Environment
+- Hold accelerate at the top of a stage for about a moment to unlock the next stage.
+- Letting go of accelerate makes the car **coast down gently** — it does not stop suddenly.
+- Brake slows the car quickly and lights the brake lights.
+- Hills matter: downhill builds speed, uphill loses it.
 
-Shared speed capacity
+## Boost (rocket fuel)
 
-1
+Boost charge is a number from 0 to LV3, plus a part-filled bar toward the next level. There are **no fuel pickups on the road** — you earn boost only by driving and by hitting cars. Passing a car gives points, never boost.
 
-Countryside
+How you earn it:
 
-44
+| What you do | Boost gained |
+| --- | --- |
+| Hold accelerate | a tiny trickle |
+| Brake at speed | a small amount |
+| Turn hard at speed | a small amount |
+| Brake + turn slide (drift) | extra boost while sliding |
+| Fly through the air | boost while airborne |
+| Land from a big jump | +1 full level |
+| Hit another car | see *Crashes and hits* |
 
-2
+How you spend it — press SPACE when you have at least LV1:
 
-Forest
+| Boost level you hold | Speed burst | How long it lasts |
+| --- | --- | --- |
+| LV1 | ×1.25 | 2 seconds |
+| LV2 | ×1.45 | 3 seconds |
+| LV3 | ×1.65 | 5 seconds |
 
-48.5
+Using boost spends **all** of it, including the part-filled bit. The rocket gauge sits at the bottom-right, just above the BOOST button, and shows what you have stored: faint red at LV1, brighter at LV2, full bright red at LV3. While boosting, the gauge reads empty and a timer bar counts down the burst.
 
-3
+## Crashes and hits
 
-Desert
+The car that started the contact is the striker. The game decides this when the cars first come together — by who was behind and closing in, or by who steered into whom side-by-side — so a hit you start can never flip and hurt you instead.
 
-53
+| Situation | Striker gets | Victim gets |
+| --- | --- | --- |
+| You drive into a rival on the ground | +1 boost charge | **Flies tumbling off the road** (~0.8s airborne), vanishes, then reappears ghosted just behind where it lands |
+| You land/fly onto a rival | +1 boost charge | Nudged a little further front, speed cut, slowed for 2 seconds — keeps racing |
+| A rival hits you (for example rear-ending a slow you) | Boost activated at LV2 or higher | You lose **1** boost level, disappear, and reappear ghosted just behind the hit |
+| Rivals hit each other | +1 boost charge, activated | Keeps its boost charge, separating jolt, keeps racing — never disappears |
 
-4
+Good to know:
 
-Mountain
+- A “ghost” car is semi-transparent and cannot collide for 3 seconds while it fades back to solid.
+- A rival knocked flying cannot collide with anyone while it tumbles off the road — there is no wreck left sitting on the racing line.
+- Crash sounds play only when **you** are involved.
+- A rival boxed in directly behind a slow you (slowest drive stage, or you braking) will hold its line and rear-end you. At higher speeds it normally changes lane to overtake instead.
+- While you are respawning, the rivals pause briefly, so the car that hit you is only a little ahead when you reappear — never unfairly far away.
 
-57.5
+## Drifting (brake + turn slide)
 
-5
+Press brake **and** turn hard together at speed and the car slides. A good slide:
 
-Snow
-
-62
-
-6
-
-Tropical
-
-66.5
-
-7
-
-Sunset City
-
-71
-
-8
-
-Neon Night
-
-75.5
-
-Level 1 is the easiest and Level 8 is the hardest.
-
-Higher levels have faster shared speed capacity, more aggressive AI behavior and rivals starting slightly further ahead.
-
-All 10 cars must share the same normal speed capacity within the selected level.
-
-3. Eight Environments
-
-Create eight visually distinct environments:
-
-Countryside: green fields, farms, trees and blue skies.
-
-Forest: dense trees, shaded roads and atmospheric fog.
-
-Desert: sand dunes, dry mountains and dusty atmosphere.
-
-Mountain: steep terrain, cliffs, mist and rocky scenery.
-
-Snow: snow-covered surroundings, icy atmosphere and snowfall.
-
-Tropical: palm trees, lush vegetation and humid atmosphere.
-
-Sunset City: urban skyline, warm sunset lighting and buildings.
-
-Neon Night: futuristic city, neon lighting, glowing scenery and nighttime atmosphere.
-
-Each environment must have its own sky, fog, lighting, ground, terrain, scenery and visual effects. The selected environment must remain unchanged throughout the entire race.
-
-4. AI Competitors
-
-Include exactly 9 AI competitors plus the player, making 10 racing cars.
-
-Give each AI competitor a visible racing number.
-
-All cars start from a standing grid formation, with a 3-2-1-GO countdown.
-
-Use all 10 lanes for the starting formation, with slightly staggered starting positions where necessary.
-
-Every AI competitor must:
-
-Accelerate and brake smoothly.
-
-Change lanes intelligently.
-
-Overtake other cars.
-
-Use temporary boosts when overtaking.
-
-Have its own driving aggression and personality.
-
-Monitor the positions and movements of the two cars immediately ahead.
-
-Predict potential collisions and select safer lanes.
-
-Avoid unnecessary crashes.
-
-All competitors share the same normal maximum speed capacity for the selected level. AI aggression and temporary boosts can differ, but normal speed limits cannot.
-
-No ordinary traffic or unrelated obstacle vehicles. Only the player and nine AI competitors should be on the road.
-
-5. Collision and Impact Mechanics
-
-When the player hits an AI competitor:
-
-The player instantly gains one full boost level.
-
-The hit competitor loses its available boost charge, if any.
-
-The competitor experiences a visible separating jolt.
-
-It stops at the collision location for approximately 0.5 seconds.
-
-It fades out and regenerates just behind its crash location.
-
-It returns ghosted and non-collidable for 3 seconds.
-
-When an AI competitor hits the player:
-
-The AI competitor instantly gains one full boost level.
-
-The player loses all available boost charge, if any.
-
-The player disappears and respawns just behind the collision location.
-
-The player remains ghosted and non-collidable for 3 seconds.
-
-The attacking competitor continues slightly ahead of the collision location with its newly acquired boost.
-
-When AI competitors hit each other:
-
-The car behind gains one full boost level.
-
-The car hit loses its available boost charge, if any.
-
-Both cars experience a visible separating jolt.
-
-Neither car disappears, fades out or respawns because of the collision.
-
-Both continue racing after the impact.
-
-Rival recovery:
-
-A crashed rival must regenerate within approximately 1 second.
-
-Respawn it just behind its crash location, capped near the player's current position. Never teleport it far ahead.
-
-Keep it semi-transparent and non-collidable for its first 3 seconds.
-
-Gradually restore full visibility.
-
-Ghosted cars cannot cause collisions or transfer boost.
-
-Wreck contact:
-
-Contact with a wrecked competitor should physically shove it aside and remove it from the racing path.
-
-Wreck contact must not trigger additional boost transfers or repeated collision events.
-
-Sound rule: Play collision sounds only for collisions involving the player. AI-to-AI collisions must not produce crash sounds.
-
-6. Rocket Fuel Pickups and Charging
-
-Place rocket fuel pickups randomly in one of the 10 road lanes.
-
-Make pickups clearly visible.
-
-When collected, a pickup disappears immediately and adds one full boost level.
-
-Maximum fuel capacity is 3 levels.
-
-Never allow fuel charge to exceed LV3.
-
-Driving also generates boost gradually:
-
-Braking adds a small amount.
-
-Turning adds a small amount.
-
-Ordinary acceleration adds only a tiny amount.
-
-Flying through the air adds boost.
-
-Fuel pickups remain the primary source of boost charging.
-
-Display fractional progress toward the next boost level in real time.
-
-7. Rocket Gauge HUD
-
-Place a large red rocket-shaped fuel gauge on the right side of the HUD.
-
-Display the current boost level and fractional charging progress.
-
-LV1: faint red.
-
-LV2: brighter red.
-
-LV3: fully opaque, bright red.
-
-Animate fuel charging and consumption smoothly.
-
-Update the gauge immediately after pickups, collisions, boost activation, shoulder penalties and airborne charging.
-
-8. Boost Activation
-
-Boost levels determine duration and power:
-
-Boost level
-
-Duration
-
-Speed multiplier
-
-LV1
-
-2 seconds
-
-1.25x
-
-LV2
-
-3 seconds
-
-1.45x
-
-LV3
-
-5 seconds
-
-1.65x
-
-Activating boost consumes the entire available fuel charge.
-
-The boost tier is determined by the number of complete fuel levels available at activation.
-
-Any remaining fractional charge is also consumed.
-
-After activation, the fuel gauge returns to empty.
-
-The player must collect or generate additional fuel before boosting again.
-
-Higher boost levels produce stronger acceleration and faster surges without making steering uncontrollable.
-
-Boost temporarily allows the player to exceed the normal shared speed capacity.
-
-9. Shared Speed Capacity and Driving Levels
-
-Each level has one shared normal speed capacity for all 10 cars.
-
-The player's normal driving speed progression has three stages:
-
-Driving stage
-
-Maximum speed
-
-LV1
-
-60% of shared capacity
-
-LV2
-
-80% of shared capacity
-
-LV3
-
-100% of shared capacity
-
-Start at LV1.
-
-Holding the accelerator at the current stage's speed cap progressively unlocks the next stage.
-
-Progress from LV1 to LV2 and then LV3 through sustained acceleration.
-
-Use responsive acceleration.
-
-Releasing the accelerator must cause immediate, natural deceleration.
-
-Braking must slow the car responsively.
-
-AI competitors normally accelerate toward 100% of the same shared capacity.
-
-Higher difficulty levels increase the shared capacity for every car, not just the AI.
-
-10. Road Shoulder Penalty
-
-Detect when the player drives outside the road boundaries onto the shoulder.
-
-Drain one full boost level per second while the player remains on the shoulder.
-
-Display the boost deduction live on the HUD.
-
-Apply a noticeable speed reduction while driving on the shoulder.
-
-Stop the penalty immediately when the player returns to the road.
-
-Process shoulder penalties separately from normal fractional boost generation. Shoulder penalties take priority, and ordinary driving-based charging must not cancel or offset the deduction.
-
-Never allow the fuel gauge to display negative fuel.
-
-11. Ramps, Airborne Movement and Slow Motion
-
-Generate occasional ramps along the track.
-
-When the player reaches a ramp at speed, launch the car into the air.
-
-Use believable airborne physics and natural landing behavior.
-
-Add wind sounds during flight and landing sounds when touching the road.
-
-The chase camera must follow the actual height of the car.
-
-Cinematic slow motion:
-
-When airborne, smoothly reduce the entire game simulation to 0.45x speed.
-
-Slow down the player, AI competitors, physics, animations, collision processing and gameplay timers together.
-
-Do not slow down only the camera.
-
-The camera should smoothly follow the airborne vehicle.
-
-Gradually restore normal simulation speed when the player lands.
-
-Flying generates additional boost.
-
-Big flights should award one full boost level upon landing, subject to the maximum LV3 capacity.
-
-Downhill sections should naturally build vehicle speed.
-
-12. Smooth and Speed-Sensitive Steering
-
-Implement filtered steering input.
-
-Limit lateral velocity to prevent sudden sideways movements.
-
-Make steering speed-sensitive.
-
-Reduce steering sensitivity appropriately at high speeds.
-
-Use smooth lane transitions instead of instant lane snapping.
-
-Boosting must not make the vehicle uncontrollable.
-
-Ensure the car remains responsive while maintaining realistic movement.
-
-13. Countdown and Brake Lights
-
-Every race begins with a visible 3-2-1-GO countdown.
-
-Keep all cars stationary until GO.
-
-After GO, all vehicles accelerate naturally.
-
-Holding the brake illuminates the player's rear brake lights.
-
-Releasing the brake immediately switches them off.
-
-AI vehicles should also have visible brake lights when braking.
-
-14. Scoring
-
-Every completed mile awards 1,000 points.
-
-Every successful overtake awards an additional 150 points.
-
-Overtaking must not automatically grant boost.
-
-Do not award repeated points for the same overtake event.
-
-Update the score immediately on the HUD.
-
-15. Live Racing Position
-
-Continuously calculate the player's actual position among all 10 racing cars.
-
-Display positions as 1st, 2nd, 3rd, through 10th.
-
-Update the HUD whenever positions change.
-
-Determine the final finishing position using actual race progress and finish order, not score or collision count.
-
-16. Race Completion and Saved Records
-
-Finish the race at exactly 3 miles.
-
-Display a results screen containing:
-
-Racer name.
-
-Selected level.
-
-Final score.
-
-Finishing position (P1–P10).
-
-Total overtakes.
-
-Distance completed.
-
-Save the player's best score in localStorage.
-
-Preserve the record between browser sessions.
-
-Keep best scores separate for each difficulty level.
-
-17. Propeller Aircraft
-
-Periodically generate a propeller aircraft flying across the sky overhead.
-
-Vary its flight height, distance and direction.
-
-Animate its propeller and movement naturally.
-
-It must remain environmental scenery and never interfere with racing or collisions.
-
-18. Visual and Audio Quality
-
-Aim for realistic, immersive racing visuals.
-
-Use detailed road surfaces, car models, shadows, reflections, lighting and environmental scenery.
-
-Make the player's vehicle and all nine competitors visually distinguishable.
-
-Use smooth animations, camera movements and transitions.
-
-Add engine sounds, tire sounds, boost sounds, wind effects, landing sounds and appropriate collision sounds.
-
-Engine and passing-car audio must respond to vehicle distance and speed.
-
-Nearby cars should sound louder; distant cars should sound quieter.
-
-Do not play crash sounds for distant or invisible collisions.
-
-Avoid sudden scenery popping, teleportation, unstable physics and abrupt camera movements.
-
-19. Technical Consistency
-
-Use one authoritative game simulation for vehicle positions, speed, physics, collision handling, boost charges and timers.
-
-All game mechanics must use the same game-time scale so airborne slow motion affects the entire simulation consistently.
-
-Prevent duplicate collision events from repeatedly transferring boost.
-
-Keep AI position awareness synchronized with actual vehicle movement.
-
-Make AI anticipate the positions of the two cars ahead and avoid occupied lanes.
-
-Ensure respawn positions are safe and never unfairly far ahead.
-
-Keep boost charging, boost consumption, collision transfers and shoulder deductions synchronized through one fuel system.
-
-Recycle road and scenery chunks seamlessly.
-
-Maintain stable frame rates and smooth gameplay.
-
-Keep HUD values synchronized with the actual game state.
-
-Final objective: Create a polished 3-mile racing game with 8 selectable difficulty levels, 8 fixed environments, 9 intelligent AI competitors, realistic driving, strategic rocket fuel collection, dynamic collision and recovery mechanics, cinematic ramp jumps, smooth controls and a live racing HUD. Prioritize believable, consistent gameplay and smooth performance over unnecessary visual effects.
+- earns extra boost while you hold it,
+- turns the car's nose into the slide so the rear steps out, with the body rolling,
+- scrubs speed more gently than a straight brake, so the slide lasts long enough to enjoy,
+- drops dark skid scratch marks from the rear wheels,
+- plays a tyre screech sound that you only hear while sliding,
+- shifts the camera against the turn and dips it low so you can clearly see the slide angle.
+
+Simply tapping brake or simply turning is not a drift — you need both together, on the ground, at speed.
+
+## Road edge (shoulder)
+
+If you drive past the last lane onto the shoulder:
+
+- you lose **1 boost level every second** (shown live as OFF-ROAD −1 LV/s),
+- your speed is held down,
+- no boost is earned while you are out there, so driving tricks cannot cancel the loss,
+- everything stops the moment you are back on the road. The gauge never goes below empty.
+
+## Jumps and slow motion
+
+- Ramps launch the car into the air with simple, believable flying and landing.
+- While you are airborne, the whole race slows smoothly to 0.45× — you, the rivals, physics, collisions, and timers together — then eases back to full speed on landing. The sky, plane, and sounds keep running normally.
+- The camera rises and follows your height in the air.
+- Big jumps pay +1 boost charge when you land.
+- Rivals jump the same ramps the same way.
+
+## Steering and camera
+
+- Steering is smoothed and speed-sensitive: quick and light when slow, calmer at high speed, so boost stays controllable.
+- The chase camera sits close behind the car (~11.5 units back, ~5 up), so cars look big and solid, follows you sideways and into the air, widens slightly while boosting, shakes on impacts, and swings low and sideways while drifting.
+- Movement is always smooth — no snapping, teleporting, or sudden camera jumps, including the sweep from the menu camera into the race at the countdown.
+
+## Scoring, position, and results
+
+- 1,000 points for every mile completed, plus 150 for each car you overtake (once per overtake).
+- Your live position (1st–10th) is shown continuously and is worked out from real race distance, not points.
+- The **live race map** on the right side shows the whole race as one tall vertical bar from START (bottom) to FINISH (top), anchored above the rocket gauge so the two never overlap: a dot for every car in its own colour (you are the big red dot) travelling upward, a fill rising from the bottom for your progress, and a percentage — all updated continuously as positions change.
+- At exactly 3 miles the race finishes. The results screen shows your racer name, stage level, final score, finishing position (P1–P10), overtakes, distance, and best boost level.
+- Your best score is saved **separately for each stage level** and kept between visits, along with your name, chosen stage, and sound setting (all in `localStorage`).
+
+## Small things that are in every race
+
+- The numbered grid start and countdown (Section *How to play*).
+- Brake lights on every car, including yours during the countdown.
+- The propeller plane crossing the sky — random direction and height each time, pure scenery, never touches the race.
+- Cheering roadside people (bouncing, waving) recycled ahead forever, so the crowd never runs out.
+- Cars numbered 1 (you, red) to 10, all modelled big and clear so the rivals are easy to tell apart.
+- All sounds are made by the computer (engine pitch follows speed, passing cars get louder when near, wind in flight, landing thud, slide screech). Toggle with the SOUND buttons.
+
+## Technical notes (for anyone changing the code)
+
+- One file does everything: `game.js`. Three.js 0.160.0 loads from a CDN; there is no build step and there are no asset files — textures are drawn on canvas at runtime.
+- The road is maths, not a model: centre-line, hills, and ramps are functions of distance, shared by rendering, physics, AI, and camera. Road + scenery recycle in 24 chunks behind/ahead of the player with a seeded generator (same look every run, no popping in fog).
+- Physics runs with sub-steps at high speed so fast cars cannot tunnel through each other, and every smoothing effect (steering, camera, pitch/roll, fades) uses frame-rate-independent exponential easing, so the feel is the same on slow and fast screens.
+- Depth precision was tightened (near 0.5, far 900) and number plates are opaque, polygon-offset, pushed clear of the bodywork, and texture-filtered — together these kill z-fighting and distance shimmer (“plate flicker”).
+- One single boost/fuel system handles earning, spending, and losing charge, so the HUD gauge and the game state can never disagree.
+- Pooled objects everywhere (cars, props, crowd, skid marks, clouds) keep frame rates smooth on modest hardware.
+
+### Tuning values currently in the code
+
+| Thing | Value |
+| --- | --- |
+| Road | 25 units wide, 5 lanes × 5 units |
+| Stage top speed | 44 + (stage − 1) × 4.5 |
+| Drive stages | 60% / 80% / 100% of top speed |
+| Acceleration | 36 / 50 / 62 by drive stage, 48 while boosting |
+| Slowing down | Brake fast; accelerator released = gentle coast |
+| Boost | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s |
+| Ghost time | 3 seconds |
+| Slow motion | 0.45× while airborne |
+| Ramps at | 320 · 560 · 800 · 1020 of 1200 units |
 
 ## Files
 
-- `index.html` — page, HUD and menus
-- `style.css` — HUD/menu styling, 16:9 layout
-- `game.js` — all game logic (Three.js scene, road, car, obstacles, boost, audio)
-
+| File | What it is |
+| --- | --- |
+| `index.html` | Page, HUD, menus, stage selection |
+| `style.css` | HUD and menu styling (16:9 layout) |
+| `game.js` | All game logic — road, cars, AI, collisions, boost, drift, crowd, plane, audio |
+| `README.md` | This guide |
+| `instruction.md` | The original build request (historical) |

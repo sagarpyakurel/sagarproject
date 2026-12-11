@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Extreme Boost Racing – 40 Miles</title>
+  <title>Extreme Boost Racing – 3 Miles</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -42,6 +42,13 @@
         <div class="hud-stat"><span class="hud-label">POSITION</span><span id="hudPosNow">10th</span></div>
       </div>
 
+      <div id="raceMap">
+        <div class="race-map-title"><span>LIVE MAP</span><span id="raceMapPct">0%</span></div>
+        <div class="race-map-end">FINISH</div>
+        <div id="raceMapTrack"><div id="raceMapFill"></div></div>
+        <div class="race-map-end">START</div>
+      </div>
+
       <div id="rocketGauge">
         <svg class="rocket-icon" viewBox="0 0 24 24" aria-hidden="true">
           <defs>
@@ -53,7 +60,7 @@
           <path fill="url(#rocketFill)" fill-rule="evenodd" d="M12 2c3 3 4.5 7 4.5 11l3.5 4.5-4-.6-.6 4L12 19l-3.4 1.9L8 16.9l-4 .6L7.5 13C7.5 9 9 5 12 2zm0 5.2a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6z"/>
         </svg>
         <div id="rocketLevelLabel">LV 0</div>
-        <div id="rocketState">COLLECT FUEL</div>
+        <div id="rocketState">CHARGE BOOST</div>
       </div>
 
       <button id="boostBtn" type="button">&#128640; BOOST</button>
