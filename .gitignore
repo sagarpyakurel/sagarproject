@@ -8,3 +8,4 @@ ios/App/Pods/
 ios/App/DerivedData/
 ios/App/*.xcworkspace/xcuserdata/
 *.xcuserstate
+ios/App/CapApp-SPM/symlinks/

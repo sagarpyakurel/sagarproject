@@ -1,0 +1,12 @@
+# GitHub Pages (Jekyll) must not walk the native iOS project: ios/ contains a
+# generated symlink into node_modules/@capacitor/ios (recreated by `npx cap sync ios`
+# after `npm ci`) which dangles on the Pages runner and crashes the Jekyll build.
+exclude:
+  - ios/
+  - .github/
+  - node_modules/
+  - Gemfile
+  - Gemfile.lock
+  - vendor/bundle/
+  - .sass-cache/
+  - .jekyll-cache/
