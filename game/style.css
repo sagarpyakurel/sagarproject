@@ -222,6 +222,18 @@ body {
   .level-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
+/* ---------- Multiplayer lobby ---------- */
+#levelSelect .menu-card.small, #mpLobby .menu-card.small { width: min(880px, 94vw); }
+#mpPlayerList { list-style: none; margin: 0.6rem auto 0.4rem; padding: 0; display: grid; gap: 0.45rem; max-width: 460px; }
+#mpPlayerList li { display: flex; align-items: center; gap: 10px; justify-content: center; font-weight: 800; font-size: 1rem; }
+.mp-seat-chip { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); flex: none; }
+.mp-seat-tag { font-size: .62rem; letter-spacing: .12em; color: #ffd75e; font-weight: 900; }
+#mpReadyBtn:disabled { opacity: .45; cursor: default; }
+#mpEnvPick { margin-top: 0.8rem; }
+.mp-size-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; max-width: 420px; margin: 0 auto; }
+.mp-size-grid .btn { min-width: 0; }
+#mpLobbyStatus { min-height: 1.4em; }
+
 .end-stats { display: grid; gap: .7rem; margin-bottom: .4rem; }
 .end-stat { display: flex; justify-content: space-between; gap: 2rem; font-size: 1.05rem; }
 .end-stat span:last-child { font-weight: 900; font-style: italic; }

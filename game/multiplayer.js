@@ -1,0 +1,876 @@
+/* Extreme Boost Racing — multiplayer (2-3 players, PeerJS/WebRTC).
+   Loaded after game.js. All game globals (state, playerDist, resetRace, ...)
+   are shared lexical bindings from game.js and are used directly here.
+   Single-player never touches this file's logic unless a room is created/joined. */
+(function () {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const SEAT_COLORS = ['#ff5030', '#2f7de1', '#f4d03f', '#28b463', '#af7ac5', '#f39c12']; // seats 1-6: red, blue, yellow, green, purple, orange
+  const STATE_HZ_MS = 1000 / 15;
+  const INTERP_DELAY = 0.1; // seconds of snapshot buffering for remote cars
+  const LOAD_TIMEOUT_MS = 20000;
+  const LEAVE_AFTER_MS = 5000;
+
+  function genCode() {
+    let s = '';
+    for (let i = 0; i < 6; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+    return s;
+  }
+  function nowRaw() { return performance.now(); }
+
+  // ---------- Transport (PeerJS in production; factory can be overridden in tests) ----------
+  function makePeerJsTransport() {
+    const T = {
+      peer: null, conns: new Map(), handlers: {},
+      on(ev, fn) { (this.handlers[ev] = this.handlers[ev] || []).push(fn); return this; },
+      emit(ev, ...a) { (this.handlers[ev] || []).forEach((f) => { try { f(...a); } catch (e) { console.error(e); } }); },
+      _waitOpen(id) {
+        return new Promise((res, rej) => {
+          const to = setTimeout(() => rej(new Error('timeout')), 10000);
+          this.peer.on('open', (got) => { if (!id || got === id) { clearTimeout(to); res(got); } });
+          this.peer.on('error', (e) => { clearTimeout(to); rej(e); });
+        });
+      },
+      async create(code) {
+        this.peer = new Peer(code, { debug: 0 });
+        await this._waitOpen(code);
+        this.peer.on('connection', (c) => this._add(c));
+        this.peer.on('disconnected', () => this.emit('peerError', 'disconnected'));
+      },
+      async join(code) {
+        this.peer = new Peer({ debug: 0 });
+        await this._waitOpen(null);
+        const c = this.peer.connect(code, { reliable: true });
+        this._add(c);
+        await new Promise((res, rej) => {
+          const to = setTimeout(() => rej(new Error('timeout')), 10000);
+          c.on('open', () => { clearTimeout(to); res(); });
+          c.on('error', (e) => { clearTimeout(to); rej(e); });
+        });
+        this.peer.on('connection', (cc) => this._add(cc));
+        this.peer.on('disconnected', () => this.emit('peerError', 'disconnected'));
+      },
+      _add(c) {
+        if (this.conns.has(c.peer)) { try { c.close(); } catch (e) {} return; }
+        this.conns.set(c.peer, c);
+        c.on('open', () => this.emit('open', c.peer));
+        c.on('data', (d) => this.emit('data', c.peer, d));
+        c.on('close', () => { this.conns.delete(c.peer); this.emit('close', c.peer); });
+        c.on('error', () => {});
+      },
+      connectTo(id) {
+        if (!this.peer || this.conns.has(id) || id === this.peer.id) return;
+        try { this.peer.connect(id, { reliable: true }); } catch (e) { /* ignore */ }
+      },
+      sendTo(id, msg) { const c = this.conns.get(id); if (c && c.open) c.send(msg); },
+      broadcast(msg, except) { this.conns.forEach((c, id) => { if (id !== except && c.open) c.send(msg); }); },
+      destroy() {
+        this.conns.forEach((c) => { try { c.close(); } catch (e) {} });
+        this.conns.clear();
+        if (this.peer) { try { this.peer.destroy(); } catch (e) {} this.peer = null; }
+      }
+    };
+    return T;
+  }
+  const makeTransport = () => (window.MPTransportFactory ? window.MPTransportFactory() : makePeerJsTransport());
+
+  // ---------- Multiplayer state ----------
+  let phase = 'idle'; // idle|creating|joining|lobby|loading|readywait|countdown|racing|finished
+  let transport = null;
+  let isCaptain = false;
+  let captainPeerId = '';
+  let mySeat = -1;
+  let roomSize = 0;
+  let roomCode = '';
+  let seats = []; // {seat, peerId, name, ready, loaded, left}
+  const peers = new Map(); // peerId -> {seat, name, buffer:[], lastSeen, lastSnap, left, finished, finishAt}
+  const readySet = new Set();
+  const loadedSet = new Set();
+  let myReady = false;
+  let allLoadedFlag = false;
+  let envIndex = -1;
+  let clockOffset = 0;
+  let pingTimer = null;
+  let stateTimer = 0;
+  let hitSeq = 0;
+  const processedHits = new Set();
+  let goAtSynced = 0;
+  let countdownShown = -1;
+  let finishSent = false;
+  let finalSent = false;
+  let loadDeadline = 0;
+  let prevLocalAirborne = false;
+
+  function nowSynced() { return nowRaw() + (isCaptain ? 0 : clockOffset); }
+  function myName() { return (typeof racerName !== 'undefined' && racerName) ? racerName : 'Racer'; }
+  function seatOfPeer(peerId) { const s = seats.find((x) => x.peerId === peerId); return s ? s.seat : -1; }
+  function peerOfSeat(seat) { const s = seats.find((x) => x.seat === seat); return s ? s.peerId : null; }
+  function meId() { return transport && transport.peer ? transport.peer.id : ''; }
+  function seatsView() {
+    return seats.slice().sort((a, b) => a.seat - b.seat).map((s) => ({
+      seat: s.seat, peerId: s.peerId, name: s.name,
+      ready: readySet.has(s.peerId), loaded: loadedSet.has(s.peerId), left: !!s.left
+    }));
+  }
+  function registerPeer(peerId, info) {
+    let p = peers.get(peerId);
+    if (!p) { p = { peerId, seat: -1, name: '', buffer: [], lastSeen: nowRaw(), lastSnap: null, left: false, finished: false, finishAt: 0, approach: null, hitCd: 0, prevLanePos: null, ghostOn: false }; peers.set(peerId, p); }
+    if (info && info.seat != null) p.seat = info.seat;
+    if (info && info.name) p.name = info.name;
+    p.lastSeen = nowRaw();
+    return p;
+  }
+
+  // ---------- UI helpers ----------
+  function show(el) { if (el) el.classList.remove('hidden'); }
+  function hide(el) { if (el) el.classList.add('hidden'); }
+  function hideAllMpPanels() { hide($('mpLobby')); hide($('mpJoin')); hide($('mpSizePick')); hide($('mpPauseMenu')); hide($('mainMenu')); hide($('howTo')); hide($('levelSelect')); hide($('endMenu')); hide($('pauseMenu')); }
+  function setStatus(txt) { const el = $('mpLobbyStatus'); if (el) el.textContent = txt; }
+  function menuError(txt) { const el = $('mpMenuError'); if (el) el.textContent = txt || ''; const ej = $('mpJoinError'); if (ej && phase !== 'racing') ej.textContent = txt || ''; }
+
+  function renderLobby() {
+    const list = $('mpPlayerList');
+    if (list) {
+      list.innerHTML = '';
+      seats.slice().sort((a, b) => a.seat - b.seat).forEach((s) => {
+        const li = document.createElement('li');
+        const chip = document.createElement('span');
+        chip.className = 'mp-seat-chip';
+        chip.style.background = SEAT_COLORS[s.seat] || '#fff';
+        const name = document.createElement('span');
+        name.textContent = s.name + (s.peerId === meId() ? ' (You)' : '') + (s.left ? ' — left' : '');
+        const tag = document.createElement('span');
+        tag.className = 'mp-seat-tag';
+        const tags = [];
+        if (s.peerId === captainPeerId) tags.push('CAPTAIN');
+        if (readySet.has(s.peerId)) tags.push('READY ✓');
+        else if (loadedSet.has(s.peerId)) tags.push('LOADED');
+        tag.textContent = tags.join(' · ');
+        li.appendChild(chip); li.appendChild(name); li.appendChild(tag);
+        list.appendChild(li);
+      });
+    }
+    const codeEl = $('mpRoomCode'); if (codeEl) codeEl.textContent = roomCode || '------';
+    const full = roomSize > 0 && seats.length >= roomSize;
+    const envPick = $('mpEnvPick');
+    if (envPick) {
+      if (isCaptain && full && phase === 'lobby') show(envPick); else hide(envPick);
+    }
+    const readyBtn = $('mpReadyBtn');
+    if (readyBtn) {
+      readyBtn.disabled = !(allLoadedFlag && (phase === 'readywait' || phase === 'lobby'));
+      readyBtn.textContent = myReady ? 'READY ✓' : 'READY';
+    }
+  }
+  function showLobby(status) {
+    hideAllMpPanels();
+    $('hud').classList.add('hidden');
+    show($('mpLobby'));
+    if (status) setStatus(status);
+    renderLobby();
+  }
+  function broadcastLobby() {
+    if (!isCaptain) return;
+    allLoadedFlag = loadedSet.size >= roomSize && roomSize > 0;
+    const msg = { type: 'lobby', roomSize, roomCode, seats: seatsView(), allLoaded: allLoadedFlag };
+    transport.broadcast(msg);
+    renderLobby();
+    if (allLoadedFlag && phase === 'loading') { phase = 'readywait'; setStatus('World loaded — press READY when prepared.'); renderLobby(); }
+  }
+
+  // ---------- Room lifecycle ----------
+  function cleanupTransport() {
+    if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+    if (transport) { try { transport.destroy(); } catch (e) {} transport = null; }
+    peers.clear(); readySet.clear(); loadedSet.clear();
+    seats = []; mySeat = -1; isCaptain = false; captainPeerId = '';
+    myReady = false; allLoadedFlag = false; envIndex = -1; finishSent = false; finalSent = false;
+    processedHits.clear(); hitSeq = 0;
+  }
+  function startPingLoop() {
+    if (pingTimer) clearInterval(pingTimer);
+    pingTimer = setInterval(() => {
+      if (phase === 'idle' || !transport) return;
+      if (!isCaptain && captainPeerId) transport.sendTo(captainPeerId, { type: 'ping', ct: nowRaw() });
+    }, 1000);
+  }
+  async function createRoom(size) {
+    if (typeof Peer === 'undefined') { menuError('Multiplayer library failed to load — check your connection and refresh.'); return; }
+    cleanupTransport();
+    size = Math.max(2, Math.min(6, size | 0));
+    phase = 'creating'; roomSize = size; isCaptain = true; mySeat = 0; clockOffset = 0;
+    transport = makeTransport();
+    wireTransport();
+    showLobby('Creating room…');
+    let lastErr = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      roomCode = genCode();
+      try { await transport.create('ebr-' + roomCode); lastErr = null; break; }
+      catch (e) { lastErr = e; try { transport.destroy(); } catch (err) {} transport = makeTransport(); wireTransport(); }
+    }
+    if (lastErr) { phase = 'idle'; setStatus('Could not create a room — check your connection and try again.'); menuError('Could not create room. Check your connection and try again.'); return; }
+    captainPeerId = meId();
+    seats = [{ seat: 0, peerId: meId(), name: myName() }];
+    registerPeer(meId(), { seat: 0, name: myName() });
+    phase = 'lobby';
+    startPingLoop();
+    setStatus(`Share code ${roomCode} — waiting for players (${seats.length}/${roomSize})…`);
+    renderLobby();
+  }
+  async function joinRoom(codeRaw) {
+    const code = String(codeRaw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const errEl = $('mpJoinError');
+    if (code.length < 4) { if (errEl) errEl.textContent = 'Enter the room code from your captain.'; return; }
+    if (typeof Peer === 'undefined') { if (errEl) errEl.textContent = 'Multiplayer library failed to load — check your connection and refresh.'; return; }
+    cleanupTransport();
+    phase = 'joining'; roomCode = code; isCaptain = false; clockOffset = 0;
+    transport = makeTransport();
+    wireTransport();
+    showLobby('Connecting…');
+    try {
+      await transport.join('ebr-' + code);
+    } catch (e) {
+      phase = 'idle'; setStatus('Could not reach that room. Check the code and your connection.');
+      if (errEl) errEl.textContent = 'Room not found or unreachable. Check the code and try again.';
+      return;
+    }
+    captainPeerId = 'ebr-' + code;
+    transport.sendTo(captainPeerId, { type: 'hello', name: myName() });
+    startPingLoop();
+    setStatus('Connected — waiting for your seat…');
+    renderLobby();
+  }
+  function leaveToMenu(msg) {
+    const wasCaptain = isCaptain;
+    if (transport && phase !== 'idle') {
+      try {
+        if (wasCaptain && seats.length > 1) {
+          const succ = seats.slice().sort((a, b) => a.seat - b.seat)[1];
+          if (succ) transport.broadcast({ type: 'captain', peerId: succ.peerId, seat: succ.seat });
+        }
+        transport.broadcast({ type: 'leave' });
+      } catch (e) {}
+    }
+    cleanupTransport();
+    if (typeof mpMode !== 'undefined') mpMode = false;
+    hideAllMpPanels();
+    $('hud').classList.add('hidden');
+    state = 'menu';
+    resetRace();
+    show($('mainMenu'));
+    if (msg) menuError(msg);
+    phase = 'idle';
+  }
+  function wireTransport() {
+    transport.on('data', (peerId, msg) => onData(peerId, msg));
+    transport.on('close', (peerId) => onPeerClose(peerId));
+    transport.on('open', (peerId) => {
+      // announce ourselves on every new connection (captain reads the seat-less hello; guests read seat+name)
+      transport.sendTo(peerId, { type: 'hello', name: myName(), seat: mySeat >= 0 ? mySeat : undefined });
+    });
+  }
+
+  // ---------- Message handling ----------
+  function lowestFreeSeat() {
+    for (let s = 0; s < roomSize; s++) if (!seats.some((x) => x.seat === s)) return s;
+    return -1;
+  }
+  function onData(peerId, msg) {
+    if (!msg || typeof msg !== 'object' || !msg.type) return;
+    const peer = registerPeer(peerId, {});
+    peer.lastSeen = nowRaw();
+    switch (msg.type) {
+      case 'hello': onHello(peerId, msg); break;
+      case 'welcome': {
+        mySeat = msg.seat; roomSize = msg.roomSize || roomSize; captainPeerId = msg.captainId || captainPeerId;
+        seats = (msg.seats || []).map((s) => ({ seat: s.seat, peerId: s.peerId, name: s.name }));
+        seats.forEach((s) => registerPeer(s.peerId, s));
+        seats.forEach((s) => { if (s.peerId !== meId() && s.peerId !== captainPeerId) transport.connectTo(s.peerId); });
+        phase = 'lobby';
+        setStatus('You are in — waiting for players…');
+        renderLobby();
+        break;
+      }
+      case 'lobby': {
+        seats = (msg.seats || []).map((s) => ({ seat: s.seat, peerId: s.peerId, name: s.name, left: !!s.left }));
+        seats.forEach((s) => { registerPeer(s.peerId, s); if (s.ready) readySet.add(s.peerId); if (s.loaded) loadedSet.add(s.peerId); });
+        allLoadedFlag = !!msg.allLoaded;
+        seats.forEach((s) => { if (s.peerId !== meId() && s.peerId !== captainPeerId) transport.connectTo(s.peerId); });
+        if (allLoadedFlag && phase === 'loading') { phase = 'readywait'; setStatus('World loaded — press READY when prepared.'); }
+        renderLobby();
+        break;
+      }
+      case 'ping':
+        if (isCaptain) transport.sendTo(peerId, { type: 'pong', ct: msg.ct, st: nowRaw() });
+        break;
+      case 'pong': {
+        const now = nowRaw();
+        const rtt = now - msg.ct;
+        const offset = (msg.st + rtt / 2) - now;
+        clockOffset += (offset - clockOffset) * 0.5;
+        break;
+      }
+      case 'ready':
+        if (isCaptain) {
+          if (msg.ready) readySet.add(peerId); else readySet.delete(peerId);
+          broadcastLobby();
+          maybeStartCountdown();
+        }
+        break;
+      case 'envPick':
+        if (!isCaptain) { loadWorld(msg.envIndex); }
+        break;
+      case 'loaded':
+        if (isCaptain) {
+          loadedSet.add(peerId);
+          broadcastLobby();
+          if (loadedSet.size >= roomSize && phase === 'loading') { phase = 'readywait'; setStatus('Everyone loaded — press READY.'); renderLobby(); }
+        }
+        break;
+      case 'goAt':
+        beginCountdown(msg.goAt);
+        break;
+      case 'state':
+        pushSnapshot(peerId, msg);
+        break;
+      case 'airborne': {
+        const p = registerPeer(peerId, {});
+        p.airborneEvent = !!msg.on; p.airborneEventAt = nowRaw();
+        break;
+      }
+      case 'hit':
+        onHit(peerId, msg);
+        break;
+      case 'finish': {
+        const p = registerPeer(peerId, {});
+        p.finished = true; p.finishAt = msg.at;
+        maybeFinalize();
+        break;
+      }
+      case 'final':
+        if (msg.ranks && msg.ranks[mySeat] != null && !$('endMenu').classList.contains('hidden')) {
+          $('endPos').textContent = 'P' + msg.ranks[mySeat] + ' / ' + roomSize;
+        }
+        break;
+      case 'captain': {
+        captainPeerId = msg.peerId;
+        isCaptain = (msg.peerId === meId());
+        if (isCaptain) {
+          // rebuild authoritative sets from last known lobby seats
+          seats.forEach((s) => { if (s.ready) readySet.add(s.peerId); if (s.loaded) loadedSet.add(s.peerId); });
+          setStatus('Captain left — you are captain now.');
+        }
+        renderLobby();
+        break;
+      }
+      case 'leave':
+        onPeerLeft(peerId, true);
+        break;
+      case 'full':
+        leaveToMenu('That room is already full.');
+        break;
+      case 'kicked':
+        leaveToMenu('Removed from room (loading timed out).', true);
+        break;
+    }
+  }
+  function onHello(peerId, msg) {
+    if (isCaptain && msg.seat === undefined) { // initial hello from a joiner at the captain (seat not yet assigned)
+      // initial join hello to the captain: assign a seat
+      if (seats.some((s) => s.peerId === peerId)) return;
+      if (seats.length >= roomSize) { transport.sendTo(peerId, { type: 'full' }); return; }
+      const seat = lowestFreeSeat();
+      if (seat < 0) { transport.sendTo(peerId, { type: 'full' }); return; }
+      seats.push({ seat, peerId, name: msg.name || 'Racer' });
+      seats.sort((a, b) => a.seat - b.seat);
+      registerPeer(peerId, { seat, name: msg.name });
+      transport.sendTo(peerId, { type: 'welcome', seat, roomSize, captainId: meId(), seats: seatsView() });
+      broadcastLobby();
+      setStatus(seats.length >= roomSize ? 'Room full — choose the world!' : `Waiting for players (${seats.length}/${roomSize})…`);
+      renderLobby();
+      return;
+    }
+    registerPeer(peerId, { seat: msg.seat, name: msg.name });
+    const s = seats.find((x) => x.peerId === peerId);
+    if (s && msg.name) s.name = msg.name;
+    if (s && msg.seat != null) s.seat = msg.seat;
+    renderLobby();
+  }
+
+  // ---------- World pick + loading ----------
+  function confirmEnv(i) {
+    if (!isCaptain || seats.length < roomSize) return;
+    envIndex = i;
+    phase = 'loading';
+    loadDeadline = nowRaw() + LOAD_TIMEOUT_MS;
+    transport.broadcast({ type: 'envPick', envIndex: i });
+    loadWorld(i);
+    renderLobby();
+  }
+  function loadWorld(idx) {
+    envIndex = idx;
+    if (typeof gameLevel !== 'undefined') gameLevel = idx + 1;
+    try { localStorage.setItem('extremeBoostRacingLevel', String(idx + 1)); } catch (e) {}
+    zoneIndex = -1;
+    resetRace();
+    zoneIndex = zoneAt(0); applyZone(zoneIndex);
+    const seatList = seats.slice().sort((a, b) => a.seat - b.seat).map((s) => ({ seat: s.seat, name: s.name, isLocal: s.peerId === meId() }));
+    setupMultiplayerGrid(seatList);
+    attachNameTags();
+    state = 'mpready';
+    phase = 'loading';
+    setStatus('Loading ' + ZONES[idx].name + '…');
+    if (isCaptain) {
+      loadedSet.add(meId());
+      broadcastLobby();
+      if (loadedSet.size >= roomSize) { phase = 'readywait'; setStatus('Everyone loaded — press READY.'); renderLobby(); }
+    } else if (captainPeerId) {
+      transport.sendTo(captainPeerId, { type: 'loaded' });
+    }
+  }
+  function attachNameTags() {
+    seats.forEach((s) => {
+      if (s.peerId === meId()) return;
+      const c = competitors[s.slot == null ? seats.filter((x) => x.peerId !== meId()).indexOf(s) : s.slot];
+      if (!c) return;
+      if (c.mpTag) { c.mpTag.removeFromParent(); c.mpTag = null; }
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+      const g = cv.getContext('2d');
+      g.fillStyle = 'rgba(6,10,22,0.62)';
+      g.beginPath(); g.roundRect(6, 10, 244, 44, 22); g.fill();
+      g.strokeStyle = SEAT_COLORS[s.seat] || '#fff'; g.lineWidth = 5; g.stroke();
+      g.fillStyle = '#fff'; g.font = 'bold 30px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(s.name || 'Racer', 128, 34, 230);
+      const tex = new THREE.CanvasTexture(cv);
+      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+      spr.scale.set(3.6, 0.9, 1);
+      spr.position.set(0, 2.9, 0);
+      spr.renderOrder = 20;
+      c.group.add(spr);
+      c.mpTag = spr;
+    });
+  }
+
+  // ---------- Ready + countdown ----------
+  function toggleReady() {
+    if (phase !== 'readywait' && phase !== 'lobby') return;
+    myReady = !myReady;
+    if (isCaptain) {
+      if (myReady) readySet.add(meId()); else readySet.delete(meId());
+      broadcastLobby();
+      maybeStartCountdown();
+    } else if (captainPeerId) {
+      transport.sendTo(captainPeerId, { type: 'ready', ready: myReady });
+    }
+    renderLobby();
+  }
+  function maybeStartCountdown() {
+    if (!isCaptain || phase !== 'readywait') return;
+    if (readySet.size < roomSize) return;
+    const goAt = nowRaw() + 3000; // captain clock = synced clock for everyone after offset sync
+    transport.broadcast({ type: 'goAt', goAt });
+    beginCountdown(goAt);
+  }
+  function beginCountdown(goAt) {
+    goAtSynced = goAt;
+    phase = 'countdown';
+    countdownShown = -1;
+    hideAllMpPanels();
+    $('hud').classList.remove('hidden');
+    const cd = $('countdown');
+    cd.classList.remove('hidden', 'go');
+    state = 'mpready';
+  }
+
+  // ---------- Snapshots & interpolation ----------
+  function pushSnapshot(peerId, msg) {
+    const p = registerPeer(peerId, { seat: msg.seat });
+    p.lastSnap = msg;
+    p.buffer.push(msg);
+    p.buffer.sort((a, b) => a.t - b.t);
+    while (p.buffer.length > 40) p.buffer.shift();
+    const cutoff = nowSynced() / 1000 - 1.5;
+    while (p.buffer.length > 2 && p.buffer[0].t < cutoff) p.buffer.shift();
+  }
+  function slotForSeat(seat) {
+    const remotes = seats.filter((s) => s.peerId !== meId()).sort((a, b) => a.seat - b.seat);
+    const idx = remotes.findIndex((s) => s.seat === seat);
+    return idx >= 0 ? competitors[idx] : null;
+  }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function lerpAngle(a, b, t) {
+    let d = (b - a) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return a + d * t;
+  }
+  function interpolateRemotes(dt) {
+    const renderT = nowSynced() / 1000 - INTERP_DELAY;
+    seats.forEach((s) => {
+      if (s.peerId === meId() || s.left) return;
+      const peer = peers.get(s.peerId);
+      const c = slotForSeat(s.seat);
+      if (!peer || !c || !peer.buffer.length) return;
+      const buf = peer.buffer;
+      let a = null, b = null;
+      for (let i = 0; i < buf.length; i++) {
+        if (buf[i].t <= renderT) a = buf[i];
+        if (buf[i].t > renderT && !b) b = buf[i];
+      }
+      let snap;
+      if (a && b) {
+        const span = Math.max(0.001, b.t - a.t);
+        const f = Math.max(0, Math.min(1, (renderT - a.t) / span));
+        snap = {
+          dist: lerp(a.dist, b.dist, f), lane: lerp(a.lane, b.lane, f), absY: lerp(a.absY, b.absY, f),
+          yaw: lerpAngle(a.yaw, b.yaw, f), pitch: lerp(a.pitch, b.pitch, f), speed: lerp(a.speed, b.speed, f),
+          airborne: b.airborne, ghost: b.ghost, flying: b.flying, boost: b.boost, braking: b.braking
+        };
+      } else if (a) {
+        const extra = Math.min(0.25, Math.max(0, renderT - a.t));
+        snap = Object.assign({}, a, { dist: a.dist + a.speed * extra });
+      } else if (b) {
+        snap = b;
+      } else return;
+      c.dist = snap.dist; c.lanePos = snap.lane; c.speed = snap.speed; c.absY = snap.absY;
+      c.grounded = !snap.airborne;
+      c.group.position.set(roadCenterX(snap.dist) + snap.lane, snap.absY, -snap.dist);
+      c.group.rotation.y = snap.yaw;
+      c.group.rotation.x = snap.pitch;
+      c.wheels.forEach((w) => { w.rotation.x -= (snap.speed * dt) / 0.42; });
+      c.state = snap.flying ? 'flying' : 'racing';
+      if (c.glowMat) c.glowMat.opacity += ((snap.boost > 0 ? 0.55 : 0) - c.glowMat.opacity) * dampFactor(8, dt);
+      if (c.tailMat) c.tailMat.emissiveIntensity = snap.braking ? 4.2 : 1.3;
+      if (snap.ghost && !c.mpGhostOn) { c.mpGhostOn = true; startGhost(c); }
+      if (!snap.ghost && c.mpGhostOn) { c.mpGhostOn = false; resetGroupOpacity(c.group); refreshCarMats(c); if (c.glowMat) c.glowMat.opacity = 0; }
+    });
+  }
+
+  // ---------- Hit detection (captain arbitrates from one consistent viewpoint) ----------
+  // Experience showed striker-decides races: each client sees its own exact position vs the
+  // other's lagged interpolation, so both can believe they were behind/closing. The captain
+  // (seat 1) alone runs detection over every pair and broadcasts one HIT event; the striker
+  // gains +2 (activated) and the victim loses one boost and flies off. Ids dedupe repeats.
+  const pairApproach = new Map(); // key seatA-seatB -> {strikerSeat, cool}
+  function seatStateForHit(seatIdx) {
+    if (seatIdx === mySeat) return { dist: playerDist, lane: playerX, speed, absY: carAbsY, clear: carAbsY - roadY(playerDist), airborne: !grounded || landTimer > 0 || airTime > 0, ghost: playerGhost.ghostT > 0, latVel: playerLatVelNow, peer: null };
+    const s = seats[seatIdx];
+    const c = slotForSeat(seatIdx);
+    const peer = s ? peers.get(s.peerId) : null;
+    return {
+      dist: c ? c.dist : 0, lane: c ? c.lanePos : 0, speed: c ? c.speed : 0, absY: c ? c.absY : 0,
+      clear: peer && peer.lastSnap ? peer.lastSnap.absY - roadY(peer.lastSnap.dist) : 0, // height above road at the snapshot's own distance (interp dist extrapolation must not fake altitude)
+      airborne: c ? !c.grounded : false, ghost: c ? c.ghostT > 0 : true,
+      latVel: 0, peer, comp: c || null // latVel filled by pair loop from peer.prevLanePos
+    };
+  }
+  function applyHitOutcome(msg) {
+    if (processedHits.has(msg.id)) return;
+    processedHits.add(msg.id);
+    if (processedHits.size > 300) processedHits.delete(processedHits.values().next().value);
+    window.__mpLastHit = { striker: msg.strikerSeat, victim: msg.victimSeat, at: Math.floor(nowSynced()) };
+    if (msg.strikerSeat === mySeat) {
+      boostCharge = Math.min(3, boostCharge + 2);
+      activateBoost(); // spends all held charge: LV2 or higher (MP striker rule)
+      const vst = seatStateForHit(msg.victimSeat);
+      playerLatVel = -(vst.lane >= playerX ? 1 : -1) * 2.5;
+      shakeT = Math.max(shakeT, 0.3);
+      crashSound();
+    }
+    if (msg.victimSeat === mySeat) {
+      const sst = seatStateForHit(msg.strikerSeat);
+      const dir = playerX >= sst.lane ? 1 : -1;
+      window.mpVictimHit(dir); // lose 1 boost + fly off, vanish, ghost-respawn
+    }
+  }
+  function detectHits(dt) {
+    if (!isCaptain || state !== 'playing') return; // captain-only arbitration (single viewpoint)
+    const idxs = seats.filter((s) => !s.left).map((s) => s.seat);
+    for (let ii = 0; ii < idxs.length; ii++) {
+      for (let jj = ii + 1; jj < idxs.length; jj++) {
+        const aSeat = idxs[ii], bSeat = idxs[jj];
+        const A = seatStateForHit(aSeat), B = seatStateForHit(bSeat);
+        // lateral velocities from frame-to-frame lane movement on this (captain) view
+        if (A.peer) { A.latVel = (A.peer.prevLanePos != null && dt > 0) ? (A.lane - A.peer.prevLanePos) / dt : 0; A.peer.prevLanePos = A.lane; }
+        if (B.peer) { B.latVel = (B.peer.prevLanePos != null && dt > 0) ? (B.lane - B.peer.prevLanePos) / dt : 0; B.peer.prevLanePos = B.lane; }
+        const rel = B.dist - A.dist; // >0: B ahead, A behind
+        const laneDiff = B.lane - A.lane;
+        const key = aSeat + '-' + bSeat;
+        let pr = pairApproach.get(key);
+        if (!pr) { pr = { strikerSeat: -1, cool: 0 }; pairApproach.set(key, pr); }
+        if (pr.cool > 0) pr.cool -= dt;
+        const vertically = A.clear < 2.4 && B.clear < 2.4;
+        pr._rel = +rel.toFixed(1); pr._lane = +laneDiff.toFixed(1); pr._vert = vertically ? 1 : 0; pr._air = (A.airborne || B.airborne) ? 1 : 0; pr._clrA = +A.clear.toFixed(2); pr._clrB = +B.clear.toFixed(2);
+        const eitherAir = A.airborne || B.airborne;
+        if (Math.abs(rel) > 12 || Math.abs(laneDiff) > 4.5) pr.strikerSeat = -1;
+        if (pr.strikerSeat < 0 && (vertically || eitherAir) && Math.abs(rel) < 10 && Math.abs(laneDiff) < 3.6) {
+          const speedDiff = A.speed - B.speed; // >0: A faster
+          const behindClosing = rel > 0.6 && speedDiff > 2 ? aSeat : rel < -0.6 && speedDiff < -2 ? bSeat : -1;
+          const behind = rel > 0.6 ? aSeat : rel < -0.6 ? bSeat : -1;
+          const aInto = Math.sign(A.latVel) === Math.sign(laneDiff) && Math.abs(A.latVel) > 1;
+          const bInto = laneDiff !== 0 && Math.sign(B.latVel) === -Math.sign(laneDiff) && Math.abs(B.latVel) > 1;
+          let lateral = -1;
+          if (aInto && bInto) lateral = Math.abs(A.latVel) >= Math.abs(B.latVel) ? aSeat : bSeat;
+          else if (aInto) lateral = aSeat;
+          else if (bInto) lateral = bSeat;
+          let decided = -1;
+          if (Math.abs(rel) > 1.5 && behindClosing >= 0) decided = behindClosing;
+          else if (lateral >= 0) decided = lateral;
+          else if (behindClosing >= 0) decided = behindClosing;
+          else if (behind >= 0) decided = behind;
+          else decided = Math.abs(speedDiff) > 2 ? (speedDiff > 0 ? aSeat : bSeat) : Math.min(aSeat, bSeat);
+          pr.strikerSeat = decided;
+        }
+        const overlap = Math.abs(rel) < 5.0 && Math.abs(laneDiff) < 2.7 && (vertically || eitherAir);
+        if (overlap && pr.cool <= 0 && !A.ghost && !B.ghost) {
+          const strikerSeat = pr.strikerSeat >= 0 ? pr.strikerSeat : (rel < 0 ? bSeat : aSeat);
+          const victimSeat = strikerSeat === aSeat ? bSeat : aSeat;
+          pr.cool = 1; pr.strikerSeat = -1;
+          const msg = { type: 'hit', id: mySeat + '-' + (++hitSeq) + '-' + Math.floor(nowSynced()), strikerSeat, victimSeat };
+          applyHitOutcome(msg); // captain applies its own side immediately
+          transport.broadcast(msg); // everyone else applies the same single ruling
+        }
+      }
+    }
+  }
+  function onHit(peerId, msg) {
+    if (!msg || msg.victimSeat === undefined || msg.strikerSeat === undefined) return;
+    applyHitOutcome(msg); // dedupe + own gain / own fly-off handled inside
+  }
+
+  // ---------- Disconnects ----------
+  function ghostOutSeat(seat) {
+    const c = slotForSeat(seat);
+    if (c) { c.state = 'idle'; c.group.visible = false; }
+  }
+  function declareLocalWin() {
+    // Opponent(s) gone mid-race: the remaining player wins immediately (rank shown P1, normal finish flow)
+    if (state === 'over' || playerDist >= TOTAL_DIST) return;
+    phase = 'finished';
+    finishRace(); // sets state 'over' + shows results (rank patched below: leaving beats distance)
+    $('endPos').textContent = 'P1 / ' + roomSize;
+    $('endTitle').textContent = 'YOU WIN!';
+    $('endOutcome').textContent = 'Opponents left the race — you win!';
+  }
+  function onPeerLeft(peerId, voluntary) {
+    if (peerId === meId()) return;
+    const rec = seats.find((s) => s.peerId === peerId);
+    const peer = peers.get(peerId);
+    if (peer) peer.left = true;
+    if (!rec) return;
+    if (phase === 'racing' || phase === 'countdown') {
+      rec.left = true;
+      ghostOutSeat(rec.seat);
+      if (peerId === captainPeerId && !isCaptain) {
+        const rem = seats.filter((x) => !x.left);
+        if (rem.length && mySeat === Math.min(...rem.map((x) => x.seat))) {
+          isCaptain = true; captainPeerId = meId(); pairApproach.clear(); // arbitration handover (fresh pair tracking)
+        } else if (rem.length) {
+          captainPeerId = rem.slice().sort((a, b) => a.seat - b.seat)[0].peerId;
+        }
+      }
+      const remainingActive = seats.filter((s) => !s.left);
+      if (remainingActive.length === 1 && remainingActive[0].peerId === meId()) declareLocalWin(); // 2P (or 3P down to one): last car wins
+      else maybeFinalize();
+      return;
+    }
+    seats = seats.filter((s) => s.peerId !== peerId);
+    if (isCaptain) broadcastLobby();
+    if (peerId === captainPeerId && !isCaptain) {
+      const remaining = seats.slice();
+      if (remaining.length && mySeat === Math.min(...remaining.map((s) => s.seat))) {
+        isCaptain = true; captainPeerId = meId();
+        remaining.forEach((s) => { if (s.ready) readySet.add(s.peerId); if (s.loaded) loadedSet.add(s.peerId); });
+        setStatus('Captain left — you are captain now.');
+      }
+    }
+    renderLobby();
+  }
+  function onPeerClose(peerId) {
+    if (phase === 'idle') return;
+    onPeerLeft(peerId, false);
+  }
+
+  // ---------- Finish ----------
+  function maybeFinalize() {
+    if (!isCaptain || finalSent || phase !== 'racing') return;
+    const active = seats.filter((s) => !s.left);
+    const done = active.every((s) => {
+      if (s.peerId === meId()) return finishSent;
+      const p = peers.get(s.peerId);
+      return !p || p.finished;
+    });
+    if (!done) return;
+    finalSent = true;
+    const ordered = seats.slice().sort((a, b) => {
+      const fa = a.peerId === meId() ? (finishSentAt || Infinity) : (peers.get(a.peerId) ? peers.get(a.peerId).finishAt || Infinity : Infinity);
+      const fb = b.peerId === meId() ? (finishSentAt || Infinity) : (peers.get(b.peerId) ? peers.get(b.peerId).finishAt || Infinity : Infinity);
+      if (fa !== fb) return fa - fb;
+      const da = a.peerId === meId() ? playerDist : (peers.get(a.peerId) && peers.get(a.peerId).lastSnap ? peers.get(a.peerId).lastSnap.dist : 0);
+      const db = b.peerId === meId() ? playerDist : (peers.get(b.peerId) && peers.get(b.peerId).lastSnap ? peers.get(b.peerId).lastSnap.dist : 0);
+      return db - da;
+    });
+    const ranks = {};
+    ordered.forEach((s, i) => { ranks[s.seat] = i + 1; });
+    transport.broadcast({ type: 'final', ranks });
+  }
+  let finishSentAt = 0;
+
+  // ---------- Per-frame ----------
+  function anyAirborne() {
+    if (!transport || phase === 'idle') return false;
+    if (!grounded || state === 'flyingoff') return true;
+    let air = false;
+    peers.forEach((p) => {
+      if (p.left) return;
+      if (p.airborneEvent && nowRaw() - p.airborneEventAt < 400) { if (p.airborneEvent) air = true; return; }
+      if (p.lastSnap && p.lastSnap.airborne && nowRaw() - p.lastSeen < 400) air = true;
+    });
+    return air;
+  }
+  function sendState() {
+    if (!transport) return;
+    const snap = {
+      type: 'state', seat: mySeat, t: nowSynced() / 1000,
+      dist: playerDist, lane: playerX, speed,
+      absY: state === 'respawning' ? roadY(playerDist) : carAbsY,
+      yaw: car.rotation.y, pitch: car.rotation.x,
+      airborne: !grounded || state === 'flyingoff',
+      ghost: playerGhost.ghostT > 0, flying: state === 'flyingoff',
+      boost: boostActive ? boostLevelActive : 0, braking: !!keys.brake
+    };
+    transport.broadcast(snap);
+  }
+  function frame(dtSim, tNow) {
+    if (phase === 'idle' || !transport) return;
+    // load timeout (captain enforces)
+    if (isCaptain && phase === 'loading' && nowRaw() > loadDeadline) {
+      seats.slice().forEach((s) => {
+        if (s.peerId !== meId() && !loadedSet.has(s.peerId)) {
+          transport.sendTo(s.peerId, { type: 'kicked' });
+          seats = seats.filter((x) => x.peerId !== s.peerId);
+        }
+      });
+      phase = 'lobby';
+      broadcastLobby();
+      setStatus('A player failed to load and was removed. Waiting for players…');
+      renderLobby();
+    }
+    if (phase === 'countdown') {
+      const rem = (goAtSynced - nowSynced()) / 1000;
+      const cd = $('countdown');
+      if (rem <= 0) {
+        cd.classList.add('hidden');
+        state = 'playing';
+        phase = 'racing';
+        prevLocalAirborne = false;
+      } else {
+        const n = Math.max(1, Math.min(3, Math.ceil(rem)));
+        if (n !== countdownShown) {
+          countdownShown = n;
+          cd.textContent = String(n);
+          cd.classList.remove('go', 'pop'); void cd.offsetWidth; cd.classList.add('pop');
+          beep(440, 0.16, 'square', 0.12);
+        }
+      }
+      return;
+    }
+    if (phase !== 'racing') return;
+    try { interpolateRemotes(dtSim); detectHits(dtSim); } catch (e) { window.__mpErr = String(e && e.stack || e); }
+    // airborne transition events (tighten slow-mo agreement)
+    const airNow = !grounded || state === 'flyingoff';
+    if (airNow !== prevLocalAirborne) { prevLocalAirborne = airNow; transport.broadcast({ type: 'airborne', on: airNow }); }
+    // local finish event
+    if (!finishSent && playerDist >= TOTAL_DIST) {
+      finishSent = true; finishSentAt = nowSynced();
+      transport.broadcast({ type: 'finish', seat: mySeat, at: finishSentAt });
+      maybeFinalize();
+    }
+    // disconnect sweep (missed-signal ghost-out)
+    peers.forEach((p) => {
+      if (p.peerId === meId()) return; // never sweep ourselves (our own entry receives no messages)
+      if (!p.left && p.seat >= 0 && nowRaw() - p.lastSeen > LEAVE_AFTER_MS) onPeerLeft(p.peerId, false);
+    });
+    stateTimer += dtSim;
+    if (stateTimer >= STATE_HZ_MS / 1000) { stateTimer = 0; sendState(); }
+  }
+
+  // ---------- Public API + UI wiring ----------
+  function resetLobbyForRematch() {
+    phase = 'lobby';
+    readySet.clear(); loadedSet.clear();
+    if (isCaptain) loadedSet.delete(meId());
+    myReady = false; allLoadedFlag = false; envIndex = -1;
+    finishSent = false; finalSent = false; finishSentAt = 0;
+    seats.forEach((s) => { const p = peers.get(s.peerId); if (p) { p.finished = false; p.finishAt = 0; p.buffer = []; } });
+    processedHits.clear();
+    state = 'mpready';
+    showLobby(isCaptain ? 'Room full — choose the world for the rematch!' : 'Waiting for captain to choose the world…');
+    renderLobby();
+  }
+  function buildEnvGrid() {
+    const grid = $('mpEnvGrid');
+    if (!grid || grid.children.length) return;
+    ZONES.forEach((z, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'level-btn';
+      b.dataset.env = String(i);
+      const slug = z.name.toLowerCase().replace(/ /g, '-');
+      const img = document.createElement('img');
+      img.className = 'world-thumb';
+      img.src = 'images/worlds/' + slug + '.jpg';
+      img.alt = z.name + ' world preview';
+      const span = document.createElement('span');
+      span.className = 'lvl-name';
+      span.textContent = z.name;
+      b.appendChild(img); b.appendChild(span);
+      b.addEventListener('click', () => confirmEnv(i));
+      grid.appendChild(b);
+    });
+  }
+  function bindUi() {
+    buildEnvGrid();
+    const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
+    on('mp2Btn', () => createRoom(2));
+    on('mpMultiBtn', () => { hide($('mainMenu')); show($('mpSizePick')); });
+    on('mpSizeBackBtn', () => { hide($('mpSizePick')); show($('mainMenu')); });
+    document.querySelectorAll('[data-mpsize]').forEach((b) => b.addEventListener('click', () => createRoom(parseInt(b.dataset.mpsize, 10))));
+    on('mpJoinBtn', () => { hide($('mainMenu')); show($('mpJoin')); const inp = $('mpCodeInput'); if (inp) inp.focus(); });
+    on('mpJoinBackBtn', () => { hide($('mpJoin')); show($('mainMenu')); });
+    on('mpJoinGoBtn', () => joinRoom($('mpCodeInput') ? $('mpCodeInput').value : ''));
+    on('mpCopyCodeBtn', () => {
+      const done = () => setStatus('Room code copied: ' + roomCode);
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(roomCode).then(done, done);
+      else done();
+    });
+    on('mpReadyBtn', toggleReady);
+    on('mpLeaveBtn', () => leaveToMenu());
+    on('mpResumeBtn', () => resumeRace());
+    on('mpQuitBtn', () => leaveToMenu());
+    if (location.protocol === 'file:') menuError('Multiplayer needs the site served over http/https (not file://) — single-player works as usual.');
+  }
+
+  window.MP = {
+    frame,
+    anyAirborne,
+    createRoom,
+    joinRoom,
+    leaveRoom: () => leaveToMenu(),
+    pickEnv: confirmEnv,
+    toggleReady,
+    onFinishRedirect: resetLobbyForRematch,
+    debug: () => ({
+      phase, isCaptain, mySeat, roomSize, roomCode, envIndex,
+      seats: seats.map((s) => ({ seat: s.seat, name: s.name, peerId: s.peerId, ready: readySet.has(s.peerId), loaded: loadedSet.has(s.peerId), left: !!s.left })),
+      peers: [...peers.values()].map((p) => ({ peerId: p.peerId, seat: p.seat, name: p.name, left: p.left, dist: p.lastSnap ? p.lastSnap.dist : 0, lane: p.lastSnap ? +p.lastSnap.lane.toFixed(1) : 0, speed: p.lastSnap ? Math.round(p.lastSnap.speed) : 0, approach: p.approach, hitCd: +(p.hitCd || 0).toFixed(2) })),
+      pairs: [...pairApproach.entries()].map(([k, v]) => k + '=' + v.strikerSeat + '/cool' + v.cool.toFixed(2) + '/rel' + v._rel + '/lane' + v._lane + '/v' + v._vert + '/a' + v._air + '/clr' + v._clrA + ',' + v._clrB),
+      err: window.__mpErr || null,
+      lastHit: window.__mpLastHit || null
+    }),
+    _test: { makeTransport }
+  };
+  bindUi();
+})();

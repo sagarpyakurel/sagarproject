@@ -68,6 +68,11 @@ let steerSmooth = 0;
 let playerLatVel = 0, yawSpinVel = 0, spinAngle = 0;
 let playerLatVelNow = 0; // actual lateral velocity this step (steering + slide), used to decide who steered into whom
 let playerThirdTimer = 0, playerThirdUsed = false; // 3s continuously in 3rd place (high tier) earns one max boost per race
+let mpMode = false; // true while a multiplayer race/lobby is active (set by multiplayer.js)
+let mpHumanCount = 0;
+const MP_SEAT_COLORS = [0xff5030, 0x2f7de1, 0xf4d03f, 0x28b463, 0xaf7ac5, 0xf39c12]; // seats: 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange
+let mpFly = null; // local fly-off state when an MP opponent hits you (see startPlayerFlyOff)
+let slideCapped = false, driftHoldTimer = 0; // slide LV2 top-up: once topped to LV2 by sliding, slide-source charging pauses until spent
 let driftYawSmooth = 0; // smoothed visual slide yaw while brake+turn drifting
 let camXSmooth = null;
 let raceCamBlend = 0; // 0 = menu camera, 1 = chase camera (sweeps during countdown)
@@ -652,6 +657,7 @@ function buildCarMesh(color, isPlayer, variant, number) {
 
   group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 
+  let plateMesh = null;
   if (number) {
     const plate = new THREE.Mesh(
       new THREE.PlaneGeometry(1.15 * wid, 0.72),
@@ -659,6 +665,7 @@ function buildCarMesh(color, isPlayer, variant, number) {
     );
     plate.position.set(0, 0.52 * hei, 2.56 * len); // clear of the body bevel: no coplanar z-fighting flicker
     group.add(plate);
+    plateMesh = plate;
   }
 
   let glowMat = null;
@@ -672,7 +679,7 @@ function buildCarMesh(color, isPlayer, variant, number) {
   }
 
   group.scale.setScalar(CAR_SCALE);
-  return { group, wheels: wheelList, bodyMat, tailMat, glowMat };
+  return { group, wheels: wheelList, bodyMat, tailMat, glowMat, plate: plateMesh };
 }
 
 const playerParts = buildCarMesh(0xff5030, true, { stripe: 0xffffff, wheel: 1.05 }, '1');
@@ -801,7 +808,7 @@ for (let i = 0; i < 9; i++) {
   parts.group.visible = false;
   scene.add(parts.group);
   competitors.push({
-    group: parts.group, wheels: parts.wheels, bodyMat: parts.bodyMat, tailMat: parts.tailMat, glowMat: parts.glowMat,
+    group: parts.group, wheels: parts.wheels, bodyMat: parts.bodyMat, tailMat: parts.tailMat, glowMat: parts.glowMat, plateMesh: parts.plate, mpHuman: false, mpSeat: -1, mpTag: null,
     number: i + 2,
     skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: i < 5 ? 1 : i < 8 ? 0.85 : 0.7, thirdTimer: 0, thirdBoostUsed: false, // rivals 2-6 high, 7-9 medium, 10 medium-low (player is the 6th high car)
     state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: speedCapacity() * (i < 5 ? 1 : i < 8 ? 0.85 : 0.7), targetSpeed: 50,
@@ -905,6 +912,88 @@ function respawnPlayer() {
   state = 'playing';
 }
 
+function applySeatAppearance(partsLike, seat) {
+  const col = MP_SEAT_COLORS[seat] || 0xffffff;
+  if (partsLike.bodyMat) partsLike.bodyMat.color.setHex(col);
+  if (partsLike.plateMesh) partsLike.plateMesh.material = plateMaterial(String(seat + 1));
+  else if (partsLike.plate) partsLike.plate.material = plateMaterial(String(seat + 1));
+}
+function setupMultiplayerGrid(seats) {
+  // seats: [{seat, name, isLocal}] sorted by seat. Humans only, same row, dead straight.
+  mpMode = true;
+  mpHumanCount = seats.length;
+  const laneForSeat = (seat) => {
+    if (seats.length === 2) return [1, 3][seat]; // 2P symmetric pair, same row
+    if (seats.length === 3) return [2, 1, 3][seat]; // 3P captain centred, same row
+    if (seat === 0) return 2; // 4-6P: captain back-centre...
+    return [2, 1, 3, 0, 4][seat - 1]; // ...rivals fill the front row centre-out (only 5 lanes exist)
+  };
+  const distForSeat = (seat) => (seats.length >= 4 && seat !== 0 ? 12 : 0); // 4-6P: captain alone on the back row
+  const heading0 = -Math.atan((roadCenterX(4) - roadCenterX(-4)) / 8);
+  const localSeat = seats.find((s) => s.isLocal);
+  playerDist = distForSeat(localSeat.seat); playerX = LANE_X[laneForSeat(localSeat.seat)]; speed = 0;
+  carAbsY = roadY(playerDist); vy = 0; grounded = true; airTime = 0; landTimer = 0;
+  car.rotation.set(0, heading0, 0);
+  car.position.set(roadCenterX(playerDist) + playerX, carAbsY, -playerDist);
+  car.visible = true;
+  applySeatAppearance(playerParts, localSeat.seat);
+  let slot = 0;
+  seats.forEach((s) => {
+    if (s.isLocal) return;
+    const c = competitors[slot++];
+    c.mpHuman = true; c.mpSeat = s.seat;
+    c.state = 'racing'; c.finished = false; c.dist = distForSeat(s.seat);
+    c.laneIdx = laneForSeat(s.seat); c.lanePos = LANE_X[c.laneIdx];
+    c.speed = 0; c.baseSpeed = speedCapacity(); c.tierFactor = 1;
+    c.boostCharge = 0; c.boostT = 0; c.boostMul = 0; c.hitCd = 0; c.thirdTimer = 0; c.thirdBoostUsed = false;
+    c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0;
+    c.approachStriker = null; c.prevLanePos = c.lanePos; c.countedPass = false;
+    c.absY = roadY(c.dist);
+    c.group.position.set(roadCenterX(c.dist) + c.lanePos, c.absY, -c.dist);
+    c.group.rotation.set(0, heading0, 0);
+    c.group.visible = true;
+    applySeatAppearance(c, s.seat);
+  });
+  for (let i = slot; i < competitors.length; i++) {
+    const c = competitors[i];
+    c.mpHuman = false; c.mpSeat = -1; c.state = 'idle'; c.respawnAt = 1e9; c.group.visible = false;
+  }
+}
+function startPlayerFlyOff(dir) {
+  // Multiplayer victim at home: your own car tumbles off the road, vanishes, then ghost-respawns (respawnPlayer)
+  if (state !== 'playing') return;
+  state = 'flyingoff';
+  hitDist = playerDist; hitLaneX = playerX;
+  mpFly = { t: 0, vy: 10 + Math.random() * 2, latVel: dir * 12, yaw: car.rotation.y, yawVel: dir * 2.2 };
+  speedLines.classList.remove('active');
+  if (boostActive) stopBoost();
+  shakeT = Math.max(shakeT, 0.4);
+  crashSound();
+}
+function updatePlayerFlyOff(dt) {
+  if (!mpFly) return;
+  mpFly.t += dt;
+  speed = Math.max(0, speed - 42 * dt);
+  playerDist += speed * dt;
+  playerX += mpFly.latVel * dt;
+  playerX = Math.max(-(ROAD_HALF + 6), Math.min(ROAD_HALF + 6, playerX));
+  mpFly.latVel *= Math.exp(-0.6 * dt);
+  mpFly.vy -= 36 * dt;
+  carAbsY += mpFly.vy * dt;
+  const floorY = roadY(playerDist) - 0.18;
+  if (carAbsY < floorY) { carAbsY = floorY; mpFly.vy *= -0.25; if (Math.abs(mpFly.vy) < 1) mpFly.vy = 0; }
+  mpFly.yawVel *= Math.exp(-1.4 * dt);
+  mpFly.yaw += mpFly.yawVel * dt;
+  car.position.set(roadCenterX(playerDist) + playerX, carAbsY, -playerDist);
+  car.rotation.y = mpFly.yaw;
+  car.rotation.x = Math.atan2(mpFly.vy, Math.max(speed, 1)) * 0.8;
+  wheels.forEach((w) => { w.rotation.x -= (speed * dt) / 0.42; });
+  if (mpFly.t >= 0.8) { mpFly = null; respawnPlayer(); } // vanish + ghost-respawn behind the hit spot
+}
+window.setupMultiplayerGrid = setupMultiplayerGrid;
+window.startPlayerFlyOff = startPlayerFlyOff;
+window.mpVictimHit = (dir) => { losePlayerBoost(); startPlayerFlyOff(dir); };
+
 // Ghost mode for regenerated vehicles: semi-transparent for 3s, no collisions meanwhile
 function startGhost(obj) {
   obj.ghostT = 3;
@@ -966,6 +1055,7 @@ function updateCompetitors(dt) {
     if (c.ghostT > 0) updateGhost(c, dt);
     if (c.hitCd > 0) c.hitCd -= dt;
     if (c.state === 'idle' || c.state === 'fading') return;
+    if (mpMode && c.mpHuman) return; // remote human: posed by multiplayer interpolation, never AI-driven
 
     if (c.state === 'flying') {
       // Knocked flying by the player: tumbles off the road, then vanishes and ghost-respawns behind where it lands
@@ -1094,6 +1184,7 @@ function updateCompetitors(dt) {
     if (c.dist > playerDist + 12) c.countedPass = false;
   });
 
+  if (!mpMode) {
   // Competitor <-> competitor collisions: the striker gains booster, the victim loses
   // booster (if it has any) and both separate with a jolt. They NEVER disappear here --
   // a rival only disappears/reappears when the PLAYER hits it.
@@ -1191,6 +1282,7 @@ function updateCompetitors(dt) {
       }
     }
   });
+  } // end single-player collisions (multiplayer resolves human hits via events)
 }
 
 // ---------- Audio (simple WebAudio engine, no assets) ----------
@@ -1304,7 +1396,7 @@ function resetRace() {
   layoutChunks();
   steerSmooth = 0; camXSmooth = null; camYSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
   driveLevel = 1; levelTimer = 0; boostEnergy = 0;
-  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; playerThirdTimer = 0; playerThirdUsed = false;
+  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; playerThirdTimer = 0; playerThirdUsed = false; slideCapped = false; driftHoldTimer = 0;
   carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0;
   const startHeading = -Math.atan((roadCenterX(4) - roadCenterX(-4)) / 8); // one shared heading for the whole grid
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
@@ -1313,12 +1405,13 @@ function resetRace() {
   resetGroupOpacity(car);
   refreshCarMats(playerGhost);
   playerGhost.ghostT = 0;
+  if (!mpMode) { playerParts.bodyMat.color.setHex(MP_SEAT_COLORS[0]); if (playerParts.plate) playerParts.plate.material = plateMaterial('1'); } // single-player red #1
   totalDeducted = 0; offroadDrainAcc = 0; isOffroad = false;
   $('offroadWarn').classList.add('hidden');
   $('offroadDeducted').textContent = '0';
   faders.length = 0;
   finishCounter = 0;
-  competitors.forEach((c) => {
+  competitors.forEach((c, ci) => {
     c.state = 'racing'; c.finished = false; c.finishRank = 0; c.crashT = 0;
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.boostT = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;  
     c.nextBoostIn = 1.5 + Math.random() * 2.5; c.hitCd = 0; c.braking = false; c.countedPass = false; c.ghostT = 0; c.respawnAt = 0;
@@ -1330,6 +1423,10 @@ function resetRace() {
     c.tailMat.emissiveIntensity = 1.3;
     c.group.rotation.set(0, 0, 0);
     c.group.scale.setScalar(CAR_SCALE); // keep rivals big across resets
+    c.bodyMat.color.setHex(COMPETITOR_COLORS[ci]); // restore single-player rival colours/plates after any MP race
+    if (c.plateMesh) c.plateMesh.material = plateMaterial(String(ci + 2));
+    c.mpHuman = false; c.mpSeat = -1;
+    if (c.mpTag) { c.mpTag.removeFromParent(); c.mpTag = null; }
     c.group.visible = true;
   });
   const gridSlots = [[12, 0], [12, 1], [12, 2], [12, 3], [12, 4], [22, 0], [22, 1], [22, 3], [22, 4]]; // two straight, spaced-out rows across the 5 wide lanes (player fills back-centre) -- same grid in every environment
@@ -1382,11 +1479,17 @@ function updateCountdown(dt) {
   }
 }
 function pauseRace() {
+  if (mpMode) { // multiplayer races never pause: ESC toggles the Resume/Leave menu only
+    const m = $('mpPauseMenu');
+    if (m) { if (m.classList.contains('hidden')) showPanel(m); else hidePanel(m); }
+    return;
+  }
   if (state !== 'playing') return;
   state = 'paused'; showPanel(pauseMenu);
   if (audioCtx) audioCtx.suspend(); // silence everything instantly while paused (no boost/wind/engine tails)
 }
 function resumeRace() {
+  if (mpMode) { const m = $('mpPauseMenu'); if (m) hidePanel(m); return; }
   if (state !== 'paused') return;
   state = 'playing'; hidePanel(pauseMenu);
   if (audioCtx) audioCtx.resume();
@@ -1413,7 +1516,7 @@ function endRace(victory) {
   $('endOutcome').textContent = victory
     ? (rank === 1 ? 'WINNER! You won the race!' : rank <= 3 ? 'Podium finish!' : 'Finished P' + rank)
     : 'Crashed out — P' + rank + ' at the finish';
-  if (victory && gameLevel < 8) {
+  if (victory && !mpMode && gameLevel < 8) {
     gameLevel++; // completing a stage advances the selector: Enter/Restart now starts the NEXT stage
     localStorage.setItem(LEVEL_KEY, String(gameLevel));
     refreshMenuLevel();
@@ -1426,6 +1529,7 @@ function endRace(victory) {
       if (state !== 'over') return;
       hidePanel(endMenu);
       hud.classList.add('hidden');
+      if (mpMode && window.MP && MP.onFinishRedirect) { MP.onFinishRedirect(); return; }
       refreshMenuLevel(); // selector already advanced to the next environment
       showPanel($('levelSelect'));
     }, 2000);
@@ -1443,7 +1547,7 @@ function activateBoost() {
   if (state !== 'playing' || boostActive) return;
   if (boostCharge <= 0) { flashDeduction('shake'); beep(160, 0.08, 'square', 0.06); return; }
   const lvl = boostLevel();
-  boostCharge = 0; boostEnergy = 0; // entire charge incl. fractional fuel is consumed; collect more to boost again
+  boostCharge = 0; boostEnergy = 0; slideCapped = false; driftHoldTimer = 0; // entire charge incl. fractional fuel is consumed; slide charging re-arms
   boostActive = true;
   boostLevelActive = lvl;
   boostTimeLeft = BOOST_TIME[lvl];
@@ -1558,6 +1662,7 @@ const raceMarkers = [];
   raceMarkers.push({ el: me, distFn: () => playerDist });
 })();
 function updateRaceMap() {
+  if (mpMode) raceMarkers.forEach((m, i) => { if (i < raceMarkers.length - 1) m.el.style.display = i < mpHumanCount - 1 ? '' : 'none'; }); // humans only
   const fill = $('raceMapFill');
   const pct = Math.max(0, Math.min(100, (playerDist / TOTAL_DIST) * 100));
   if (fill) fill.style.height = pct.toFixed(1) + '%';
@@ -1665,12 +1770,23 @@ function updateCar(dt) {
   // Controlled driving charges boost: accelerating, braking, and turning all add energy.
   // README §10: shoulder penalties take priority -- driving charge must not offset the drain while off-road.
   if (!isOffroad) {
-    if (keys.accel) addBoostEnergy(dt * 0.04); // plain accelerating only trickles boost; rockets are the main source
-    if (keys.brake && speed > 20) addBoostEnergy(dt * 0.22);
-    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostEnergy(dt * 0.18);
-    if (isDrifting()) addBoostEnergy(dt * 0.3); // brake + side-turn slide: extra boost for the slide (README §9)
+    if (keys.accel) addBoostEnergy(dt * 0.04); // plain accelerating only trickles boost
+    if (isDrifting()) {
+      driftHoldTimer += dt;
+      if (driftHoldTimer >= 0.35 && boostCharge < 2) { // qualifying slide (0.35s of drift) tops charge up to LV2, once until spent
+        boostCharge = 2; boostEnergy = 0; slideCapped = true;
+        maxBoostLevel = Math.max(maxBoostLevel, 2);
+        updateRocketGauge(true); flashDeduction('deduct-hit');
+      }
+    } else driftHoldTimer = 0;
+    if (!slideCapped) { // while slide-capped at LV2, brake/turn/drift charging pauses (no stacking past LV2 from sliding)
+      if (keys.brake && speed > 20) addBoostEnergy(dt * 0.22);
+      if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostEnergy(dt * 0.18);
+      if (isDrifting()) addBoostEnergy(dt * 0.3); // brake + side-turn slide: extra boost for the slide
+    }
     if (!grounded && speed > 10) addBoostEnergy(dt * 0.25); // flight itself charges boost
   }
+  if (boostCharge < 2) slideCapped = false; // spending/losing boost below LV2 re-arms slide charging
 
   // Three-level acceleration: hold the accelerator at the cap to step up a level
   if (keys.accel && driveLevel < 3 && speed >= levelTop(driveLevel) - 3) {
@@ -1868,7 +1984,7 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   // Cinematic slow motion while airborne (eases in/out)
-  const targetTimeScale = (state === 'playing' && !grounded) ? 0.45 : 1;
+  const targetTimeScale = ((state === 'playing' && !grounded) || state === 'flyingoff' || (window.MP && MP.anyAirborne && MP.anyAirborne())) ? 0.45 : 1; // MP: any airborne human slows everyone
   timeScale += (targetTimeScale - timeScale) * dampFactor(6, dt);
   const simDt = dt * timeScale;
 
@@ -1884,6 +2000,8 @@ function animate() {
       updateCar(subDt);
       updateWorld(subDt);
     }
+  } else if (state === 'flyingoff') {
+    updatePlayerFlyOff(dt);
   } else if (state === 'respawning') {
     respawnTimer += dt;
     speed = Math.max(0, speed - 60 * dt);
@@ -1909,6 +2027,7 @@ function animate() {
     wheels.forEach((w) => { w.rotation.x = 0; });
   }
 
+  if (window.MP && MP.frame) MP.frame(simDt, t); // multiplayer interpolation/hit detection/broadcast
   if (state === 'over') updateWorld(simDt); // (playing already stepped above)
   if (playerGhost.ghostT > 0) updateGhost(playerGhost, simDt);
   updateSkyObjects(dt);
@@ -1916,7 +2035,7 @@ function animate() {
   updateCrowd(dt, t); // roadside crowd cheering (recycles ahead of the player)
   if (state !== 'paused') updateFaders(simDt); // animations follow the same time scale as physics
   updateCamera(dt, t);
-  if (state === 'playing' || state === 'paused' || state === 'countdown' || state === 'respawning') updateHUD();
+  if (state === 'playing' || state === 'paused' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'mpready') updateHUD();
   updateAudio();
   renderer.render(scene, camera);
 }

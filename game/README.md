@@ -86,7 +86,7 @@ How you earn it:
 | Hold accelerate | a tiny trickle |
 | Brake at speed | a small amount |
 | Turn hard at speed | a small amount |
-| Brake + turn slide (drift) | extra boost while sliding |
+| Brake + turn slide (drift) | tops charge up to LV2 (see below) |
 | Fly through the air | boost while airborne |
 | Land from a big jump | +1 full level |
 | Hit another car | see *Crashes and hits* |
@@ -100,6 +100,8 @@ How you spend it — press SPACE when you have at least LV1:
 | LV3 | ×1.65 | 5 seconds |
 
 Using boost spends **all** of it, including the part-filled bit. The rocket gauge sits at the bottom-right, just above the BOOST button: faint red at LV1, brighter at LV2, full bright red at LV3. While boosting, the gauge reads empty and the timer bar under the speedometer counts down the burst.
+
+**Slide boost (LV2 top-up):** holding a brake + turn drift for ~0.35s tops your charge up to **LV2**. While that slide-earned charge is unspent, further sliding/braking/turning does not stack past LV2 — spending boost (or dropping below LV2) re-arms it. Hits can still take you to LV3.
 
 **Third-place max boost (high-tier cars only):** sit continuously in **3rd position** (exactly two cars ahead of you) for **3 seconds** and you automatically get a one-time maximum boost — a full LV3 charge for the player, an activated LV3 boost for a high-tier rival. Leaving 3rd position resets the 3-second timer, and each car can earn it only **once per race**. Medium and medium-low cars never earn it. (The six high-tier cars are you and rivals 2–6.)
 
@@ -164,6 +166,7 @@ If you drive past the outer lane onto the shoulder:
 - The **live race map** on the right side shows the whole race as one tall vertical bar from **START (bottom)** to **FINISH (top)**, anchored above the rocket gauge so the two never overlap: a dot for every car in its own colour (you are the big red dot) travelling upward, a fill rising from the bottom for your progress, and a percentage — updated continuously. (The map is beside the rocket gauge, not over it.)
 - The results screen shows your racer name, environment name, finishing position (**P1–P10**), overtakes, distance, and highest boost level reached — no score row.
 - **After the rank is shown for 2 seconds, the game automatically takes you to the environment select page.** Completing a race also advances the selected environment to the next one in the list (Countryside → Forest → … → Neon Night; finishing Neon Night leaves it selected), so the select page opens with the next world highlighted. Pressing ENTER (or RESTART) during those 2 seconds instead skips the wait and starts that next environment's race immediately.
+- **Multiplayer:** in a 2-player online race, if your opponent leaves mid-race you win automatically (P1) — no need to reach the finish.
 - Your name, chosen environment, and sound setting are kept between visits (all in `localStorage`). There is no best score and nothing score-related is stored.
 
 ## Environments
@@ -232,5 +235,6 @@ In every environment you will also find: all scenery types (trees, mountains, ro
 | `index.html` | Page, HUD (including live map and rocket gauge), menus, environment selection |
 | `style.css` | HUD and menu styling (16:9 layout) |
 | `game.js` | All game logic — road, cars, AI, collisions, boost, drift, crowd, plane, audio |
+| `multiplayer.js` | Online rooms for 2–6 players (PeerJS/WebRTC): lobby, captain world pick, load/ready sync, race replication, captain-arbitrated hits |
 | `README.md` | This guide |
 | `instruction.md` | The original build request (historical) |

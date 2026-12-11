@@ -100,6 +100,68 @@
       </div>
     </div>
 
+    <!-- Multiplayer join -->
+    <div id="mpJoin" class="overlay hidden">
+      <div class="menu-card small">
+        <h2>JOIN ROOM</h2>
+        <p class="how-note">Enter the room code from your captain.</p>
+        <input id="mpCodeInput" class="name-input" maxlength="6" placeholder="ROOM CODE" autocomplete="off" style="text-transform:uppercase;text-align:center">
+        <p id="mpJoinError" class="how-note" style="color:#ff8a7a"></p>
+        <div class="menu-btns">
+          <button id="mpJoinGoBtn" class="btn btn-primary" type="button">JOIN</button>
+          <button id="mpJoinBackBtn" class="btn btn-secondary" type="button">BACK</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multiplayer room size picker (3-6 players) -->
+    <div id="mpSizePick" class="overlay hidden">
+      <div class="menu-card small">
+        <h2>MULTIPLAYER ROOM</h2>
+        <p class="how-note">How many players?</p>
+        <div class="mp-size-grid">
+          <button class="btn btn-primary" type="button" data-mpsize="3">3 PLAYERS</button>
+          <button class="btn btn-primary" type="button" data-mpsize="4">4 PLAYERS</button>
+          <button class="btn btn-primary" type="button" data-mpsize="5">5 PLAYERS</button>
+          <button class="btn btn-primary" type="button" data-mpsize="6">6 PLAYERS</button>
+        </div>
+        <div class="menu-btns">
+          <button id="mpSizeBackBtn" class="btn btn-secondary" type="button">BACK</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multiplayer lobby -->
+    <div id="mpLobby" class="overlay hidden">
+      <div class="menu-card small">
+        <h2>MULTIPLAYER LOBBY</h2>
+        <p class="how-note">ROOM CODE <strong id="mpRoomCode">------</strong>
+          <button id="mpCopyCodeBtn" class="btn btn-secondary" type="button" style="min-width:0;padding:4px 14px">COPY</button></p>
+        <ul id="mpPlayerList"></ul>
+        <div id="mpEnvPick" class="hidden">
+          <p class="how-note" id="mpEnvPickLabel">CAPTAIN: CHOOSE THE WORLD</p>
+          <div id="mpEnvGrid" class="level-grid"></div>
+        </div>
+        <p id="mpLobbyStatus" class="how-note">Waiting for players…</p>
+        <div class="menu-btns">
+          <button id="mpReadyBtn" class="btn btn-primary" type="button" disabled>READY</button>
+          <button id="mpLeaveBtn" class="btn btn-secondary" type="button">LEAVE ROOM</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multiplayer ESC menu (race never pauses) -->
+    <div id="mpPauseMenu" class="overlay hidden">
+      <div class="menu-card small">
+        <h2>RACE IS LIVE</h2>
+        <p class="how-note">Multiplayer races don't pause — resume, or leave the room.</p>
+        <div class="menu-btns">
+          <button id="mpResumeBtn" class="btn btn-primary" type="button">RESUME</button>
+          <button id="mpQuitBtn" class="btn btn-secondary" type="button">LEAVE ROOM</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Main menu -->
     <div id="mainMenu" class="overlay hidden">
       <div class="menu-card">
@@ -112,6 +174,10 @@
           <button id="howBtn" class="btn btn-secondary" type="button">HOW TO PLAY</button>
           <button id="soundBtn" class="btn btn-secondary" type="button">&#128266; SOUND: ON</button>
           <button id="changeLevelBtn" class="btn btn-secondary" type="button">CHANGE WORLD</button>
+          <button id="mp2Btn" class="btn btn-secondary" type="button">2-PLAYER ROOM</button>
+          <button id="mpMultiBtn" class="btn btn-secondary" type="button">MULTIPLAYER ROOM</button>
+          <button id="mpJoinBtn" class="btn btn-secondary" type="button">JOIN ROOM</button>
+          <p id="mpMenuError" class="how-note" style="color:#ff8a7a"></p>
         </div>
       </div>
     </div>
@@ -166,7 +232,9 @@
     </div>
   </div>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
   <script src="game.js"></script>
+  <script src="multiplayer.js"></script>
 </body>
 </html>
