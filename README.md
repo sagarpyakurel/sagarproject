@@ -25,6 +25,7 @@ python3 -m http.server 8000
 | [Architecture](docs/architecture.md) | Stack, file map, loop maths, performance, testing, deployment |
 | [Build](docs/build.md) | Step-by-step rebuild prompt with gates and pitfalls |
 | [Mobile View](docs/mobileview.md) | Mobile landscape support: orientation lock, fit, and fixed touch controls (implemented) |
+| [iOS App](docs/ios-app.md) | Capacitor iOS wrapper (`ios/`): Xcode build + free-signing install steps |
 | [Build](docs/build.md) | Step-by-step rebuild order with gates and pitfalls — start here to rebuild the project from scratch |
 
 ## Project map

@@ -1,0 +1,32 @@
+{
+  "name": "extreme-boost-racing",
+  "version": "1.0.0",
+  "description": "Sagar Pyakurel portfolio + Extreme Boost Racing (web + Capacitor iOS/Android wrappers around game/)",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sagarpyakurel/sagarproject.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/sagarpyakurel/sagarproject/issues"
+  },
+  "homepage": "https://github.com/sagarpyakurel/sagarproject#readme",
+  "private": true,
+  "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

@@ -1,0 +1,59 @@
+name: Build unsigned iOS app (.ipa)
+
+# Builds the Capacitor iOS app on a GitHub macOS runner and uploads an UNSIGNED
+# .ipa artifact (no Apple Developer account needed). Install it on your iPhone
+# with AltStore/SideStore, which sign it with your free Apple ID on-device.
+# Triggers: manually (Actions tab -> Run workflow) or on relevant pushes to master.
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'game/**'
+      - 'ios/**'
+      - 'capacitor.config.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ios-app.yml'
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and sync web assets into the iOS project
+        run: |
+          npm ci
+          npx cap sync ios
+
+      - name: Build unsigned app (no signing identity required)
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj \
+            -target App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr extreme-boost-racing-unsigned.ipa Payload
+
+      - name: Upload .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: extreme-boost-racing-unsigned-ipa
+          path: extreme-boost-racing-unsigned.ipa
+          retention-days: 90

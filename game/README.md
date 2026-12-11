@@ -38,4 +38,6 @@ Multiplayer (2–6 players, room codes) needs the site served over http/https �
 | `style.css` | Game HUD/menu styling |
 | `game.js` | Entire simulation — looped circuit, cars, AI, boost, drift, collisions, audio |
 | `multiplayer.js` | Online 2–6 player rooms (PeerJS/WebRTC), lobby, sync, captain-arbitrated hits |
+| `vendor/` | Bundled Three.js 0.160.0 + PeerJS 1.5.4 (local copies — the game also runs offline; multiplayer still needs internet) |
+| `manifest.webmanifest`, `sw.js`, `icons/` | Installable PWA: home-screen install on phones + offline shell cache |
 | `images/worlds/` | Real in-game preview pictures for the world select screen |

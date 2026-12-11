@@ -1,3 +1,10 @@
 .DS_Store
 .idea/
 debug.log
+
+# Capacitor / native app
+node_modules/
+ios/App/Pods/
+ios/App/DerivedData/
+ios/App/*.xcworkspace/xcuserdata/
+*.xcuserstate
