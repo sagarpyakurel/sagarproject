@@ -29,24 +29,49 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install dependencies and sync web assets into the iOS project
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync web assets into the iOS project
         run: |
-          npm ci
           npx cap sync ios
+          ls ios/App/App/public
+          ls ios/App/App/public/vendor
+
+      - name: Show Xcode project info (diagnostics)
+        continue-on-error: true
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project ios/App/App.xcodeproj
 
       - name: Build unsigned app (no signing identity required)
         run: |
-          xcodebuild -project ios/App/App.xcodeproj \
-            -target App \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+          set -x
+          if xcodebuild -list -project ios/App/App.xcodeproj 2>/dev/null | sed -n '/Schemes:/,$p' | grep -qw App; then
+            echo "Building with -scheme App"
+            xcodebuild -project ios/App/App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY=""
+          else
+            echo "No shared App scheme; building with -target App"
+            xcodebuild -project ios/App/App.xcodeproj \
+              -target App \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY=""
+          fi
 
       - name: Package unsigned .ipa
         run: |
+          ls build/Build/Products/Release-iphoneos/
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
           zip -qr extreme-boost-racing-unsigned.ipa Payload
