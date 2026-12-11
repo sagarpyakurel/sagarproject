@@ -35,13 +35,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # NOTE: `cap copy`, not `cap sync` — with full Xcode present, sync tries to
-      # resolve SPM packages by scheme and this template has no shared App scheme,
-      # which failed runs #1-#3 at this step. The app uses zero Capacitor plugins,
-      # so copy (web assets + config) is all CI needs; the Xcode build resolves SPM.
+      # `cap sync` (not copy): sync also runs the iOS update, which recreates
+      # CapApp-SPM/symlinks/capacitor-ios -> node_modules/@capacitor/ios.
+      # That symlink is gitignored (it crashed the GitHub Pages Jekyll build),
+      # so a fresh checkout has no package path until sync recreates it;
+      # run #5 proved copy-only leaves xcodebuild unable to load the package.
       - name: Sync web assets into the iOS project
         run: |
-          npx cap copy ios
+          npx cap sync ios
+          mkdir -p ios/App/CapApp-SPM/symlinks
+          if [ ! -e ios/App/CapApp-SPM/symlinks/capacitor-ios ]; then
+            ln -s ../../../../node_modules/@capacitor/ios ios/App/CapApp-SPM/symlinks/capacitor-ios
+          fi
+          ls -la ios/App/CapApp-SPM/symlinks/
           ls ios/App/App/public
           ls ios/App/App/public/vendor
 
