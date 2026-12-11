@@ -147,6 +147,7 @@
         if (s.peerId === captainPeerId) tags.push('CAPTAIN');
         if (readySet.has(s.peerId)) tags.push('READY ✓');
         else if (loadedSet.has(s.peerId)) tags.push('LOADED');
+        else if (!s.left) tags.push('CONNECTED');
         tag.textContent = tags.join(' · ');
         li.appendChild(chip); li.appendChild(name); li.appendChild(tag);
         list.appendChild(li);
@@ -161,8 +162,21 @@
     const readyBtn = $('mpReadyBtn');
     if (readyBtn) {
       readyBtn.disabled = !(allLoadedFlag && (phase === 'readywait' || phase === 'lobby'));
-      readyBtn.textContent = myReady ? 'READY ✓' : 'READY';
+      readyBtn.textContent = myReady ? 'READY ✓ (tap to undo)' : 'READY';
     }
+    updateLobbyStatus();
+  }
+  function updateLobbyStatus() {
+    if (phase === 'countdown' || phase === 'racing' || phase === 'finished') return;
+    let txt = '';
+    if (phase === 'creating') txt = 'Creating room…';
+    else if (phase === 'joining') txt = 'Connecting to room…';
+    else if (roomSize > 0 && seats.length < roomSize) txt = `Waiting for players… (${seats.length}/${roomSize} joined)`;
+    else if (envIndex < 0) txt = isCaptain ? 'Room full — choose the world!' : 'Waiting for captain to choose the world…';
+    else if (!allLoadedFlag) txt = `Loading ${ZONES[envIndex].name}… (${loadedSet.size}/${roomSize} loaded)`;
+    else if (!myReady) txt = 'World loaded — press READY when prepared.';
+    else txt = `Waiting for others… (${readySet.size}/${roomSize} ready)`;
+    setStatus(txt);
   }
   function showLobby(status) {
     hideAllMpPanels();
@@ -285,7 +299,7 @@
       case 'hello': onHello(peerId, msg); break;
       case 'welcome': {
         mySeat = msg.seat; roomSize = msg.roomSize || roomSize; captainPeerId = msg.captainId || captainPeerId;
-        seats = (msg.seats || []).map((s) => ({ seat: s.seat, peerId: s.peerId, name: s.name }));
+        seats = (msg.seats || []).map((s) => ({ seat: s.seat, peerId: s.peerId, name: s.name, ready: !!s.ready, loaded: !!s.loaded }));
         seats.forEach((s) => registerPeer(s.peerId, s));
         seats.forEach((s) => { if (s.peerId !== meId() && s.peerId !== captainPeerId) transport.connectTo(s.peerId); });
         phase = 'lobby';
@@ -294,7 +308,8 @@
         break;
       }
       case 'lobby': {
-        seats = (msg.seats || []).map((s) => ({ seat: s.seat, peerId: s.peerId, name: s.name, left: !!s.left }));
+        seats = (msg.seats || []).map((s) => ({ seat: s.seat, peerId: s.peerId, name: s.name, left: !!s.left, ready: !!s.ready, loaded: !!s.loaded }));
+        readySet.clear(); loadedSet.clear(); // captain's lobby snapshot is authoritative: rebuild, never accumulate stale flags
         seats.forEach((s) => { registerPeer(s.peerId, s); if (s.ready) readySet.add(s.peerId); if (s.loaded) loadedSet.add(s.peerId); });
         allLoadedFlag = !!msg.allLoaded;
         seats.forEach((s) => { if (s.peerId !== meId() && s.peerId !== captainPeerId) transport.connectTo(s.peerId); });
@@ -359,12 +374,23 @@
         isCaptain = (msg.peerId === meId());
         if (isCaptain) {
           // rebuild authoritative sets from last known lobby seats
+          readySet.clear(); loadedSet.clear();
           seats.forEach((s) => { if (s.ready) readySet.add(s.peerId); if (s.loaded) loadedSet.add(s.peerId); });
+          if (envIndex >= 0 && (phase === 'loading' || phase === 'readywait')) { // world was locked by the old captain: cancel so the new captain re-picks cleanly
+            envIndex = -1; phase = 'lobby'; myReady = false; allLoadedFlag = false; loadedSet.clear();
+            transport.broadcast({ type: 'envCancel' });
+          }
           setStatus('Captain left — you are captain now.');
         }
         renderLobby();
         break;
       }
+      case 'envCancel':
+        envIndex = -1; myReady = false; allLoadedFlag = false;
+        loadedSet.delete(meId()); readySet.delete(meId());
+        if (phase === 'loading' || phase === 'readywait') phase = 'lobby';
+        renderLobby();
+        break;
       case 'leave':
         onPeerLeft(peerId, true);
         break;
@@ -676,6 +702,11 @@
       else maybeFinalize();
       return;
     }
+    readySet.delete(peerId); loadedSet.delete(peerId);
+    if (isCaptain && envIndex >= 0 && (phase === 'loading' || phase === 'readywait')) {
+      phase = 'lobby'; envIndex = -1; myReady = false; allLoadedFlag = false; loadedSet.clear(); // unlock: captain re-picks once the seat refills
+      transport.broadcast({ type: 'envCancel' });
+    }
     seats = seats.filter((s) => s.peerId !== peerId);
     if (isCaptain) broadcastLobby();
     if (peerId === captainPeerId && !isCaptain) {
@@ -834,7 +865,6 @@
   function bindUi() {
     buildEnvGrid();
     const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
-    on('mp2Btn', () => createRoom(2));
     on('mpMultiBtn', () => { hide($('mainMenu')); show($('mpSizePick')); });
     on('mpSizeBackBtn', () => { hide($('mpSizePick')); show($('mainMenu')); });
     document.querySelectorAll('[data-mpsize]').forEach((b) => b.addEventListener('click', () => createRoom(parseInt(b.dataset.mpsize, 10))));
@@ -842,12 +872,25 @@
     on('mpJoinBackBtn', () => { hide($('mpJoin')); show($('mainMenu')); });
     on('mpJoinGoBtn', () => joinRoom($('mpCodeInput') ? $('mpCodeInput').value : ''));
     on('mpCopyCodeBtn', () => {
-      const done = () => setStatus('Room code copied: ' + roomCode);
+      const btn = $('mpCopyCodeBtn');
+      const done = () => { if (btn) { btn.textContent = 'COPIED ✓'; setTimeout(() => { btn.textContent = 'COPY'; }, 1500); } };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(roomCode).then(done, done);
       else done();
     });
     on('mpReadyBtn', toggleReady);
-    on('mpLeaveBtn', () => leaveToMenu());
+    let leaveArmed = false, leaveArmTimer = null;
+    on('mpLeaveBtn', () => { // two-step confirm in the lobby: first click arms, second click leaves
+      const b = $('mpLeaveBtn');
+      if (!leaveArmed) {
+        leaveArmed = true;
+        if (b) b.textContent = 'CLICK AGAIN TO LEAVE';
+        leaveArmTimer = setTimeout(() => { leaveArmed = false; if (b) b.textContent = 'LEAVE ROOM'; }, 3000);
+        return;
+      }
+      clearTimeout(leaveArmTimer); leaveArmed = false;
+      if (b) b.textContent = 'LEAVE ROOM';
+      leaveToMenu();
+    });
     on('mpResumeBtn', () => resumeRace());
     on('mpQuitBtn', () => leaveToMenu());
     if (location.protocol === 'file:') menuError('Multiplayer needs the site served over http/https (not file://) — single-player works as usual.');

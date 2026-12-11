@@ -8,7 +8,7 @@ explicitly confirmed; defaults marked *Default* can be changed by asking.
 
 ## 1. Goal
 
-Add **online multiplayer racing for 2–6 players** to the existing single-player game (2-player quick rooms, plus captain-sized 3–6 player rooms):
+Add **online multiplayer racing for 2–6 players** to the existing single-player game (captain-sized rooms of 2–6 players, picked inside the MULTIPLAYER menu):
 
 - No AI rivals in multiplayer — the only cars on the road are the real human players.
 - One room creator is the **captain**. After the room fills, the captain picks the
@@ -67,8 +67,7 @@ Keyboard racing, as today (the BOOST button already works by touch).
 ```text
 Main menu
 ├─ SINGLE PLAYER ── (existing flow, unchanged)
-├─ 2-PLAYER ROOM ──► Create (room code shown) ──► Lobby
-└─ 3-PLAYER ROOM ──► Create (room code shown) ──► Lobby
+└─ MULTIPLAYER ROOM ─► pick 2-6 players ─► Create (room code shown) ─► Lobby
         Join by Code ───────────────────────────► Lobby
 Lobby (names/colours/captain badge, seats, Leave/Copy Code)
   └─ room full ─► Captain picks world (picture cards)
