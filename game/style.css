@@ -15,6 +15,7 @@ body {
 #gameWrap {
   position: relative;
   width: min(100vw, calc(100vh * 16 / 9));
+  width: min(100vw, calc(100dvh * 16 / 9)); /* modern phones: dvh tracks the visible viewport (URL bar) */
   aspect-ratio: 16 / 9;
   background: #87ceeb;
   overflow: hidden;
@@ -246,3 +247,88 @@ body {
 .end-stat { display: flex; justify-content: space-between; gap: 2rem; font-size: 1.05rem; }
 .end-stat span:last-child { font-weight: 900; font-style: italic; }
 #endOutcome { margin-top: 1rem; font-size: clamp(1.05rem, 2.6vw, 1.5rem); font-weight: 900; font-style: italic; color: #ffd75e; letter-spacing: .04em; }
+
+/* ---------- Mobile touch controls & landscape (touch-mode only; desktop untouched) ---------- */
+body { overscroll-behavior: none; }
+
+body:not(.touch-mode) #touchControls { display: none !important; }
+body.touch-mode #gameWrap { touch-action: none; }
+
+#touchControls { position: absolute; inset: 0; z-index: 12; pointer-events: none; }
+.touch-steer {
+  position: absolute; pointer-events: none;
+  left: calc(3% + env(safe-area-inset-left, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex; gap: 14px;
+}
+.touch-pedals {
+  position: absolute; pointer-events: none;
+  right: calc(3% + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex; gap: 12px; align-items: flex-end;
+}
+.touch-btn {
+  pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent; font-family: inherit; font-weight: 900; font-style: italic;
+  color: #fff; cursor: pointer; border: 2px solid rgba(255,255,255,.55);
+  background: rgba(10, 14, 30, .55);
+  display: flex; align-items: center; justify-content: center;
+}
+.touch-btn.active { transform: scale(.94); background: rgba(0, 212, 255, .6); border-color: #00d4ff; }
+#touchLeft, #touchRight { width: 72px; height: 72px; border-radius: 50%; font-size: 1.55rem; }
+#touchBrake { width: 92px; height: 92px; border-radius: 18px; font-size: 1rem; background: rgba(180, 30, 30, .55); }
+#touchAccel { width: 92px; height: 104px; border-radius: 18px; font-size: 1rem; background: rgba(20, 140, 70, .55); }
+#touchBrake.active { background: rgba(255, 60, 60, .75); }
+#touchAccel.active { background: rgba(40, 220, 120, .75); }
+
+/* Touch layout: pedals own the bottom-right corner, BOOST sits above ACCEL, rocket above BOOST */
+body.touch-mode #boostBtn {
+  right: calc(3% + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + 104px + 10px + env(safe-area-inset-bottom, 0px));
+  min-height: 52px; padding: 12px 26px;
+}
+body.touch-mode #rocketGauge {
+  right: calc(3% + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + 104px + 10px + 52px + 8px + env(safe-area-inset-bottom, 0px));
+}
+body.touch-mode #raceMap { bottom: calc(12px + 104px + 10px + 52px + 8px + 84px + env(safe-area-inset-bottom, 0px)); }
+body.touch-mode .hud-bl { bottom: calc(12px + 84px + env(safe-area-inset-bottom, 0px)); }
+body.touch-mode #offroadWarn { bottom: calc(12px + 84px + 52px + env(safe-area-inset-bottom, 0px)); }
+
+/* Small landscape phones: compact right-edge stack (map -> rocket -> BOOST -> pedals), no overlaps */
+@media (pointer: coarse) and (max-height: 500px) {
+  body.touch-mode #raceMap {
+    top: calc(54px + env(safe-area-inset-top, 0px)); bottom: auto;
+    width: 60px; height: 92px; padding: 6px 8px;
+  }
+  body.touch-mode #rocketGauge { bottom: calc(12px + 104px + 10px + 48px + 6px + env(safe-area-inset-bottom, 0px)); }
+  body.touch-mode #boostBtn { bottom: calc(12px + 104px + 10px + env(safe-area-inset-bottom, 0px)); min-height: 48px; }
+  body.touch-mode .rocket-icon { width: 42px; }
+  body.touch-mode #rocketLevelLabel { font-size: .8rem; }
+  body.touch-mode #rocketState { font-size: .52rem; }
+  body.touch-mode .menu-card { padding: 14px 18px; max-height: 96dvh; overflow-y: auto; }
+  body.touch-mode .menu-card h2 { margin-bottom: .5rem; }
+  body.touch-mode .menu-btns { margin-top: .8rem; gap: .5rem; }
+  body.touch-mode .btn { min-width: 200px; padding: 10px 22px; }
+  body.touch-mode .level-btn { min-height: 62px; }
+  body.touch-mode #hudSpeed { font-size: clamp(1.6rem, 4vw, 2.2rem); }
+}
+
+/* Portrait phones: full-screen rotate overlay (iOS has no orientation-lock API, so this is the mechanism) */
+#rotateOverlay {
+  position: fixed; inset: 0; z-index: 1000;
+  background: radial-gradient(circle at 50% 35%, #16244d 0%, #05070f 70%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; text-align: center; padding: 24px;
+}
+.rotate-phone {
+  width: 56px; height: 100px; border: 4px solid #00d4ff; border-radius: 12px; position: relative;
+  animation: rotatePhone 1.6s ease-in-out infinite;
+}
+.rotate-phone::after {
+  content: ""; position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
+  width: 18px; height: 4px; border-radius: 2px; background: #00d4ff;
+}
+@keyframes rotatePhone { 0%, 20% { transform: rotate(0deg); } 55%, 100% { transform: rotate(90deg); } }
+#rotateOverlay h2 { width: 100%; font-size: clamp(1.35rem, 6vw, 2.4rem); font-weight: 900; font-style: italic; letter-spacing: .06em; overflow-wrap: break-word; }
+#rotateSubtext { color: #a9b4c7; font-size: 1rem; line-height: 1.5; width: 100%; max-width: min(420px, 88vw); overflow-wrap: break-word; }

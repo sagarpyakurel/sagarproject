@@ -1481,6 +1481,7 @@ function hidePanel(el) { el.classList.add('hidden'); }
 
 function startRace() {
   if (finishRedirectTimer) { clearTimeout(finishRedirectTimer); finishRedirectTimer = null; }
+  tryLandscapeLock(); // phones: first START tap tries fullscreen + landscape lock (silent if unavailable)
   initAudio();
   resetRace();
   state = 'countdown';
@@ -1536,6 +1537,7 @@ function toMenu() {
   hidePanel(howTo); hidePanel(pauseMenu); hidePanel(endMenu);
   $('countdown').classList.add('hidden');
   hud.classList.add('hidden');
+  refreshTouchUi();
   showPanel(mainMenu);
 }
 function endRace(victory) {
@@ -1558,6 +1560,7 @@ function endRace(victory) {
     refreshMenuLevel();
   }
   showPanel(endMenu);
+  refreshTouchUi();
   boostBtn.disabled = true;
   if (victory) {
     finishRedirectTimer = setTimeout(() => {
@@ -1621,7 +1624,7 @@ window.addEventListener('keyup', (e) => {
   else if (c === 'KeyW' || c === 'ArrowUp') keys.accel = false;
   else if (c === 'KeyS' || c === 'ArrowDown') keys.brake = false;
 });
-window.addEventListener('blur', () => { keys.accel = keys.brake = keys.left = keys.right = false; });
+window.addEventListener('blur', () => { keys.accel = keys.brake = keys.left = keys.right = false; clearTouchControls(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { keys.accel = keys.brake = keys.left = keys.right = false; if (state === 'playing') pauseRace(); }
 });
@@ -1639,6 +1642,103 @@ $('menuBtnE').addEventListener('click', toMenu);
 $('hudSoundBtn').addEventListener('click', () => { initAudio(); toggleSound(); });
 boostBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); activateBoost(); });
 boostBtn.addEventListener('click', (e) => { e.preventDefault(); activateBoost(); });
+
+// ---------- Mobile touch controls, landscape lock & rotate overlay ----------
+// Touch is an input method only: the buttons below feed the same `keys` object as the
+// keyboard, so physics, drift, sounds and multiplayer behaviour are identical on phone.
+const coarsePointerMq = window.matchMedia('(pointer: coarse)');
+function isTouchMode() {
+  if (coarsePointerMq.matches) return true;
+  return navigator.maxTouchPoints > 0 && Math.min(window.innerWidth, window.innerHeight) <= 520; // small-screen touch fallback
+}
+let landscapeLockTried = false;
+function tryLandscapeLock() {
+  if (landscapeLockTried || !isTouchMode()) return;
+  landscapeLockTried = true;
+  const doLock = () => { if (screen.orientation && screen.orientation.lock) { const p = screen.orientation.lock('landscape'); if (p && p.catch) p.catch(() => {}); } };
+  try {
+    const fs = wrap.requestFullscreen ? wrap.requestFullscreen({ navigationUI: 'hide' }) : null;
+    if (fs && fs.then) fs.then(doLock).catch(() => {});
+    else doLock();
+  } catch (err) { try { doLock(); } catch (e) {} } // iOS Safari & friends: silent, the rotate overlay covers portrait
+}
+const activeTouchPointers = new Map(); // pointerId -> keys flag name, so multi-touch chords work
+function clearTouchControls() {
+  activeTouchPointers.clear();
+  keys.accel = keys.brake = keys.left = keys.right = false; // neutral inputs: no stuck keys after rotation
+  document.querySelectorAll('.touch-btn.active').forEach((b) => b.classList.remove('active'));
+}
+function releaseTouchControl(el, key, e) {
+  if (e.pointerId != null && activeTouchPointers.get(e.pointerId) !== key) return;
+  if (e.pointerId != null) activeTouchPointers.delete(e.pointerId);
+  el.classList.remove('active');
+  let stillHeld = false;
+  activeTouchPointers.forEach((k) => { if (k === key) stillHeld = true; });
+  if (!stillHeld) keys[key] = false; // releasing one finger never cancels another control
+}
+function bindTouchControl(id, key) {
+  const el = $(id);
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (window.innerHeight > window.innerWidth) return; // rotate overlay is up: no driving input in portrait
+    if (!audioCtx) initAudio(); // first touch unlocks audio (same gesture as the START tap)
+    else if (audioCtx.state === 'suspended' && state !== 'paused') audioCtx.resume();
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    activeTouchPointers.set(e.pointerId, key);
+    keys[key] = true; // steering still ramps through steerSmooth, exactly like the keyboard
+    el.classList.add('active');
+  });
+  const release = (e) => releaseTouchControl(el, key, e);
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('lostpointercapture', release);
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+bindTouchControl('touchLeft', 'left');
+bindTouchControl('touchRight', 'right');
+bindTouchControl('touchBrake', 'brake');
+bindTouchControl('touchAccel', 'accel');
+// Multiplayer entry taps are qualifying gestures too (lock once, from the first one)
+['mpMultiBtn', 'mpJoinBtn', 'mpJoinGoBtn', 'mpReadyBtn'].forEach((id) => { const el = $(id); if (el) el.addEventListener('click', tryLandscapeLock); });
+wrap.addEventListener('pointerdown', () => { if (!isTouchMode()) return; if (!audioCtx) initAudio(); else if (audioCtx.state === 'suspended' && state !== 'paused') audioCtx.resume(); });
+
+let touchUiShown = false;
+function refreshTouchUi() {
+  const el = $('touchControls');
+  if (!el) return;
+  const portrait = window.innerHeight > window.innerWidth;
+  const driving = state === 'countdown' || state === 'playing' || state === 'respawning' || state === 'flyingoff' || state === 'mpready';
+  const show = isTouchMode() && driving && !portrait && !hud.classList.contains('hidden');
+  el.classList.toggle('hidden', !show);
+  if (touchUiShown && !show) clearTouchControls();
+  touchUiShown = show;
+}
+function refreshMobileUi() {
+  const touch = isTouchMode();
+  document.body.classList.toggle('touch-mode', touch); // every mobile CSS rule is scoped under this class
+  const portrait = window.innerHeight > window.innerWidth;
+  const overlay = $('rotateOverlay');
+  if (overlay) {
+    overlay.classList.toggle('hidden', !(touch && portrait)); // rotate-overlay-only portrait handling (user decision)
+    if (touch && portrait) {
+      const sub = $('rotateSubtext');
+      if (sub) sub.textContent = (mpMode && (state === 'playing' || state === 'countdown'))
+        ? 'The multiplayer race is live — rotate back to landscape to keep driving.'
+        : 'Extreme Boost Racing is played in landscape';
+      clearTouchControls();
+      if (!mpMode && state === 'playing') pauseRace(); // SP auto-pauses; MP races never pause, the overlay only covers the view
+    }
+  }
+  resize();
+  refreshTouchUi();
+}
+window.addEventListener('orientationchange', () => setTimeout(refreshMobileUi, 60));
+window.addEventListener('resize', refreshMobileUi);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { resize(); refreshTouchUi(); }); // mobile URL-bar show/hide
+if (coarsePointerMq.addEventListener) coarsePointerMq.addEventListener('change', refreshMobileUi);
+refreshMobileUi();
+
 
 // ---------- Environment ----------
 function applyZone(idx) {
@@ -1710,6 +1810,7 @@ function updateRaceMap() {
 }
 
 function updateHUD() {
+  refreshTouchUi();
   const miles = Math.min(TOTAL_MILES, playerDist / METERS_PER_MILE);
   hudSpeed.textContent = Math.round(speed * 2.4);
   hudLevel.textContent = driveLevel;

@@ -4,7 +4,7 @@
     <!-- Google Tag Manager -->
     <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-NDV2B8FX');</script>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Extreme Boost Racing – 10 Miles</title>
   <link rel="stylesheet" href="style.css" />
     <!-- Umami Analytics -->
@@ -68,6 +68,18 @@
       </div>
 
       <button id="boostBtn" type="button">&#128640; BOOST</button>
+    </div>
+
+    <!-- Touch controls (landscape phones only; hold-to-press, feeds the keys object) -->
+    <div id="touchControls" class="hidden">
+      <div class="touch-steer">
+        <button id="touchLeft" class="touch-btn" type="button" aria-label="Turn left">&#9664;</button>
+        <button id="touchRight" class="touch-btn" type="button" aria-label="Turn right">&#9654;</button>
+      </div>
+      <div class="touch-pedals">
+        <button id="touchBrake" class="touch-btn" type="button" aria-label="Brake">BRAKE</button>
+        <button id="touchAccel" class="touch-btn" type="button" aria-label="Accelerator">ACCEL</button>
+      </div>
     </div>
 
     <!-- Countdown -->
@@ -198,6 +210,7 @@
           <li><strong>A / &larr;</strong> Steer left</li>
           <li><strong>D / &rarr;</strong> Steer right</li>
           <li><strong>SPACE</strong> or BOOST button — activate boost</li>
+          <li><strong>ON PHONE</strong> — rotate to landscape, hold the on-screen &larr; &rarr;, BRAKE, ACCEL &amp; BOOST buttons</li>
           <li><strong>ESC</strong> — pause</li>
         </ul>
         <p class="how-note">Race 9 rivals from a standing start — overtake them for position and bonus points, and grab rocket fuel to boost. Stay off the shoulder — off-road drains your boost!</p>
@@ -236,6 +249,13 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Portrait phones: rotate overlay (touch mode only, toggled by game.js) -->
+  <div id="rotateOverlay" class="hidden">
+    <div class="rotate-phone" aria-hidden="true"></div>
+    <h2>ROTATE YOUR PHONE</h2>
+    <p id="rotateSubtext">Extreme Boost Racing is played in landscape</p>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
