@@ -170,6 +170,12 @@ body {
 #mpMenuError { grid-column: 1 / -1; margin: 0; min-height: 1.2em; }
 .racer-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: .8rem; }
 .racer-row .best-score { margin-top: 0; }
+#menuRacer {
+  margin: 0; padding: 10px 28px; border-radius: 99px; min-height: 0;
+  background: linear-gradient(135deg, #00d4ff, #533483); color: #fff;
+  font-size: clamp(1.15rem, 3.2vw, 1.5rem); font-weight: 900; font-style: italic; letter-spacing: .1em;
+  box-shadow: 0 8px 24px rgba(0, 212, 255, .35);
+}
 .mini-btn {
   background: transparent; border: 1.5px solid rgba(255,255,255,.45); color: #bcd8ff; border-radius: 99px;
   padding: 4px 12px; font-family: inherit; font-size: .72rem; font-weight: 800; letter-spacing: .08em; cursor: pointer;
@@ -408,3 +414,4 @@ body.touch-mode .main-menu-btns { display: grid; grid-template-columns: 1fr 1fr;
 body.touch-mode .main-menu-btns .btn { width: 100%; min-width: 0; padding: 10px 8px; font-size: .88rem; }
 body.touch-mode .main-menu-btns .btn-start { grid-column: 1 / -1; padding: 12px 8px; font-size: 1.02rem; }
 body.touch-mode .racer-row { margin-top: .4rem; }
+body.touch-mode #menuRacer { font-size: 1.05rem; padding: 8px 18px; }

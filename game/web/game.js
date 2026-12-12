@@ -2222,7 +2222,6 @@ function openWorldSelect(forRace) {
   showPanel($('levelSelect'));
 }
 function refreshMenuLevel() {
-  $('menuLevel').textContent = ZONES[gameLevel - 1].name.toUpperCase(); // world name only (no level number)
   const card = document.querySelector('#levelSelect .menu-card');
   if (card) {
     const slug = ZONES[gameLevel - 1].name.toLowerCase().replace(/ /g, '-');
@@ -2262,7 +2261,7 @@ $('levelBackBtn').addEventListener('click', () => {
 
 // ---------- Racer name (first visit) ----------
 function refreshRacerLabels() {
-  const label = racerName ? 'RACER: ' + racerName.toUpperCase() : '';
+  const label = racerName ? racerName.toUpperCase() : ''; // name only, auto-capitalised (no 'RACER:' prefix)
   $('menuRacer').textContent = label;
   $('hudName').textContent = label;
   const eb = $('mpEditNameBtn');
