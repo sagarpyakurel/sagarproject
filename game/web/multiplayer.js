@@ -9,7 +9,7 @@
   const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const SEAT_COLORS = ['#ff5030', '#2f7de1', '#f4d03f', '#28b463', '#af7ac5', '#f39c12']; // seats 1-6: red, blue, yellow, green, purple, orange
   const STATE_HZ_MS = 1000 / 15;
-  const INTERP_DELAY = 0.1; // seconds of snapshot buffering for remote cars
+  const INTERP_DELAY = 0.16; // seconds of snapshot buffering for remote cars (was 0.1: buffer starved too often, forcing extrapolation snaps)
   const LOAD_TIMEOUT_MS = 20000;
   const LEAVE_AFTER_MS = 5000;
 
@@ -92,6 +92,7 @@
   let allLoadedFlag = false;
   let envIndex = -1;
   let clockOffset = 0;
+  let pongCount = 0;
   let pingTimer = null;
   let stateTimer = 0;
   let hitSeq = 0;
@@ -214,7 +215,7 @@
     if (typeof Peer === 'undefined') { menuError('Multiplayer library failed to load — check your connection and refresh.'); return; }
     cleanupTransport();
     size = Math.max(2, Math.min(6, size | 0));
-    phase = 'creating'; roomSize = size; isCaptain = true; mySeat = 0; clockOffset = 0;
+    phase = 'creating'; roomSize = size; isCaptain = true; mySeat = 0; clockOffset = 0; pongCount = 0;
     transport = makeTransport();
     wireTransport();
     showLobby('Creating room…');
@@ -239,7 +240,7 @@
     if (code.length < 4) { if (errEl) errEl.textContent = 'Enter the room code from your captain.'; return; }
     if (typeof Peer === 'undefined') { if (errEl) errEl.textContent = 'Multiplayer library failed to load — check your connection and refresh.'; return; }
     cleanupTransport();
-    phase = 'joining'; roomCode = code; isCaptain = false; clockOffset = 0;
+    phase = 'joining'; roomCode = code; isCaptain = false; clockOffset = 0; pongCount = 0;
     transport = makeTransport();
     wireTransport();
     showLobby('Connecting…');
@@ -346,7 +347,7 @@
         const now = nowRaw();
         const rtt = now - msg.ct;
         const offset = (msg.st + rtt / 2) - now;
-        clockOffset += (offset - clockOffset) * 0.5;
+        pongCount++; clockOffset += (offset - clockOffset) * (pongCount <= 4 ? 0.5 : 0.12); // fast lock-on, then gentle: big 1s jumps shift render time and make remotes flicker
         break;
       }
       case 'ready':
@@ -578,8 +579,27 @@
           airborne: b.airborne, ghost: b.ghost, flying: b.flying, boost: b.boost, braking: b.braking
         };
       } else if (a) {
+        // Buffer starved (render time past the newest snapshot): extrapolate ALL channels with
+        // recent velocities, not just dist. Freezing lane/yaw while dist advanced made nearby
+        // cars flicker sideways side-by-side, then snap when the next snapshot landed.
+        // Lateral/vertical extrapolation is capped short (0.15s) since steering changes;
+        // dist uses the sender's own speed (cap 0.25s).
+        const prev = buf.length > 1 ? buf[buf.length - 2] : null;
+        const spanAB = prev && a.t > prev.t ? a.t - prev.t : 0.067;
+        const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+        const laneVel = prev ? clampN((a.lane - prev.lane) / spanAB, -16, 16) : 0;
+        const yawVel = prev ? clampN((lerpAngle(prev.yaw, a.yaw, 1) - prev.yaw) / spanAB, -3, 3) : 0;
+        const pitchVel = prev ? clampN((a.pitch - prev.pitch) / spanAB, -3, 3) : 0;
+        const absYVel = prev ? clampN((a.absY - prev.absY) / spanAB, -30, 30) : 0;
         const extra = Math.min(0.25, Math.max(0, renderT - a.t));
-        snap = Object.assign({}, a, { dist: a.dist + a.speed * extra });
+        const extraLat = Math.min(extra, 0.15);
+        snap = Object.assign({}, a, {
+          dist: a.dist + a.speed * extra,
+          lane: a.lane + laneVel * extraLat,
+          absY: a.absY + absYVel * extraLat,
+          yaw: a.yaw + yawVel * extra,
+          pitch: a.pitch + pitchVel * extraLat
+        });
       } else if (b) {
         snap = b;
       } else return;
