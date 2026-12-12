@@ -1612,7 +1612,8 @@ function stopBoost() {
 
 // ---------- Input ----------
 window.addEventListener('keydown', (e) => {
-  if (document.activeElement === $('racerNameInput')) return; // typing a racer name, not driving
+  const ae = document.activeElement;
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return; // typing a name/code, not driving (S/A must reach the field)
   const c = e.code;
   if (c === 'KeyA' || c === 'ArrowLeft') { keys.left = true; e.preventDefault(); }
   else if (c === 'KeyD' || c === 'ArrowRight') { keys.right = true; e.preventDefault(); }
