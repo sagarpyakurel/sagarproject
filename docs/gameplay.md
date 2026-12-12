@@ -9,14 +9,14 @@ Everything is made in code — road, cars, people, sounds. There are no download
 Easiest way — double-click this file:
 
 ```
-game/index.html
+game/web/index.html
 ```
 
 Better way — run a small local server from the project folder:
 
 ```
 python3 -m http.server 8000
-# then open http://localhost:8000/game/
+# then open http://localhost:8000/game/web/
 ```
 
 ## Controls

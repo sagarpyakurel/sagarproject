@@ -36,7 +36,7 @@ Install GTM (`GTM-NDV2B8FX`, standard head snippet + body noscript) and Umami
 **Gate:** screenshot of `/admin/` shows both status pills; GTM/Umami tags present once per tracked page.
 
 ### Step 3 — Game shell, track, and camera rig
-`game/index.html` + `style.css` + `game.js`: DOM ids per [Architecture](architecture.md#dom-ids-the-code-depends-on-game-page);
+`game/web/index.html` + `style.css` + `game.js`: DOM ids per [Architecture](architecture.md#dom-ids-the-code-depends-on-game-page);
 constants at the very top (`TOTAL_MILES=10`, `LAP_DIST=2000`, `ROAD_WIDTH=25`, `LANE_X=[-10,-5,0,5,10]`,
 `JUMPS` defined **before** `roadY` is first called during init); `roadY`/`trackPoint` maths exactly as in
 [Gameplay](gameplay.md#appendix--exact-build-values-rebuilding-this-game-use-these-numbers-verbatim);
@@ -76,7 +76,7 @@ game itself per environment; regenerate by rendering each world from the same el
 **Gate:** full loop name → finish → select works; pause is silent; results show rank only.
 
 ### Step 8 — Multiplayer transport & rooms
-`game/multiplayer.js` per [Multiplayer](multiplayer.md): PeerJS transport interface, create/join by
+`game/web/multiplayer.js` per [Multiplayer](multiplayer.md): PeerJS transport interface, create/join by
 6-character code (prefix `ebr-`), seat assignment (red/blue/yellow/green/purple/orange), lobby with
 captain badge + promotion, must-fill rooms of 2–6.
 **Gate:** two browser tabs connect, exchange pings, see each other's names/colours in the lobby.
@@ -101,7 +101,7 @@ single-player regression pass (hits, drift, slide cap, flight ladder, third-plac
 
 ## Acceptance checklist (whole project)
 
-- [ ] `node --check game/game.js && node --check game/multiplayer.js` clean
+- [ ] `node --check game/web/game.js && node --check game/web/multiplayer.js` clean
 - [ ] Portfolio: theme persists, form markup intact, both trackers present once per tracked page
 - [ ] Game: 10-mile loop closes seamlessly; finish only at 4,000 units; HUD map goes bottom→top
 - [ ] Boost: slow visible fill; slide caps at LV2 until spent; flight ladder 1 → 2 → uphill-only 3

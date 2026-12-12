@@ -1,6 +1,6 @@
 # Portfolio Site
 
-The personal portfolio of **Sagar Pyakurel (DevOps / Cloud Engineer)** — a single static page (no build step) whose content matches `assets/resume.pdf`. The playable game lives in [`../game/`](../game/) and is documented in [Gameplay](gameplay.md) / [Multiplayer](multiplayer.md).
+The personal portfolio of **Sagar Pyakurel (DevOps / Cloud Engineer)** — a single static page (no build step) whose content matches `assets/resume.pdf`. The playable game lives in [`../game/web/`](../game/web/) and is documented in [Gameplay](gameplay.md) / [Multiplayer](multiplayer.md).
 
 ## Page structure (top to bottom)
 
@@ -63,5 +63,5 @@ Two independent trackers are installed on the portfolio page **and** the game pa
 - **Section ids in order:** `home` (hero) → `experience` → `portfolio` → `skills` → `awards` → `contact`. Nav links point at these ids.
 - **Theme bootstrapping:** an inline `<script>` in `<head>` runs before CSS applies: reads `localStorage.getItem('theme')` (default `'dark'`), sets `document.documentElement` `data-theme`, and sets `history.scrollRestoration = 'manual'` so reloads land at the top. The toggle in `advanced-main.js` flips and re-saves the same key.
 - **Contact form (exact attributes):** `<form class="contact-form" name="contact" method="POST" netlify>` with a `<div data-netlify-recaptcha="true">` inside. No JS submission — Netlify must detect this markup at deploy time. Email delivery is configured only in the Netlify dashboard (Forms → Form notifications).
-- **Analytics placement:** GTM standard snippet as the first thing in `<head>` plus its `<noscript>` iframe immediately after `<body>`; Umami `<script defer src="https://cloud.umami.is/script.js" data-website-id="80c90581-0c65-4e5a-8389-7a9d1180db99">` also in `<head>`. The game page (`game/index.html`) carries the same two tags. The admin page carries neither (intentionally untracked).
+- **Analytics placement:** GTM standard snippet as the first thing in `<head>` plus its `<noscript>` iframe immediately after `<body>`; Umami `<script defer src="https://cloud.umami.is/script.js" data-website-id="80c90581-0c65-4e5a-8389-7a9d1180db99">` also in `<head>`. The game page (`game/web/index.html`) carries the same two tags. The admin page carries neither (intentionally untracked).
 - **Admin page:** single self-contained `admin/index.html` (inline CSS/JS). Setup checklist persists under `localStorage` key `adminSetupChecklist`. It contains no private data and no login of its own — all numbers are behind the Google/Umami logins it links to.

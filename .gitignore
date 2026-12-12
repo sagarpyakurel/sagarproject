@@ -4,8 +4,8 @@ debug.log
 
 # Capacitor / native app
 node_modules/
-ios/App/Pods/
-ios/App/DerivedData/
-ios/App/*.xcworkspace/xcuserdata/
+game/ios/App/Pods/
+game/ios/App/DerivedData/
+game/ios/App/*.xcworkspace/xcuserdata/
 *.xcuserstate
-ios/App/CapApp-SPM/symlinks/
+game/ios/App/CapApp-SPM/symlinks/

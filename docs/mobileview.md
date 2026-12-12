@@ -1,6 +1,6 @@
 # Mobile View — Prompt & Specification (Landscape Touch Controls)
 
-Status: **IMPLEMENTED** in `game/index.html`, `game/style.css`, `game/game.js` (mobile section after the boost-button listeners). Confirmed decisions from the owner: (1) portrait = rotate overlay only (no CSS-rotated frame), (2) layout = steering bottom-left, BRAKE/ACCEL bottom-right with BOOST above ACCEL, (3) steering = hold ◀ ▶ buttons feeding `keys`, (4) fullscreen + landscape lock attempted on the first START / multiplayer-entry tap, silent on failure.
+Status: **IMPLEMENTED** in `game/web/index.html`, `game/web/style.css`, `game/web/game.js` (mobile section after the boost-button listeners). Confirmed decisions from the owner: (1) portrait = rotate overlay only (no CSS-rotated frame), (2) layout = steering bottom-left, BRAKE/ACCEL bottom-right with BOOST above ACCEL, (3) steering = hold ◀ ▶ buttons feeding `keys`, (4) fullscreen + landscape lock attempted on the first START / multiplayer-entry tap, silent on failure.
 Goal: on a phone, the game opens landscape, fits the screen, locks orientation where the
 browser allows it, and is fully playable with thumbs — accelerator, brake, steering, and
 boost on fixed touch controls. Desktop/keyboard play must remain exactly as today.

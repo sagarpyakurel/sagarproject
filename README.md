@@ -11,7 +11,7 @@ python3 -m http.server 8000
 # http://localhost:8000/
 ```
 
-**Game (single-player):** double-click `game/index.html`, or use the same server and open `http://localhost:8000/game/`.
+**Game (single-player):** double-click `game/web/index.html`, or use the same server and open `http://localhost:8000/game/web/`.
 
 **Multiplayer:** needs the local server above (or HTTPS hosting) — see [Multiplayer docs](docs/multiplayer.md).
 
@@ -34,8 +34,10 @@ python3 -m http.server 8000
 index.html                  Portfolio page
 assets/                     Portfolio CSS/JS, resume PDF
 images/                     Portrait + project pictures
-game/                       Extreme Boost Racing (see game/README.md)
-  index.html  style.css  game.js  multiplayer.js  images/worlds/
+game/                       Extreme Boost Racing
+  web/                      Web game (see web/README.md): index.html, game.js, multiplayer.js, vendor/, images/worlds/
+  ios/                      iOS app (Capacitor/Xcode project; see docs/ios-app.md)
+  capacitor.config.json + package.json  App wrapper config (webDir: web)
 admin/index.html            Visitor analytics dashboard (GTM + Umami shortcuts)
 docs/                       Documentation set (this index links them above)
 ```

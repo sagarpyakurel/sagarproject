@@ -13,4 +13,4 @@ Modular docs for the whole project. Start here, then follow the module you need:
 | [Build](build.md) | Step-by-step rebuild prompt with gates and pitfalls |
 
 Project home (quick starts + map): [`../README.md`](../README.md) ·
-Game folder landing page: [`../game/README.md`](../game/README.md)
+Game folder landing page: [`../game/web/README.md`](../game/web/README.md)

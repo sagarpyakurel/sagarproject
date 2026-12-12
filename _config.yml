@@ -2,7 +2,7 @@
 # generated symlink into node_modules/@capacitor/ios (recreated by `npx cap sync ios`
 # after `npm ci`) which dangles on the Pages runner and crashes the Jekyll build.
 exclude:
-  - ios/
+  - game/ios/
   - .github/
   - node_modules/
   - Gemfile

@@ -20,7 +20,7 @@ Lobby ─► (room full) Captain picks world ─► everyone loads ─► READY 
 
 ## Architecture
 
-- **Transport:** PeerJS (cloud signalling only) + WebRTC data connections in a full mesh — every pair of players connects directly; nothing relays through a server of ours. All netcode lives in `game/multiplayer.js` behind a small transport interface, so the signalling service can be swapped later without touching gameplay.
+- **Transport:** PeerJS (cloud signalling only) + WebRTC data connections in a full mesh — every pair of players connects directly; nothing relays through a server of ours. All netcode lives in `game/web/multiplayer.js` behind a small transport interface, so the signalling service can be swapped later without touching gameplay.
 - **Hosting constraint:** multiplayer needs the site served over **HTTPS or localhost** (WebRTC requirement). Opening via `file://` shows a friendly notice; single-player is unaffected.
 - **Sync model — state broadcast, not lockstep:** each client simulates only its own car with the existing physics and broadcasts a compact snapshot ~15×/sec (`dist, lane, speed, absY, yaw, pitch, airborne, ghost, flying, boost, braking`). Remote cars are interpolated (~100 ms buffer, capped extrapolation). The current simulation is non-deterministic, which is why lockstep was rejected.
 - **Clock sync:** guests ping the captain (RTT/2 offset estimation, smoothed). The captain’s clock is the reference for countdown and snapshot timestamps.
@@ -116,7 +116,7 @@ Seat 1 `#ff5030` red · Seat 2 `#2f7de1` blue · Seat 3 `#f4d03f` yellow · Seat
 
 | File | Role |
 | --- | --- |
-| `game/multiplayer.js` | Transport (PeerJS + test factory override), rooms, lobby, clock sync, snapshots/interpolation, captain hit arbitration, disconnect handling, lobby/pause UI wiring |
-| `game/game.js` | Simulation hooks: `setupMultiplayerGrid()` (human-only grid, seat colours/plates), local fly-off (`startPlayerFlyOff`), MP guards in AI/collision code, MP slow-mo/finish/map behaviour |
-| `game/index.html` | Mode buttons, join panel, lobby panel (player list, world cards, READY), ESC Resume/Leave menu |
-| `game/style.css` | Lobby, size-picker, and panel styling |
+| `game/web/multiplayer.js` | Transport (PeerJS + test factory override), rooms, lobby, clock sync, snapshots/interpolation, captain hit arbitration, disconnect handling, lobby/pause UI wiring |
+| `game/web/game.js` | Simulation hooks: `setupMultiplayerGrid()` (human-only grid, seat colours/plates), local fly-off (`startPlayerFlyOff`), MP guards in AI/collision code, MP slow-mo/finish/map behaviour |
+| `game/web/index.html` | Mode buttons, join panel, lobby panel (player list, world cards, READY), ESC Resume/Leave menu |
+| `game/web/style.css` | Lobby, size-picker, and panel styling |
