@@ -92,7 +92,6 @@ let driveLevel = 1, levelTimer = 0, boostEnergy = 0;
 let countdownT = 0, lastCountNum = -1;
 let respawnTimer = 0, hitDist = 0, hitLaneX = 0;
 let finishRedirectTimer = null; // legacy timer, still cleared on start/menu (results no longer auto-redirect)
-let bigResultTimer = null; // ~4s big-rank moment shown before the detailed results panel
 let pendingRaceStart = false; // world select was opened via START GAME: CONTINUE starts the race
 let levelBeforeSelect = gameLevel; // world selection snapshot so BACK on the select screen can discard changes
 let finishCounter = 0;
@@ -1484,7 +1483,6 @@ function hidePanel(el) { el.classList.add('hidden'); }
 
 function startRace() {
   if (finishRedirectTimer) { clearTimeout(finishRedirectTimer); finishRedirectTimer = null; }
-  clearBigResult();
   tryLandscapeLock(); // phones: first START tap tries fullscreen + landscape lock (silent if unavailable)
   initAudio();
   resetRace();
@@ -1536,7 +1534,6 @@ function resumeRace() {
 }
 function toMenu() {
   if (finishRedirectTimer) { clearTimeout(finishRedirectTimer); finishRedirectTimer = null; }
-  clearBigResult();
   resetRace();
   state = 'menu';
   hidePanel(howTo); hidePanel(pauseMenu); hidePanel(endMenu);
@@ -1556,13 +1553,12 @@ function currentStandings() {
   if (mpMode && window.MP && MP.standings) { const st = MP.standings(); if (st.length) return st; }
   return spStandings();
 }
-function renderBigResult(rank) {
+function renderReport(rank) { // final REPORT panel: standings only (1st - Name, 2nd - Name, ...), me highlighted
   const rows = currentStandings();
   const mine = rows.find((r) => r.isMe);
   if (rank && mine) mine.rank = rank; // official/live rank wins over the snapshot sort (MP final, local win)
-  $('bigResultName').textContent = (racerName || 'RACER').toUpperCase();
-  $('bigResultRank').textContent = 'Rank ' + ordinal(rank || (mine ? mine.rank : 1));
-  const ul = $('bigStandings');
+  const ul = $('reportStandings');
+  if (!ul) return;
   ul.innerHTML = '';
   rows.forEach((row) => {
     const li = document.createElement('li');
@@ -1572,41 +1568,10 @@ function renderBigResult(rank) {
     li.appendChild(a); li.appendChild(b); ul.appendChild(li);
   });
 }
-function showBigResult(rank) {
-  renderBigResult(rank);
-  const el = $('bigResult');
-  el.classList.remove('hidden');
-  if (bigResultTimer) clearTimeout(bigResultTimer);
-  bigResultTimer = setTimeout(() => {
-    bigResultTimer = null;
-    el.classList.add('hidden');
-    if (state === 'over') showPanel(endMenu); // detailed panel (kept in full) stays until tapped
-  }, 4000);
-}
-function setBigRank(n) { // live rank patch (multiplayer final standings / last-player win)
-  $('endPos').textContent = 'P' + n + ' / ' + (mpMode ? Math.max(2, mpHumanCount || 10) : 10);
-  const el = $('bigResult');
-  if (el && !el.classList.contains('hidden')) renderBigResult(n);
-}
-function clearBigResult() {
-  if (bigResultTimer) { clearTimeout(bigResultTimer); bigResultTimer = null; }
-  const el = $('bigResult');
-  if (el) el.classList.add('hidden');
-}
 function endRace(victory) {
   if (boostActive) stopBoost(); // race over: kill the boost loop so its noise can't drone behind results/lobby
-  const finalMiles = Math.min(TOTAL_MILES, playerDist / METERS_PER_MILE); // no score is calculated: the race result is the rank
-  const rank = 1 + competitors.filter((c) => c.state !== 'idle' && c.dist > playerDist).length;
-  $('endTitle').textContent = victory ? 'YOU MADE IT — ' + TOTAL_MILES + ' MILES!' : 'GAME OVER';
-  $('endRacer').textContent = (racerName || 'RACER').toUpperCase();
-  $('endLevel').textContent = ZONES[gameLevel - 1].name; // environment name only (no level number)
-  $('endDist').textContent = finalMiles.toFixed(2) + ' MI';
-  $('endObstacles').textContent = obstaclesCrossed;
-  $('endBoostLv').textContent = maxBoostLevel;
-  $('endPos').textContent = 'P' + rank + ' / ' + (mpMode ? Math.max(2, mpHumanCount || 10) : 10);
-  $('endOutcome').textContent = victory
-    ? (rank === 1 ? 'WINNER! You won the race!' : rank <= 3 ? 'Podium finish!' : 'Finished P' + rank)
-    : 'Crashed out — P' + rank + ' at the finish';
+  const rank = 1 + competitors.filter((c) => c.state !== 'idle' && c.dist > playerDist).length; // no score is calculated: the race result is the rank
+  $('endTitle').textContent = victory ? 'REPORT' : 'GAME OVER';
   if (victory && !mpMode && gameLevel < 8) {
     gameLevel++; // completing a stage advances the selector: Enter/Restart now starts the NEXT stage
     localStorage.setItem(LEVEL_KEY, String(gameLevel));
@@ -1614,7 +1579,8 @@ function endRace(victory) {
   }
   refreshTouchUi();
   boostBtn.disabled = true;
-  showBigResult(rank); // ~4s: huge rank + full standings; then the detailed panel above stays until tapped (no auto-redirect)
+  renderReport(rank); // REPORT box: standings only, stays until RESTART / MAIN MENU is tapped (no auto-redirect, no big overlay)
+  showPanel(endMenu);
 }
 function finishRace() {
   if (finished) return;
@@ -1680,7 +1646,7 @@ $('pauseBtn').addEventListener('click', pauseRace);
 $('resumeBtn').addEventListener('click', resumeRace);
 $('restartBtnP').addEventListener('click', startRace);
 $('menuBtnP').addEventListener('click', toMenu);
-function endMenuToLobby() { hidePanel(endMenu); hud.classList.add('hidden'); clearBigResult(); if (window.MP && MP.onFinishRedirect) MP.onFinishRedirect(); }
+function endMenuToLobby() { hidePanel(endMenu); hud.classList.add('hidden'); if (window.MP && MP.onFinishRedirect) MP.onFinishRedirect(); }
 $('restartBtnE').addEventListener('click', () => { if (mpMode) endMenuToLobby(); else startRace(); }); // MP: rematch setup lives in the lobby
 $('menuBtnE').addEventListener('click', () => { if (mpMode) endMenuToLobby(); else toMenu(); });
 $('hudSoundBtn').addEventListener('click', () => { initAudio(); toggleSound(); });

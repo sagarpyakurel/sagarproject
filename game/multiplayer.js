@@ -368,8 +368,7 @@
       }
       case 'final':
         if (msg.ranks && msg.ranks[mySeat] != null) {
-          if (typeof setBigRank === 'function') setBigRank(msg.ranks[mySeat]); // patches big screen + detail panel live
-          else $('endPos').textContent = 'P' + msg.ranks[mySeat] + ' / ' + roomSize;
+          if (typeof renderReport === 'function') renderReport(msg.ranks[mySeat]); // live-update the REPORT standings to official ranks
         }
         break;
       case 'captain': {
@@ -680,11 +679,8 @@
     // Opponent(s) gone mid-race: the remaining player wins immediately (rank shown P1, normal finish flow)
     if (state === 'over' || playerDist >= TOTAL_DIST) return;
     phase = 'finished';
-    finishRace(); // sets state 'over' + shows results (rank patched below: leaving beats distance)
-    $('endPos').textContent = 'P1 / ' + roomSize;
-    if (typeof setBigRank === 'function') setBigRank(1);
-    $('endTitle').textContent = 'YOU WIN!';
-    $('endOutcome').textContent = 'Opponents left the race — you win!';
+    finishRace(); // shows the REPORT (rank patched below: leaving beats distance)
+    if (typeof renderReport === 'function') renderReport(1);
   }
   function onPeerLeft(peerId, voluntary) {
     if (peerId === meId()) return;

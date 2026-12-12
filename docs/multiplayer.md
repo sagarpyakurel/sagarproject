@@ -10,7 +10,7 @@ Main menu ─► MULTIPLAYER ROOM ─► pick 2/3/4/5/6 players ─► lobby (ro
 Join:       JOIN ROOM + code ───────────────────────────────────► lobby
 Lobby ─► (room full) Captain picks world ─► everyone loads ─► READY (after load)
       ─► synchronized 3-2-1-GO ─► race (humans only, no AI cars)
-      ─► big rank + standings ~4s, then detailed panel; MAIN MENU/RESTART returns to the same lobby (captain picks again for a rematch)
+      ─► REPORT panel (standings list, patched live to official ranks); MAIN MENU/RESTART returns to the same lobby (captain picks again for a rematch)
 ```
 
 - **Captain** = room creator (Seat 1). Picks the environment **after the room is full**; choice is locked and broadcast. If the captain leaves in the lobby, the longest-present player inherits a copy of the lobby state (they must re-pick only if the world was already locked — see *Disconnects*).
@@ -98,7 +98,7 @@ All messages are version-tagged and sanity-clamped by receivers; duplicate HIT i
 | Disconnect ghost-out | close event immediately, else 5 s silence sweep |
 | Hit pair cooldown | 1 s per pair |
 | Countdown | captain sends `goAt = captainNow + 3000 ms`; display 3/2/1 then GO at the timestamp |
-| Finish moment | big rank + full standings for ~4 s at your finish (updated live when the captain's `final` arrives), then the detail panel stays until tapped; its buttons return to the lobby (MP) / mode menu with next world preselected (SP) |
+| Finish moment | REPORT panel with full standings at your finish (updated live when the captain's `final` arrives); its buttons return to the lobby (MP) / mode menu with next world preselected (SP) |
 
 ### Spawn grid by room size
 

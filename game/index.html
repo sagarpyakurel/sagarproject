@@ -92,15 +92,6 @@
     <!-- Countdown -->
     <div id="countdown" class="hidden">3</div>
 
-    <!-- Big result moment (~4s after finishing: huge rank + full standings, then the detailed panel) -->
-    <div id="bigResult" class="overlay hidden">
-      <div class="big-result-card">
-        <div id="bigResultName">RACER</div>
-        <div id="bigResultRank">Rank 1st</div>
-        <ul id="bigStandings"></ul>
-      </div>
-    </div>
-
     <!-- Racer name (first visit only) -->
     <div id="namePrompt" class="overlay">
       <div class="menu-card small">
@@ -250,16 +241,8 @@
     <!-- Game over / finish -->
     <div id="endMenu" class="overlay hidden">
       <div class="menu-card small">
-        <h2 id="endTitle">GAME OVER</h2>
-        <div class="end-stats">
-          <div class="end-stat"><span class="hud-label">RACER</span><span id="endRacer">RACER</span></div>
-          <div class="end-stat"><span class="hud-label">ENVIRONMENT</span><span id="endLevel">Countryside</span></div>
-          <div class="end-stat"><span class="hud-label">DISTANCE</span><span id="endDist">0.00 MI</span></div>
-          <div class="end-stat"><span class="hud-label">CARS OVERTAKEN</span><span id="endObstacles">0</span></div>
-          <div class="end-stat"><span class="hud-label">HIGHEST BOOST LV</span><span id="endBoostLv">1</span></div>
-          <div class="end-stat"><span class="hud-label">FINISHING POSITION</span><span id="endPos">P1 / 10</span></div>
-        </div>
-        <p id="endOutcome"></p>
+        <h2 id="endTitle">REPORT</h2>
+        <ul id="reportStandings"></ul>
         <div class="menu-btns">
           <button id="restartBtnE" class="btn btn-primary" type="button">RESTART</button>
           <button id="menuBtnE" class="btn btn-secondary" type="button">MAIN MENU</button>

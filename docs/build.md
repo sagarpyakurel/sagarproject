@@ -68,8 +68,8 @@ boxed-in rival rear-ends a slow player; rival-vs-rival never disappears anyone.
 
 ### Step 7 — Single-player flow polish
 Name prompt → mode menu (single/multiplayer) → START opens world picture select (BACK returns
-to the menu, discarding changes) → CONTINUE races → countdown grid → race → big-rank moment
-(~4s: huge personal rank + full standings) → detailed results panel stays until tapped
+to the menu, discarding changes) → CONTINUE races → countdown grid → race → REPORT panel
+(standings list only: 1st/2nd/3rd... names, you highlighted) stays until tapped
 (RESTART races the auto-advanced next world; MAIN MENU returns to the mode menu).
 Pause suspends audio. World preview images live in `game/images/worlds/*.jpg` (captured from the
 game itself per environment; regenerate by rendering each world from the same elevated viewpoint).
@@ -89,7 +89,7 @@ READY (only then enabled) → auto-start synchronized countdown (`goAt`).
 ### Phase 10 — Race replication & rule parity
 Own-car simulation unchanged; snapshot broadcast 15 Hz; interpolation (100 ms buffer, 250 ms extrapolation);
 captain-arbitrated HIT events; remote fly-off/ghost rendering; global slow-mo on any airborne human;
-no-pause ESC (Resume/Leave); finish/rank/finalize; big-rank moment → detail panel → same-lobby rematch via its buttons.
+no-pause ESC (Resume/Leave); finish/rank/finalize; REPORT standings panel → same-lobby rematch via its buttons.
 **Gate:** two browsers complete a full race with a resolved online hit; third-place award fires in 3P.
 
 ### Phase 11 — Third-to-sixth players, disconnects, hardening
