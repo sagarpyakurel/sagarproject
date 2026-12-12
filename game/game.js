@@ -91,7 +91,10 @@ let playerHitCd = 0;
 let driveLevel = 1, levelTimer = 0, boostEnergy = 0;
 let countdownT = 0, lastCountNum = -1;
 let respawnTimer = 0, hitDist = 0, hitLaneX = 0;
-let finishRedirectTimer = null; // 2s after results show the rank, open environment select
+let finishRedirectTimer = null; // legacy timer, still cleared on start/menu (results no longer auto-redirect)
+let bigResultTimer = null; // ~4s big-rank moment shown before the detailed results panel
+let pendingRaceStart = false; // world select was opened via START GAME: CONTINUE starts the race
+let levelBeforeSelect = gameLevel; // world selection snapshot so BACK on the select screen can discard changes
 let finishCounter = 0;
 
 // ---------- Road profile (continuous curves + hills) ----------
@@ -1481,6 +1484,7 @@ function hidePanel(el) { el.classList.add('hidden'); }
 
 function startRace() {
   if (finishRedirectTimer) { clearTimeout(finishRedirectTimer); finishRedirectTimer = null; }
+  clearBigResult();
   tryLandscapeLock(); // phones: first START tap tries fullscreen + landscape lock (silent if unavailable)
   initAudio();
   resetRace();
@@ -1532,6 +1536,7 @@ function resumeRace() {
 }
 function toMenu() {
   if (finishRedirectTimer) { clearTimeout(finishRedirectTimer); finishRedirectTimer = null; }
+  clearBigResult();
   resetRace();
   state = 'menu';
   hidePanel(howTo); hidePanel(pauseMenu); hidePanel(endMenu);
@@ -1539,6 +1544,54 @@ function toMenu() {
   hud.classList.add('hidden');
   refreshTouchUi();
   showPanel(mainMenu);
+}
+function spStandings() {
+  const rows = [{ name: (racerName || 'RACER').toUpperCase(), isMe: true, dist: playerDist }];
+  competitors.forEach((c, i) => { if (c.state !== 'idle') rows.push({ name: 'CAR #' + (i + 2), isMe: false, dist: c.dist }); });
+  rows.sort((a, b) => b.dist - a.dist);
+  rows.forEach((r, i) => { r.rank = i + 1; });
+  return rows;
+}
+function currentStandings() {
+  if (mpMode && window.MP && MP.standings) { const st = MP.standings(); if (st.length) return st; }
+  return spStandings();
+}
+function renderBigResult(rank) {
+  const rows = currentStandings();
+  const mine = rows.find((r) => r.isMe);
+  if (rank && mine) mine.rank = rank; // official/live rank wins over the snapshot sort (MP final, local win)
+  $('bigResultName').textContent = (racerName || 'RACER').toUpperCase();
+  $('bigResultRank').textContent = 'Rank ' + ordinal(rank || (mine ? mine.rank : 1));
+  const ul = $('bigStandings');
+  ul.innerHTML = '';
+  rows.forEach((row) => {
+    const li = document.createElement('li');
+    if (row.isMe) li.className = 'me';
+    const a = document.createElement('span'); a.className = 'st-rank'; a.textContent = ordinal(row.rank);
+    const b = document.createElement('span'); b.className = 'st-name'; b.textContent = row.name;
+    li.appendChild(a); li.appendChild(b); ul.appendChild(li);
+  });
+}
+function showBigResult(rank) {
+  renderBigResult(rank);
+  const el = $('bigResult');
+  el.classList.remove('hidden');
+  if (bigResultTimer) clearTimeout(bigResultTimer);
+  bigResultTimer = setTimeout(() => {
+    bigResultTimer = null;
+    el.classList.add('hidden');
+    if (state === 'over') showPanel(endMenu); // detailed panel (kept in full) stays until tapped
+  }, 4000);
+}
+function setBigRank(n) { // live rank patch (multiplayer final standings / last-player win)
+  $('endPos').textContent = 'P' + n + ' / ' + (mpMode ? Math.max(2, mpHumanCount || 10) : 10);
+  const el = $('bigResult');
+  if (el && !el.classList.contains('hidden')) renderBigResult(n);
+}
+function clearBigResult() {
+  if (bigResultTimer) { clearTimeout(bigResultTimer); bigResultTimer = null; }
+  const el = $('bigResult');
+  if (el) el.classList.add('hidden');
 }
 function endRace(victory) {
   if (boostActive) stopBoost(); // race over: kill the boost loop so its noise can't drone behind results/lobby
@@ -1550,7 +1603,7 @@ function endRace(victory) {
   $('endDist').textContent = finalMiles.toFixed(2) + ' MI';
   $('endObstacles').textContent = obstaclesCrossed;
   $('endBoostLv').textContent = maxBoostLevel;
-  $('endPos').textContent = 'P' + rank + ' / 10';
+  $('endPos').textContent = 'P' + rank + ' / ' + (mpMode ? Math.max(2, mpHumanCount || 10) : 10);
   $('endOutcome').textContent = victory
     ? (rank === 1 ? 'WINNER! You won the race!' : rank <= 3 ? 'Podium finish!' : 'Finished P' + rank)
     : 'Crashed out — P' + rank + ' at the finish';
@@ -1559,20 +1612,9 @@ function endRace(victory) {
     localStorage.setItem(LEVEL_KEY, String(gameLevel));
     refreshMenuLevel();
   }
-  showPanel(endMenu);
   refreshTouchUi();
   boostBtn.disabled = true;
-  if (victory) {
-    finishRedirectTimer = setTimeout(() => {
-      finishRedirectTimer = null;
-      if (state !== 'over') return;
-      hidePanel(endMenu);
-      hud.classList.add('hidden');
-      if (mpMode && window.MP && MP.onFinishRedirect) { MP.onFinishRedirect(); return; }
-      refreshMenuLevel(); // selector already advanced to the next environment
-      showPanel($('levelSelect'));
-    }, 2000);
-  }
+  showBigResult(rank); // ~4s: huge rank + full standings; then the detailed panel above stays until tapped (no auto-redirect)
 }
 function finishRace() {
   if (finished) return;
@@ -1614,7 +1656,8 @@ window.addEventListener('keydown', (e) => {
   else if (c === 'Escape' || c === 'KeyP') {
     if (state === 'playing') pauseRace(); else if (state === 'paused') resumeRace();
   } else if (c === 'Enter') {
-    if (state === 'menu') startRace(); else if (state === 'over') startRace();
+    if (state === 'menu') { if (!$('levelSelect').classList.contains('hidden')) { pendingRaceStart = true; $('levelContinueBtn').click(); } else openWorldSelect(true); }
+    else if (state === 'over') startRace();
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -1629,7 +1672,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { keys.accel = keys.brake = keys.left = keys.right = false; if (state === 'playing') pauseRace(); }
 });
 
-$('startBtn').addEventListener('click', startRace);
+$('startBtn').addEventListener('click', () => openWorldSelect(true)); // mode menu first: START opens world selection, CONTINUE races
 $('howBtn').addEventListener('click', () => { initAudio(); showPanel(howTo); });
 $('howCloseBtn').addEventListener('click', () => hidePanel(howTo));
 $('soundBtn').addEventListener('click', () => { initAudio(); toggleSound(); });
@@ -1637,8 +1680,9 @@ $('pauseBtn').addEventListener('click', pauseRace);
 $('resumeBtn').addEventListener('click', resumeRace);
 $('restartBtnP').addEventListener('click', startRace);
 $('menuBtnP').addEventListener('click', toMenu);
-$('restartBtnE').addEventListener('click', startRace);
-$('menuBtnE').addEventListener('click', toMenu);
+function endMenuToLobby() { hidePanel(endMenu); hud.classList.add('hidden'); clearBigResult(); if (window.MP && MP.onFinishRedirect) MP.onFinishRedirect(); }
+$('restartBtnE').addEventListener('click', () => { if (mpMode) endMenuToLobby(); else startRace(); }); // MP: rematch setup lives in the lobby
+$('menuBtnE').addEventListener('click', () => { if (mpMode) endMenuToLobby(); else toMenu(); });
 $('hudSoundBtn').addEventListener('click', () => { initAudio(); toggleSound(); });
 boostBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); activateBoost(); });
 boostBtn.addEventListener('click', (e) => { e.preventDefault(); activateBoost(); });
@@ -2203,7 +2247,13 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-// ---------- Level select (after racer name) ----------
+// ---------- World select (opened from the mode menu; BACK returns there) ----------
+function openWorldSelect(forRace) {
+  levelBeforeSelect = gameLevel;
+  pendingRaceStart = !!forRace;
+  hidePanel(mainMenu);
+  showPanel($('levelSelect'));
+}
 function refreshMenuLevel() {
   $('menuLevel').textContent = ZONES[gameLevel - 1].name.toUpperCase(); // world name only (no level number)
   const card = document.querySelector('#levelSelect .menu-card');
@@ -2227,14 +2277,22 @@ document.querySelectorAll('.level-btn').forEach((b) => {
 });
 $('levelContinueBtn').addEventListener('click', () => {
   hidePanel($('levelSelect'));
-  showPanel(mainMenu);
   zoneIndex = zoneAt(0);
   applyZone(zoneIndex);
+  if (pendingRaceStart) { pendingRaceStart = false; startRace(); } // START GAME path: CONTINUE races
+  else showPanel(mainMenu); // CHANGE WORLD path: CONTINUE just returns to the mode menu
 });
-$('changeLevelBtn').addEventListener('click', () => {
-  hidePanel(mainMenu);
-  showPanel($('levelSelect'));
+$('levelBackBtn').addEventListener('click', () => {
+  gameLevel = levelBeforeSelect; // BACK discards any world change made on this screen
+  localStorage.setItem(LEVEL_KEY, String(gameLevel));
+  refreshMenuLevel();
+  zoneIndex = zoneAt(0);
+  applyZone(zoneIndex);
+  pendingRaceStart = false;
+  hidePanel($('levelSelect'));
+  showPanel(mainMenu);
 });
+$('changeLevelBtn').addEventListener('click', () => openWorldSelect(false));
 
 // ---------- Racer name (first visit) ----------
 function refreshRacerLabels() {
@@ -2250,7 +2308,7 @@ function saveRacerName() {
   localStorage.setItem(NAME_KEY, racerName);
   refreshRacerLabels();
   hidePanel($('namePrompt'));
-  showPanel($('levelSelect'));
+  showPanel(mainMenu); // mode menu (single/multiplayer) comes BEFORE world selection
 }
 $('saveNameBtn').addEventListener('click', saveRacerName);
 $('racerNameInput').addEventListener('keydown', (e) => {
@@ -2261,7 +2319,8 @@ $('racerNameInput').addEventListener('keydown', (e) => {
 resetRace();
 if (racerName) {
   hidePanel($('namePrompt'));
-  showPanel($('levelSelect'));
+  hidePanel($('levelSelect'));
+  showPanel(mainMenu);
 } else {
   showPanel($('namePrompt'));
   hidePanel(mainMenu);

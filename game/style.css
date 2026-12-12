@@ -153,6 +153,23 @@ body {
 #countdown.pop { animation: countPop 0.45s ease-out; }
 @keyframes countPop { 0% { transform: translate(-50%, -50%) scale(1.7); opacity: 0.2; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
 
+/* ---------- Big result moment (shown ~4s at the finish, then the detailed panel) ---------- */
+#bigResult { z-index: 30; background: rgba(5, 8, 20, 0.72); }
+.big-result-card { text-align: center; padding: 1rem; max-width: 94vw; }
+#bigResultName { font-size: clamp(1.3rem, 4.5vw, 2.2rem); font-weight: 900; font-style: italic; letter-spacing: .14em; color: #ffd75e; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+#bigResultRank {
+  font-size: clamp(3.2rem, 13vw, 6.5rem); font-weight: 900; font-style: italic; line-height: 1.05; margin-top: .2rem;
+  background: linear-gradient(180deg, #fff 25%, #00d4ff 70%, #533483);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 6px 24px rgba(0, 212, 255, .3));
+}
+#bigStandings { list-style: none; margin: 1.1rem auto 0; padding: 0; display: flex; flex-direction: column; gap: .3rem; min-width: min(340px, 86vw); max-height: 44vh; overflow-y: auto; }
+#bigStandings li { display: flex; align-items: center; gap: 14px; padding: 7px 16px; border-radius: 99px; background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.22); font-weight: 800; font-size: 1rem; }
+#bigStandings li.me { background: linear-gradient(135deg, rgba(0,212,255,.85), rgba(83,52,131,.85)); border-color: #fff; }
+#bigStandings .st-rank { color: #ffd75e; font-style: italic; min-width: 3.4em; text-align: left; }
+#bigStandings li.me .st-rank { color: #fff; }
+#bigStandings .st-name { text-align: left; letter-spacing: .04em; }
+
 /* ---------- Menus / panels ---------- */
 .overlay {
   position: absolute; inset: 0; z-index: 20;
@@ -354,6 +371,9 @@ body.touch-mode #offroadWarn { bottom: calc(12px + 72px + 52px + env(safe-area-i
   body.touch-mode .end-stats { gap: .35rem; }
   body.touch-mode .end-stat { font-size: .9rem; }
   body.touch-mode #endOutcome { margin-top: .5rem; font-size: 1.05rem; }
+  #bigResultRank { font-size: clamp(2.4rem, 11vh, 4rem); }
+  #bigStandings { margin-top: .6rem; gap: .22rem; }
+  #bigStandings li { padding: 4px 12px; font-size: .82rem; }
 }
 
 /* Portrait phones: full-screen rotate overlay (iOS has no orientation-lock API, so this is the mechanism) */

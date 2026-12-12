@@ -92,6 +92,15 @@
     <!-- Countdown -->
     <div id="countdown" class="hidden">3</div>
 
+    <!-- Big result moment (~4s after finishing: huge rank + full standings, then the detailed panel) -->
+    <div id="bigResult" class="overlay hidden">
+      <div class="big-result-card">
+        <div id="bigResultName">RACER</div>
+        <div id="bigResultRank">Rank 1st</div>
+        <ul id="bigStandings"></ul>
+      </div>
+    </div>
+
     <!-- Racer name (first visit only) -->
     <div id="namePrompt" class="overlay">
       <div class="menu-card small">
@@ -120,6 +129,7 @@
           <button class="level-btn" type="button" data-level="8"><img class="world-thumb" src="images/worlds/neon-night.jpg" alt="Neon Night world preview" loading="eager"><span class="lvl-name">Neon Night</span></button>
         </div>
         <div class="menu-btns">
+          <button id="levelBackBtn" class="btn btn-secondary" type="button">&#9664; BACK</button>
           <button id="levelContinueBtn" class="btn btn-primary" type="button">CONTINUE &#9654;</button>
         </div>
       </div>

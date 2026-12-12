@@ -44,10 +44,10 @@ Three different things must not be confused:
 ## How to play
 
 1. Type your racer name. It is saved and shown on screen.
-2. Pick an environment, press CONTINUE, then START GAME.
+2. The mode menu comes next (START GAME / MULTIPLAYER). For single-player: START GAME opens environment select — pick a world, then CONTINUE (BACK returns to the mode menu) to race. CHANGE WORLD from the menu also opens select; there CONTINUE just returns to the menu.
 3. The camera sweeps smoothly from the menu view to behind your car during the 3-2-1-GO countdown. All 10 cars wait stationary, straight and parallel on the start line.
 4. Drive 2 laps (10 miles total) back to the finish gantry on the start/finish line. Crashes never end the race — a hit car flies off, vanishes, and reappears ghosted (see *Crashes and hits*).
-5. At the finish your **rank** is shown. After 2 seconds the game automatically takes you to the environment select page. Pressing ENTER during those 2 seconds instead starts the next environment's race straight away (see *Finishing*).
+5. At the finish a big-rank moment (about 4 seconds) shows your name and rank huge — e.g. “SAGAR — Rank 5th” — with the full standings list underneath, then the detailed results panel appears and stays until you tap RESTART or MAIN MENU (see *Finishing*).
 
 ## Speeds are the same everywhere
 
@@ -164,9 +164,9 @@ If you drive past the outer lane onto the shoulder:
 
 - The race finishes at exactly 10 miles (2 laps of the circular circuit). There is no crash-based game over — collisions always recover.
 - Your live position (1st–10th) is shown continuously, worked out from real race distance. Overtakes are counted for the results tally only (once per overtake) and give no points — **there is no score in this game at all**. The only result is your rank.
-- The **live race map** on the right side shows the whole race as one tall vertical bar from **START (bottom)** to **FINISH (top)**, anchored above the rocket gauge so the two never overlap: a dot for every car in its own colour (you are the big red dot) travelling upward, a fill rising from the bottom for your progress, and a percentage — updated continuously. (The map is beside the rocket gauge, not over it.)
-- The results screen shows your racer name, environment name, finishing position (**P1–P10**), overtakes, distance, and highest boost level reached — no score row.
-- **After the rank is shown for 2 seconds, the game automatically takes you to the environment select page.** Completing a race also advances the selected environment to the next one in the list (Countryside → Forest → … → Neon Night; finishing Neon Night leaves it selected), so the select page opens with the next world highlighted. Pressing ENTER (or RESTART) during those 2 seconds instead skips the wait and starts that next environment's race immediately.
+- The **live race map** shows the whole race: on desktop a tall vertical bar on the right from **START (bottom)** to **FINISH (top)** anchored above the rocket gauge; on touch phones a **long horizontal bar across the top-center** from START (left) to FINISH (right) under the distance cluster. A dot for every car in its own colour (you are highlighted) travels along it with a progress fill and a percentage, updated continuously.
+- At the finish, a **big-rank moment** shows for about 4 seconds: your racer name and rank huge (e.g. “SAGAR — Rank 5th”) over the full standings list (single-player P1–P10 by car, multiplayer P1–room-size by player name, you highlighted). Then the detailed results screen appears — racer name, environment name, finishing position (**P1–P10**), overtakes, distance, highest boost level — and **stays until you tap** RESTART or MAIN MENU (nothing is auto-dismissed, and no other results content was removed). There is no score row.
+- Completing a race advances the selected environment to the next one in the list (Countryside → Forest → … → Neon Night; finishing Neon Night leaves it selected), so the next START → select opens with the next world highlighted. RESTART on the results screen starts that next world immediately; MAIN MENU returns to the mode menu.
 - **Multiplayer:** in a 2-player online race, if your opponent leaves mid-race you win automatically (P1) — no need to reach the finish.
 - Your name, chosen environment, and sound setting are kept between visits (all in `localStorage`). There is no best score and nothing score-related is stored.
 

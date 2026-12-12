@@ -367,8 +367,9 @@
         break;
       }
       case 'final':
-        if (msg.ranks && msg.ranks[mySeat] != null && !$('endMenu').classList.contains('hidden')) {
-          $('endPos').textContent = 'P' + msg.ranks[mySeat] + ' / ' + roomSize;
+        if (msg.ranks && msg.ranks[mySeat] != null) {
+          if (typeof setBigRank === 'function') setBigRank(msg.ranks[mySeat]); // patches big screen + detail panel live
+          else $('endPos').textContent = 'P' + msg.ranks[mySeat] + ' / ' + roomSize;
         }
         break;
       case 'captain': {
@@ -681,6 +682,7 @@
     phase = 'finished';
     finishRace(); // sets state 'over' + shows results (rank patched below: leaving beats distance)
     $('endPos').textContent = 'P1 / ' + roomSize;
+    if (typeof setBigRank === 'function') setBigRank(1);
     $('endTitle').textContent = 'YOU WIN!';
     $('endOutcome').textContent = 'Opponents left the race — you win!';
   }
@@ -750,6 +752,16 @@
     const ranks = {};
     ordered.forEach((s, i) => { ranks[s.seat] = i + 1; });
     transport.broadcast({ type: 'final', ranks });
+  }
+  function standingsList() { // ordered standings for the big-result screen: finish order, then distance (same comparator as maybeFinalize)
+    return seats.slice().sort((a, b) => {
+      const fa = a.peerId === meId() ? (finishSentAt || Infinity) : (peers.get(a.peerId) ? peers.get(a.peerId).finishAt || Infinity : Infinity);
+      const fb = b.peerId === meId() ? (finishSentAt || Infinity) : (peers.get(b.peerId) ? peers.get(b.peerId).finishAt || Infinity : Infinity);
+      if (fa !== fb) return fa - fb;
+      const da = a.peerId === meId() ? playerDist : (peers.get(a.peerId) && peers.get(a.peerId).lastSnap ? peers.get(a.peerId).lastSnap.dist : 0);
+      const db = b.peerId === meId() ? playerDist : (peers.get(b.peerId) && peers.get(b.peerId).lastSnap ? peers.get(b.peerId).lastSnap.dist : 0);
+      return db - da;
+    }).map((s, i) => ({ rank: i + 1, name: (s.name || ('P' + (s.seat + 1))).toUpperCase(), seat: s.seat, isMe: s.peerId === meId() }));
   }
   let finishSentAt = 0;
 
@@ -904,6 +916,7 @@
   window.MP = {
     frame,
     anyAirborne,
+    standings: standingsList,
     createRoom,
     joinRoom,
     leaveRoom: () => leaveToMenu(),
