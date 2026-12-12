@@ -1652,8 +1652,13 @@ function isTouchMode() {
   return navigator.maxTouchPoints > 0 && Math.min(window.innerWidth, window.innerHeight) <= 520; // small-screen touch fallback
 }
 let landscapeLockTried = false;
+function isNativeApp() {
+  try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); } catch (e) { return false; }
+}
 function tryLandscapeLock() {
+  if (isNativeApp()) return; // native app is already fullscreen + landscape-locked (Info.plist); element-fullscreen/orientation APIs can crash WKWebView on iOS
   if (landscapeLockTried || !isTouchMode()) return;
+  if (typeof wrap.requestFullscreen !== 'function') return; // no element fullscreen (e.g. iPhone Safari): the rotate overlay is the mechanism
   landscapeLockTried = true;
   const doLock = () => { if (screen.orientation && screen.orientation.lock) { const p = screen.orientation.lock('landscape'); if (p && p.catch) p.catch(() => {}); } };
   try {
