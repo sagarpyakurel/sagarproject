@@ -388,7 +388,7 @@
       }
       case 'final':
         if (msg.ranks && msg.ranks[mySeat] != null) {
-          if (typeof renderReport === 'function') renderReport(msg.ranks[mySeat]); // live-update the REPORT standings to official ranks
+          if (typeof renderReport === 'function') renderReport(msg.ranks[mySeat], true); // live-update the REPORT standings to official ranks
         }
         break;
       case 'captain': {
@@ -700,7 +700,7 @@
     if (state === 'over' || playerDist >= TOTAL_DIST) return;
     phase = 'finished';
     finishRace(); // shows the REPORT (rank patched below: leaving beats distance)
-    if (typeof renderReport === 'function') renderReport(1);
+    if (typeof renderReport === 'function') renderReport(1, true);
   }
   function onPeerLeft(peerId, voluntary) {
     if (peerId === meId()) return;

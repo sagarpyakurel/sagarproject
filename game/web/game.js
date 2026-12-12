@@ -1553,10 +1553,14 @@ function currentStandings() {
   if (mpMode && window.MP && MP.standings) { const st = MP.standings(); if (st.length) return st; }
   return spStandings();
 }
-function renderReport(rank) { // final REPORT panel: standings only (1st - Name, 2nd - Name, ...), me highlighted
+function renderReport(rank, authoritative) { // final REPORT panel: standings only (1st - Name, 2nd - Name, ...), me highlighted
   const rows = currentStandings();
   const mine = rows.find((r) => r.isMe);
-  if (rank && mine) mine.rank = rank; // official/live rank wins over the snapshot sort (MP final, local win)
+  // Provisional label = sorted position (finish order, then distance). ONLY an authoritative
+  // rank (captain's final standings / last-player-standing win) overrides it (and re-sorts):
+  // the distance-based rank at your own finish cannot see rivals whose snapshots froze at
+  // the line, which used to stamp a last-place finisher as '1st' until/unless a final arrived.
+  if (authoritative && rank && mine) { mine.rank = rank; rows.sort((a, b) => a.rank - b.rank); }
   const ul = $('reportStandings');
   if (!ul) return;
   ul.innerHTML = '';
@@ -1579,7 +1583,7 @@ function endRace(victory) {
   }
   refreshTouchUi();
   boostBtn.disabled = true;
-  renderReport(rank); // REPORT box: standings only, stays until RESTART / MAIN MENU is tapped (no auto-redirect, no big overlay)
+  renderReport(); // provisional standings (finish order + distance); MP final/local-win patches re-render authoritatively
   showPanel(endMenu);
 }
 function finishRace() {
