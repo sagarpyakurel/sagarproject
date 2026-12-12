@@ -97,5 +97,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: extreme-boost-racing-unsigned-ipa
-          path: extreme-boost-racing-unsigned.ipa
+          path: game/extreme-boost-racing-unsigned.ipa # zip is created in the game/ working directory
           retention-days: 90
