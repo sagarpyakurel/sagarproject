@@ -3,6 +3,8 @@
 html, body { height: 100%; }
 
 body {
+  touch-action: manipulation; /* no double-tap zoom delay/zoom on buttons & menus */
+  -webkit-text-size-adjust: 100%;
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
   background: #05070f;
   color: #fff;

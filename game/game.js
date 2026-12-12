@@ -1700,6 +1700,10 @@ function bindTouchControl(id, key) {
   el.addEventListener('lostpointercapture', release);
   el.addEventListener('contextmenu', (e) => e.preventDefault());
 }
+// iOS gesture zoom (pinch/double-tap) must never trigger inside the game frame:
+// WebKit honours gesturestart cancellation in Safari and WKWebView alike.
+['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) => document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+document.addEventListener('dblclick', (e) => { if (isTouchMode()) e.preventDefault(); });
 bindTouchControl('touchLeft', 'left');
 bindTouchControl('touchRight', 'right');
 bindTouchControl('touchBrake', 'brake');
