@@ -162,6 +162,28 @@ body {
 #reportStandings .st-name { text-align: left; letter-spacing: .04em; }
 
 #nameEdit { z-index: 40; } /* above lobby/menu overlays when opened from them */
+/* Main menu layout: START full-width, MULTIPLAYER/JOIN as a promoted pair, HOW/SOUND smaller below */
+.main-menu-btns { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem .8rem; width: min(520px, 86vw); margin: 1.4rem auto 0; }
+.main-menu-btns .btn { min-width: 0; width: 100%; }
+.main-menu-btns .btn-start { grid-column: 1 / -1; padding: 18px 30px; font-size: 1.2rem; }
+.main-menu-btns .btn-mp, .main-menu-btns .btn-join { padding: 16px 12px; }
+#mpMenuError { grid-column: 1 / -1; margin: 0; min-height: 1.2em; }
+.racer-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: .8rem; }
+.racer-row .best-score { margin-top: 0; }
+.mini-btn {
+  background: transparent; border: 1.5px solid rgba(255,255,255,.45); color: #bcd8ff; border-radius: 99px;
+  padding: 4px 12px; font-family: inherit; font-size: .72rem; font-weight: 800; letter-spacing: .08em; cursor: pointer;
+}
+.mini-btn:hover { border-color: #00d4ff; color: #fff; }
+#backToPortfolioBtn {
+  display: none; position: absolute; top: 14px; left: 14px; z-index: 2;
+  padding: 8px 16px; border-radius: 99px; border: 1.5px solid rgba(255,255,255,.5);
+  background: rgba(10,14,30,.55); color: #fff; text-decoration: none;
+  font-size: .8rem; font-weight: 800; letter-spacing: .1em;
+}
+#backToPortfolioBtn:hover { border-color: #00d4ff; background: rgba(0,212,255,.25); }
+body.web-ui #backToPortfolioBtn { display: inline-flex; } /* web (browser/PWA) only; hidden in the native iOS app */
+
 /* ---------- Menus / panels ---------- */
 .overlay {
   position: absolute; inset: 0; z-index: 20;
@@ -380,3 +402,9 @@ body.touch-mode #offroadWarn { bottom: calc(12px + 72px + 52px + env(safe-area-i
 @keyframes rotatePhone { 0%, 20% { transform: rotate(0deg); } 55%, 100% { transform: rotate(90deg); } }
 #rotateOverlay h2 { width: 100%; font-size: clamp(1.35rem, 6vw, 2.4rem); font-weight: 900; font-style: italic; letter-spacing: .06em; overflow-wrap: break-word; }
 #rotateSubtext { color: #a9b4c7; font-size: 1rem; line-height: 1.5; width: 100%; max-width: min(420px, 88vw); overflow-wrap: break-word; }
+
+/* Main menu on phones: same grid logic, compact sizes (START full width, MP pair below it) */
+body.touch-mode .main-menu-btns { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; width: 100%; margin-top: .6rem; }
+body.touch-mode .main-menu-btns .btn { width: 100%; min-width: 0; padding: 10px 8px; font-size: .88rem; }
+body.touch-mode .main-menu-btns .btn-start { grid-column: 1 / -1; padding: 12px 8px; font-size: 1.02rem; }
+body.touch-mode .racer-row { margin-top: .4rem; }

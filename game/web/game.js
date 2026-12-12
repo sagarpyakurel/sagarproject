@@ -1735,6 +1735,7 @@ function refreshTouchUi() {
 }
 function refreshMobileUi() {
   const touch = isTouchMode();
+  document.body.classList.toggle('web-ui', !isNativeApp()); // back-to-portfolio link shows on web/PWA, never in the native app
   document.body.classList.toggle('touch-mode', touch); // every mobile CSS rule is scoped under this class
   const portrait = window.innerHeight > window.innerWidth;
   const overlay = $('rotateOverlay');
@@ -2246,7 +2247,7 @@ $('levelContinueBtn').addEventListener('click', () => {
   zoneIndex = zoneAt(0);
   applyZone(zoneIndex);
   if (pendingRaceStart) { pendingRaceStart = false; startRace(); } // START GAME path: CONTINUE races
-  else showPanel(mainMenu); // CHANGE WORLD path: CONTINUE just returns to the mode menu
+  else showPanel(mainMenu); // select opened without START: CONTINUE just returns to the mode menu
 });
 $('levelBackBtn').addEventListener('click', () => {
   gameLevel = levelBeforeSelect; // BACK discards any world change made on this screen
@@ -2258,7 +2259,6 @@ $('levelBackBtn').addEventListener('click', () => {
   hidePanel($('levelSelect'));
   showPanel(mainMenu);
 });
-$('changeLevelBtn').addEventListener('click', () => openWorldSelect(false));
 
 // ---------- Racer name (first visit) ----------
 function refreshRacerLabels() {
