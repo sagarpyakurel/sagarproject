@@ -1812,10 +1812,15 @@ function updateRaceMap() {
   if (mpMode) raceMarkers.forEach((m, i) => { if (i < raceMarkers.length - 1) m.el.style.display = i < mpHumanCount - 1 ? '' : 'none'; }); // humans only
   const fill = $('raceMapFill');
   const pct = Math.max(0, Math.min(100, (playerDist / TOTAL_DIST) * 100));
-  if (fill) fill.style.height = pct.toFixed(1) + '%';
+  const horiz = document.body.classList.contains('touch-mode'); // phones: long horizontal map across the top (START left -> FINISH right); desktop keeps the vertical map
+  if (fill) { if (horiz) { fill.style.width = pct.toFixed(1) + '%'; fill.style.height = '100%'; } else { fill.style.height = pct.toFixed(1) + '%'; fill.style.width = ''; } }
   const pctEl = $('raceMapPct');
   if (pctEl) pctEl.textContent = Math.round(pct) + '%';
-  raceMarkers.forEach((m) => { m.el.style.top = (100 - Math.max(0, Math.min(100, (m.distFn() / TOTAL_DIST) * 100))).toFixed(1) + '%'; }); // cars travel bottom (START) -> top (FINISH)
+  raceMarkers.forEach((m) => {
+    const p = Math.max(0, Math.min(100, (m.distFn() / TOTAL_DIST) * 100));
+    if (horiz) { m.el.style.left = p.toFixed(1) + '%'; m.el.style.top = '50%'; }
+    else { m.el.style.top = (100 - p).toFixed(1) + '%'; m.el.style.left = ''; }
+  });
 }
 
 function updateHUD() {
