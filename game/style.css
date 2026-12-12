@@ -265,9 +265,9 @@ body.touch-mode #gameWrap { touch-action: none; }
 }
 .touch-pedals {
   position: absolute; pointer-events: none;
-  right: calc(3% + env(safe-area-inset-right, 0px));
+  right: calc(6px + env(safe-area-inset-right, 0px));
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  display: flex; gap: 12px; align-items: flex-end;
+  display: flex; gap: 10px; align-items: flex-end;
 }
 .touch-btn {
   pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none;
@@ -292,20 +292,23 @@ body.touch-mode #gameWrap { touch-action: none; }
    buttons, bottom-aligned), elongated rocket centered exactly above BOOST; LONG HORIZONTAL race
    map across the top-center under the distance (START left -> FINISH right). */
 body.touch-mode #boostBtn {
-  right: calc(3% + env(safe-area-inset-right, 0px) + 64px + 10px); /* left of ACCEL, right of BRAKE */
+  right: calc(6px + env(safe-area-inset-right, 0px) + 64px + 10px); /* left of ACCEL, right of BRAKE */
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  width: 96px; height: 46px; padding: 0; text-align: center; font-size: .95rem; line-height: 1;
-  white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 4px;
-  background: rgba(8, 12, 24, .45); border: 1.5px solid rgba(0, 212, 255, .65); color: #dffaff;
-  animation: none; box-shadow: 0 4px 14px rgba(0,0,0,.4); backdrop-filter: blur(2px);
+  width: 56px; height: 56px; padding: 0; border-radius: 50%; line-height: 1; /* clean circle, same family as the steering buttons */
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(8, 12, 24, .42); border: 1.5px solid rgba(255,255,255,.5);
+  animation: none; box-shadow: 0 4px 12px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18); backdrop-filter: blur(2px);
 }
-body.touch-mode #touchBrake { margin-right: 116px; } /* leave the BOOST slot between BRAKE and ACCEL */
+body.touch-mode .boost-text { display: none; } /* phones: icon only, no BOOST word */
+body.touch-mode .boost-icon { font-size: 1.3rem; }
+body.touch-mode #touchBrake { margin-right: 76px; } /* leave the BOOST circle slot (56px + gaps) between BRAKE and ACCEL */
 body.touch-mode #rocketGauge {
-  right: calc(3% + env(safe-area-inset-right, 0px) + 64px + 10px + 48px); /* BOOST button center */
+  right: calc(6px + env(safe-area-inset-right, 0px) + 64px + 10px + 28px); /* BOOST circle center */
   translate: 50% 0; /* independent property: survives the gauge pop/shake transform animations */
-  bottom: calc(12px + 60px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(12px + 64px + env(safe-area-inset-bottom, 0px));
 }
 body.touch-mode .rocket-icon { width: 44px; height: clamp(76px, 20vh, 96px); } /* elongated booster */
+body.touch-mode #rocketState { max-width: 92px; text-align: center; line-height: 1.2; } /* wrap: never slides under ACCEL */
 body.touch-mode #raceMap {
   left: 50%; right: auto; transform: translateX(-50%);
   top: calc(3% + 82px + env(safe-area-inset-top, 0px)); bottom: auto;
