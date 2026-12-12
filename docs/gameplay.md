@@ -43,7 +43,7 @@ Three different things must not be confused:
 
 ## How to play
 
-1. Type your racer name. It is saved and shown on screen.
+1. Type your racer name. It is saved and shown on screen. You can change it any time before racing with **✎ EDIT NAME** on the main menu (the lobby has its own ✎ EDIT button too) — the new name is saved and used in the HUD, lobby, name tags, and REPORT.
 2. The mode menu comes next (START GAME / MULTIPLAYER). For single-player: START GAME opens environment select — pick a world, then CONTINUE (BACK returns to the mode menu) to race. CHANGE WORLD from the menu also opens select; there CONTINUE just returns to the menu.
 3. The camera sweeps smoothly from the menu view to behind your car during the 3-2-1-GO countdown. All 10 cars wait stationary, straight and parallel on the start line.
 4. Drive 2 laps (10 miles total) back to the finish gantry on the start/finish line. Crashes never end the race — a hit car flies off, vanishes, and reappears ghosted (see *Crashes and hits*).

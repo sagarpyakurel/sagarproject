@@ -14,6 +14,7 @@ Lobby ─► (room full) Captain picks world ─► everyone loads ─► READY 
 ```
 
 - **Captain** = room creator (Seat 1). Picks the environment **after the room is full**; choice is locked and broadcast. If the captain leaves in the lobby, the longest-present player inherits a copy of the lobby state (they must re-pick only if the world was already locked — see *Disconnects*).
+- **Name editing:** the lobby's **✎ EDIT: <NAME>** button (and the main menu's EDIT NAME) renames the local player before the race; guests send a `name` message to the captain, who updates the seat and rebroadcasts the lobby (`MP.setName`), so every player list, name tag, and the REPORT update live.
 - **READY** appears only after a player has loaded the chosen world. The countdown **auto-starts** the moment everyone is loaded and ready; the captain broadcasts one GO timestamp and every client counts down to the same instant.
 - Rooms must be **completely full** to start. A seat freed in the lobby can be re-joined with the same code.
 - Players are identified by seat colour + floating name tag: **1 red · 2 blue · 3 yellow · 4 green · 5 purple · 6 orange** (plate numbers match seats).

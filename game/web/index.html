@@ -171,6 +171,7 @@
         </div>
         <p id="mpLobbyStatus" class="how-note">Waiting for players…</p>
         <div class="menu-btns">
+          <button id="mpEditNameBtn" class="btn btn-secondary" type="button">&#9998; EDIT NAME</button>
           <button id="mpReadyBtn" class="btn btn-primary" type="button" disabled>READY</button>
           <button id="mpLeaveBtn" class="btn btn-secondary" type="button">LEAVE ROOM</button>
         </div>
@@ -197,6 +198,7 @@
         <p id="menuRacer" class="best-score"></p>
         <p id="menuLevel" class="best-score"></p>
         <div class="menu-btns">
+          <button id="editNameBtn" class="btn btn-secondary" type="button">&#9998; EDIT NAME</button>
           <button id="startBtn" class="btn btn-primary" type="button">&#9654; START GAME</button>
           <button id="howBtn" class="btn btn-secondary" type="button">HOW TO PLAY</button>
           <button id="soundBtn" class="btn btn-secondary" type="button">&#128266; SOUND: ON</button>
@@ -246,6 +248,19 @@
         <div class="menu-btns">
           <button id="restartBtnE" class="btn btn-primary" type="button">RESTART</button>
           <button id="menuBtnE" class="btn btn-secondary" type="button">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Edit racer name (main menu + multiplayer lobby; syncs to the room) -->
+    <div id="nameEdit" class="overlay hidden">
+      <div class="menu-card small">
+        <h2>EDIT RACER NAME</h2>
+        <p class="how-note">This name shows in the lobby/player list, above your car in multiplayer, and in the REPORT.</p>
+        <input id="nameEditInput" class="name-input" type="text" maxlength="14" placeholder="e.g. Sagar" autocomplete="off" />
+        <div class="menu-btns">
+          <button id="nameEditSaveBtn" class="btn btn-primary" type="button">SAVE</button>
+          <button id="nameEditCancelBtn" class="btn btn-secondary" type="button">CANCEL</button>
         </div>
       </div>
     </div>

@@ -256,6 +256,20 @@
     setStatus('Connected — waiting for your seat…');
     renderLobby();
   }
+  function changeMyName(newName) { // edit-name sync: captain updates own seat + broadcasts; guests ask the captain
+    newName = String(newName || '').trim().slice(0, 14);
+    if (!newName) return;
+    racerName = newName;
+    try { localStorage.setItem(NAME_KEY, newName); } catch (e) {}
+    if (typeof refreshRacerLabels === 'function') refreshRacerLabels();
+    const me = seats.find((s) => s.peerId === meId());
+    if (me) me.name = newName;
+    if (transport && phase !== 'idle') {
+      if (isCaptain) broadcastLobby();
+      else if (captainPeerId) { try { transport.sendTo(captainPeerId, { type: 'name', name: newName }); } catch (e) {} }
+    }
+    renderLobby();
+  }
   function leaveToMenu(msg) {
     if (audioCtx) audioCtx.suspend(); // leaving silences everything immediately (lobby/menu stay quiet)
     if (typeof boostActive !== 'undefined' && boostActive && typeof stopBoost === 'function') stopBoost();
@@ -319,6 +333,12 @@
         renderLobby();
         break;
       }
+      case 'name':
+        if (isCaptain && msg.name) {
+          const s = seats.find((x) => x.peerId === peerId);
+          if (s) { s.name = String(msg.name).trim().slice(0, 14) || s.name; broadcastLobby(); }
+        }
+        break;
       case 'ping':
         if (isCaptain) transport.sendTo(peerId, { type: 'pong', ct: msg.ct, st: nowRaw() });
         break;
@@ -913,6 +933,7 @@
     frame,
     anyAirborne,
     standings: standingsList,
+    setName: changeMyName,
     createRoom,
     joinRoom,
     leaveRoom: () => leaveToMenu(),

@@ -161,6 +161,7 @@ body {
 #reportStandings li.me .st-rank { color: #fff; }
 #reportStandings .st-name { text-align: left; letter-spacing: .04em; }
 
+#nameEdit { z-index: 40; } /* above lobby/menu overlays when opened from them */
 /* ---------- Menus / panels ---------- */
 .overlay {
   position: absolute; inset: 0; z-index: 20;

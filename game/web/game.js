@@ -2265,6 +2265,8 @@ function refreshRacerLabels() {
   const label = racerName ? 'RACER: ' + racerName.toUpperCase() : '';
   $('menuRacer').textContent = label;
   $('hudName').textContent = label;
+  const eb = $('mpEditNameBtn');
+  if (eb) eb.textContent = '\u270E EDIT: ' + (racerName ? racerName.toUpperCase() : 'RACER'); // lobby button shows the current name
 }
 function saveRacerName() {
   const input = $('racerNameInput');
@@ -2280,6 +2282,29 @@ $('saveNameBtn').addEventListener('click', saveRacerName);
 $('racerNameInput').addEventListener('keydown', (e) => {
   if (e.code === 'Enter') { e.preventDefault(); saveRacerName(); }
 });
+
+// ---------- Edit racer name (any time before racing: main menu + multiplayer lobby) ----------
+function openNameEdit() {
+  const inp = $('nameEditInput');
+  inp.value = racerName || '';
+  inp.placeholder = 'e.g. Sagar';
+  showPanel($('nameEdit'));
+  setTimeout(() => inp.focus(), 50);
+}
+function saveNameEdit() {
+  const v = $('nameEditInput').value.trim();
+  if (!v) { $('nameEditInput').placeholder = 'Please enter a name!'; $('nameEditInput').focus(); return; }
+  racerName = v;
+  localStorage.setItem(NAME_KEY, v);
+  refreshRacerLabels();
+  if (window.MP && MP.setName) MP.setName(v); // multiplayer: syncs the new name to captain/room
+  hidePanel($('nameEdit'));
+}
+$('editNameBtn').addEventListener('click', openNameEdit);
+$('mpEditNameBtn').addEventListener('click', openNameEdit);
+$('nameEditSaveBtn').addEventListener('click', saveNameEdit);
+$('nameEditCancelBtn').addEventListener('click', () => hidePanel($('nameEdit')));
+$('nameEditInput').addEventListener('keydown', (e) => { if (e.code === 'Enter') { e.preventDefault(); saveNameEdit(); } });
 
 // ---------- Init ----------
 resetRace();
