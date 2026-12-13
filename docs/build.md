@@ -54,8 +54,8 @@ One player car (extruded body builder, plate, headlights, boost glow), `updateCa
 ### Step 5 — Boost, drift, flight ladders
 Slow capped charging (`addBoostEnergy(amount, cap)`), slide LV3 cap after ~0.35s drift (exponential rate), natural inertia
 slide (momentum factor 0.18, yaw 0.16, roll, skid marks, soft hiss, cinematic camera), flight ladder on
-landing ladder 1-5 (tops one above held; LV5 only from LV4 + uphill), shoulder drain with charging priority.
-**Gate:** scripted checks — drift tops up toward LV3 and stalls there; spending re-arms; flight ladder tops +1/flight to LV5 only from LV4+uphill.
+landing ladder 1-5 (tops +1 above held, turned flights only, no uphill condition), shoulder drain with charging priority.
+**Gate:** scripted checks — drift tops up toward LV3 and stalls there; spending re-arms; flight ladder tops +1/flight to LV5 only if the flight included turning.
 
 ### Step 6 — AI rivals, hits, recovery
 9 numbered rivals (ALL same 62 top speed as the player — no tiers), two-cars-ahead lane scoring,
@@ -104,7 +104,7 @@ single-player regression pass (hits, drift, slide cap, flight ladder, third-plac
 - [ ] `node --check game/web/game.js && node --check game/web/multiplayer.js` clean
 - [ ] Portfolio: theme persists, form markup intact, both trackers present once per tracked page
 - [ ] Game: 10-mile loop closes seamlessly; finish only at 4,000 units; HUD map goes bottom→top
-- [ ] Boost LV1–LV5: instant fuel-gauge response; slide caps at LV3 until spent; flight ladder +1/flight (LV5 only from LV4+uphill); air-drift +1/round
+- [ ] Boost LV1–LV5: instant fuel-gauge response; slide caps at LV3 until spent; flight ladder +1/flight for turned flights only (no uphill gate); air-drift +1/round
 - [ ] Hits: initiator never becomes the victim; fly-off/ghost recovery; rear-hit −1/+2 swap
 - [ ] Multiplayer: code join, captain pick, load sync, ready gate, synced GO, replicated driving, arbitrated hits, auto-win, lobby rematch
 - [ ] Admin: `/admin/` renders, checklist persists, no tracking script on admin itself

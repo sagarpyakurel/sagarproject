@@ -1483,7 +1483,7 @@ function resetRace() {
   steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
   driveLevel = 1; levelTimer = 0; boostEnergy = 0;
   playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0; slideCapped = false; driftHoldTimer = 0;
-  carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0; flightUphill = false;
+  carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0;
   const startHeading = trackPoint(0, 0).yaw; // one shared heading for the whole grid (loop tangent at the start line)
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
   const tpStart = trackPoint(0, playerX); car.position.set(tpStart.x, carAbsY, tpStart.z);

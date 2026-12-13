@@ -80,7 +80,7 @@ How you earn it:
 | Turn hard at speed | a small amount |
 | Brake + turn slide (drift) | tops charge up to LV3 (see below) |
 | Fly through the air | boost while airborne |
-| Land from a flight | tops up one level above what you hold (first flight → at least LV1); **LV5 only if you hold LV4 and the flight launched uphill** |
+| Land from a flight | tops up **+1 level** above what you hold (cap LV5) — **only if you turned during that flight** (a straight flight pays no ladder boost; no uphill-launch condition anymore) |
 | Air drift (brake+turn in flight) | pure yaw spin, tyres down, straight forward momentum (no lateral steer while spinning); rate scales with speed (min 6, 0.27·speed, max 17 rad/s → fast ≈3 rounds/flight, average ≈2, slow ≈1); boost +1 level per full round (cap LV5) |
 | Hit another car | see *Crashes and hits* |
 
@@ -148,7 +148,7 @@ If you drive past the outer lane onto the shoulder:
 - Ramps launch the car into the air with simple, believable flying and landing.
 - While you are airborne, the whole race slows smoothly to 0.45× — you, the rivals, physics, collisions, and timers together — then eases back to full speed on landing. The sky, plane, and sounds keep running normally.
 - The camera rises and follows your height in the air.
-- Landing from a flight pays boost by ladder: each flight tops you one level above what you already hold (first flight → at least LV1), and LV5 requires holding LV4 plus an uphill launch. Air-drift rounds during the flight add on top of this.
+- Landing from a flight pays boost by ladder **only if you turned during that flight**: a turned flight tops you one level above what you already hold (cap LV5, any launch — no uphill condition). A straight flight with no steering earns no ladder boost (and there is no passive airborne trickle anymore); air-drift rounds during the flight charge per round on top of this.
 - **Air drift:** hold brake + turn while flying and the car spins horizontally around its vertical axis (tyres down, like a donut) while keeping its forward momentum — it does not travel in a circle. Spin rate scales with flight speed (fast flights ≈3 rounds, average ≈2, slow ≈1), and boost charges with the rotation (+1 level per full round). Land mid-spin and the car unwinds to its heading as it touches down.
 - Rivals jump the same ramps the same way — and air-drift too: a rival that is braking or changing lanes in flight spins a full round (speed-scaled, boost +1 per round), just like you. Real players’ spins also show on your screen via their synced yaw.
 
@@ -233,8 +233,8 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Charge rates (/s) | Accel 0.015 · Brake (speed>20) 0.08 · Turn (speed>15) 0.06 · Slide: EXPONENTIAL — 0.24 base doubling every ~1.4s of continuous drift (rate capped 2.4/s; total slide charging still caps at LV3 until boost is spent) · Flight 0.10 |
 | Slide cap | After ~0.35s continuous drift, slide-source charging (brake+turn+drift) fills only to total LV3 until boost is spent or charge drops below 3 |
 | Gravity / slope | vy −= 36·dt · slope accel `slope·14·dt` · terrain cap 130% of current target |
-| Launch | grounded→airborne when above surface by >0.02 with vy > 0.5; `flightUphill = slopeNow > 0.015` at launch |
-| Flight ladder (on landing, airtime > 0.25s) | Cap = 3 if charge ≥2 and flightUphill, else 2 if charge ≥1, else 1; top up to cap (never reduce) |
+| Launch | grounded→airborne when above surface by >0.02 with vy > 0.5; per-flight turn accumulator resets at launch |
+| Flight ladder (on landing, airtime > 0.25s AND turned ≥0.35∫|steer|dt in flight) | Top up to min(5, held+1); straight flights pay nothing; no uphill condition |
 | Third-place boost | BOTS ONLY (never the human player); rival exactly 3rd (2 cars ahead) continuously for 3.0s → activated LV5; once per rival per race; leaving 3rd resets timer |
 | Ghost / respawn | Ghost 3s · player respawns 8 units behind hit spot at 60% of 62 · rival respawns 8 behind crash/landing spot, clamped to player [−60, +105], at 55% of its tier top |
 | Hit windows | Overlap: \|Δdist\| < 5, \|Δlane\| < 2.7, both clearances < 2.4, OR airborne with height bands meeting (|ΔabsY| < 1.6) — flying over a car with clearance above it never counts as a hit · approach zone: \|Δdist\| < 10, \|Δlane\| < 3.6, cleared beyond 12 / 4.5 |
