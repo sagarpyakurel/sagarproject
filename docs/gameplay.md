@@ -158,6 +158,7 @@ If you drive past the outer lane onto the shoulder:
 
 - Steering is smoothed and speed-sensitive: quick and light when slow, calmer at high speed, so boost stays controllable. Steering authority drops while airborne and while spinning out from a hit, then recovers smoothly.
 - Movement is continuous — no snapping, teleporting, or sudden camera jumps. The camera sweeps from the menu view into the chase view during the countdown instead of cutting.
+- **Impact/drift juice (game-feel):** trauma-based camera shake (trauma² staging, summed-sine, real-time decay), brief **hit-stop** freezes (60–90 ms at 0.22×) on player hits, red impact flash, FOV kicks on boost activation and drift entry, hard-landing thumps scaled by airtime, and soft **drift smoke puffs** from the rear wheels while sliding.
 - The chase camera sits close behind the car (~11.5 units back, ~5 up), so cars look big and solid. It follows you sideways and into the air, shakes on impacts, widens slightly while boosting, and swings low and sideways while drifting.
 
 ## Finishing, rank, and results

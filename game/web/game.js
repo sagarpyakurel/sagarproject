@@ -59,7 +59,10 @@ let finished = false;
 let playerDist = 0, playerX = 0, speed = 0;
 let obstaclesCrossed = 0, boostCharge = 0;
 let boostActive = false, boostTimeLeft = 0, boostLevelActive = 0, maxBoostLevel = 1;
-let shakeT = 0;
+let trauma = 0, traumaT = 0, hitStopT = 0, fovKick = 0, prevDrifting = false; // game-feel juice state (trauma shake / hit-stop / fov kicks)
+function addShake(a) { trauma = Math.max(0, Math.min(1, trauma + a)); } // hits add trauma, they don't reset it
+function hitStop(dur) { hitStopT = Math.max(hitStopT, dur); } // brief timescale freeze; longest wins (real-time countdown in animate)
+function impactFlash() { crashFlash.classList.remove('hit'); void crashFlash.offsetWidth; crashFlash.classList.add('hit'); }
 let zoneIndex = -1;
 let soundOn = localStorage.getItem(SOUND_KEY) !== 'off';
 let racerName = localStorage.getItem(NAME_KEY) || '';
@@ -796,6 +799,8 @@ function dropSkidMarks(dt) {
   skidTimer -= dt;
   if (skidTimer > 0 || !isDrifting()) return;
   skidTimer = 0.02; // denser marks while sliding
+  smokeTimer -= dt;
+  if (smokeTimer <= 0) { smokeTimer = 0.05; spawnDriftSmoke(); }
   const rearDist = Math.max(0, playerDist - 2.2);
   [-1.35, 1.35].forEach((off) => {
     const m = skidMarks[skidIdx++ % skidMarks.length];
@@ -806,6 +811,44 @@ function dropSkidMarks(dt) {
     m.mesh.material.opacity = 0.5;
     m.mesh.visible = true;
   });
+}
+// Drift smoke: pooled soft sprites puffed from the rear wheels while sliding (juice only, no physics)
+const driftSmokes = [];
+let smokeIdx = 0, smokeTimer = 0;
+(function buildDriftSmoke() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,255,255,0.85)'); grad.addColorStop(0.55, 'rgba(255,255,255,0.38)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = maxAniso;
+  for (let i = 0; i < 18; i++) {
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, color: 0xd7dee6 });
+    const spr = new THREE.Sprite(mat);
+    spr.scale.set(1.2, 1.2, 1); spr.visible = false; spr.renderOrder = 3;
+    scene.add(spr);
+    driftSmokes.push({ spr, t: 0, life: 0.6, vx: 0, vy: 0, vz: 0 });
+  }
+})();
+function spawnDriftSmoke() {
+  const s = driftSmokes[smokeIdx++ % driftSmokes.length];
+  const tpS = trackPoint(playerDist - 3.4, playerX + (Math.random() < 0.5 ? -0.95 : 0.95));
+  s.spr.position.set(tpS.x, carAbsY + 0.3, tpS.z);
+  s.t = 0; s.life = 0.55 + Math.random() * 0.3;
+  s.vx = (Math.random() - 0.5) * 1.4; s.vy = 1.1 + Math.random() * 0.9; s.vz = (Math.random() - 0.5) * 1.4;
+  s.spr.visible = true;
+}
+function updateDriftSmoke(dt) {
+  for (const s of driftSmokes) {
+    if (!s.spr.visible) continue;
+    s.t += dt;
+    if (s.t >= s.life) { s.spr.visible = false; s.spr.material.opacity = 0; continue; }
+    const f = s.t / s.life;
+    s.spr.position.x += s.vx * dt; s.spr.position.y += s.vy * dt; s.spr.position.z += s.vz * dt;
+    const sc = 1.1 + f * 2.6;
+    s.spr.scale.set(sc, sc, 1);
+    s.spr.material.opacity = 0.38 * (1 - f) * Math.min(1, f * 6);
+  }
 }
 function updateSkidMarks() {
   skidMarks.forEach((m) => { if (m.mesh.visible && playerDist - m.dist > 190) m.mesh.visible = false; });
@@ -960,7 +1003,7 @@ function launchPlayerFromRearHit(c) {
   hitLaneX = playerX;
   speedLines.classList.remove('active');
   if (boostActive) stopBoost();
-  shakeT = Math.max(shakeT, 0.55);
+  addShake(0.65); hitStop(0.09); impactFlash();
   crashSound();
   startFade(car, 0.35, () => { car.visible = false; });
 }
@@ -977,7 +1020,7 @@ function respawnPlayer() {
   const tpCarPos = trackPoint(playerDist, playerX); car.position.set(tpCarPos.x, carAbsY, tpCarPos.z);
   car.visible = true;
   startGhost(playerGhost);
-  shakeT = Math.max(shakeT, 0.3);
+  addShake(0.15);
   state = 'playing';
 }
 
@@ -1036,7 +1079,7 @@ function startPlayerFlyOff(dir) {
   mpFly = { t: 0, vy: 10 + Math.random() * 2, latVel: dir * 12, yaw: car.rotation.y, yawVel: dir * 2.2 };
   speedLines.classList.remove('active');
   if (boostActive) stopBoost();
-  shakeT = Math.max(shakeT, 0.4);
+  addShake(0.55); hitStop(0.08); impactFlash();
   crashSound();
 }
 function updatePlayerFlyOff(dt) {
@@ -1322,7 +1365,7 @@ function updateCompetitors(dt) {
         striker.latVel = -dir * 2;
         striker.hitCd = 1; victim.hitCd = 1;
         // No crash sound for AI-only collisions (only player-involved crashes are audible)
-        if (Math.abs(a.dist - playerDist) < 60) shakeT = Math.max(shakeT, 0.25);
+        if (Math.abs(a.dist - playerDist) < 60) addShake(0.15); // distant rival rumble: small tier, no hit-stop
       }
     }
   }
@@ -1394,7 +1437,7 @@ function updateCompetitors(dt) {
         // vanishes, and ghost-respawns just behind where it lands
         flyOffCompetitor(c, sideDir);
         playerLatVel = -sideDir * 2.5;
-        shakeT = Math.max(shakeT, 0.35);
+        addShake(0.45); hitStop(0.06); impactFlash(); fovKick = Math.max(fovKick, 2.2);
         crashSound();
       }
     }
@@ -1508,7 +1551,7 @@ function resetRace() {
   playerDist = 0; playerX = LANE_X[2]; speed = 0; // middle lane of 5
   obstaclesCrossed = 0; boostCharge = 0;
   boostActive = false; boostTimeLeft = 0; boostLevelActive = 0; maxBoostLevel = 1;
-  shakeT = 0; finished = false; zoneIndex = -1;
+  trauma = 0; traumaT = 0; hitStopT = 0; fovKick = 0; finished = false; zoneIndex = -1;
   chunks.forEach((c, i) => { c.baseDist = i * CHUNK_LEN - 80; });
   layoutChunks();
   steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
@@ -2094,6 +2137,7 @@ function updateCar(dt) {
       }
       flightTurnAccum = 0;
       if (airTime > 0.25) landSound();
+      if (airTime > 0.9) addShake(Math.min(0.3, airTime * 0.16)); // hard landing thump (small tier, scaled by airtime)
       airTime = 0; vy = 0;
     }
   }
@@ -2117,6 +2161,9 @@ function updateCar(dt) {
   const velYaw = Math.max(-0.38, Math.min(0.38, -Math.atan2(latVelProxy, Math.max(speed, 12)))) * (isDrifting() ? 0.35 : 0.85); // nose follows the actual velocity direction in lane changes (reduced while drifting: the slide angle dominates)
   car.rotation.y = headingNow - steerSmooth * 0.07 + velYaw + spinAngle + driftYawSmooth + airSpinAngle;
   playerLatVelNow = dt > 0 ? (playerX - pxBefore) / dt : 0;
+  const driftingNow = isDrifting();
+  if (driftingNow && !prevDrifting) fovKick = Math.max(fovKick, 2.4); // drift-entry FOV punch
+  prevDrifting = driftingNow;
   dropSkidMarks(dt); // leave slide scratches while brake+turn drifting
   const spin = (speed * dt) / 0.42;
   wheels.forEach((w) => { w.rotation.x -= spin; });
@@ -2212,11 +2259,14 @@ function updateCamera(dt, t) {
   let camY = camYSmooth;
   if (isOffroad && speed > 5) camY += Math.sin(performance.now() * 0.045) * 0.045;
   if (isDrifting()) { camX -= tpCam.nx * steerSmooth * 5.2; camZ -= tpCam.nz * steerSmooth * 5.2; } // slide viewpoint: camera swings wide against the turn along the track normal (outside of the slide)
-  if (shakeT > 0) {
-    shakeT -= dt;
-    const s = shakeT * 1.4;
-    camX += (Math.random() - 0.5) * s;
-    camY += (Math.random() - 0.5) * s;
+  let camRollShake = 0;
+  if (trauma > 0) { // trauma-based shake: trauma^2 staging, summed sines (no per-frame random buzz), decays on REAL dt so it settles during hit-stop
+    trauma = Math.max(0, trauma - dt * 1.4);
+    traumaT += dt * 30;
+    const sh = trauma * trauma;
+    camX += Math.sin(traumaT * 1.7) * 0.55 * sh;
+    camY += Math.sin(traumaT * 2.3 + 1.3) * 0.4 * sh;
+    camRollShake = Math.sin(traumaT * 1.1) * 0.05 * sh;
   }
   const tpAhead = trackPoint(playerDist + 28, playerX * 0.85 + driftLatVel * 0.2); // look gently into the slide direction
   const lookX = tpAhead.x, lookY = cy + 1.6 + clearance * 0.75, lookZ = tpAhead.z;
@@ -2230,8 +2280,10 @@ function updateCamera(dt, t) {
     camera.position.set(camX, camY, camZ);
     camera.lookAt(lookX, lookY, lookZ);
   }
-  if (Math.abs(camera.fov - camTargetFov.v) > 0.1) {
-    camera.fov += (camTargetFov.v - camera.fov) * dampFactor(4, dt);
+  camera.rotation.z += camRollShake + driftYawSmooth * 0.12; // shake roll + gentle camera roll into the slide (0.35 was a nauseating ~14deg+)
+  fovKick = Math.max(0, fovKick - dt * 6);
+  if (Math.abs(camera.fov - (camTargetFov.v + fovKick)) > 0.1) {
+    camera.fov += ((camTargetFov.v + fovKick) - camera.fov) * dampFactor(4, dt);
     camera.updateProjectionMatrix();
   }
   // Keep the shadow light centred on the action
@@ -2253,10 +2305,13 @@ function animate() {
   }
   const t = clock.elapsedTime;
   // Cinematic slow motion while airborne (eases in/out)
+  if (hitStopT > 0) hitStopT -= dt; // hit-stop counts down in REAL time (not scaled), so the freeze always ends on schedule
   let targetTimeScale = 1;
   if ((state === 'playing' && !grounded) || state === 'flyingoff' || (window.MP && MP.anyAirborne && MP.anyAirborne())) targetTimeScale = 0.45; // airborne slow-mo (MP: any airborne human slows everyone)
   else if (state === 'playing' && isDrifting()) targetTimeScale = 0.8; // mild cinematic slow-motion while sliding
+  if (hitStopT > 0) targetTimeScale = Math.min(targetTimeScale, 0.22); // impact freeze frame (game-feel medium/large tiers)
   timeScale += (targetTimeScale - timeScale) * dampFactor(6, dt);
+  if (hitStopT > 0) timeScale = Math.min(timeScale, 0.22); // snap down instantly for the freeze frame (eases back up after)
   const simDt = dt * timeScale;
 
   if (state === 'countdown') {
@@ -2305,6 +2360,7 @@ function animate() {
   updateSkyObjects(dt);
   updatePlane(dt);
   updateCrowd(dt, t); // roadside crowd cheering (recycles ahead of the player)
+  updateDriftSmoke(simDt); // drift smoke puffs follow sim time (slow-mo coherent)
   if (state !== 'paused') updateFaders(simDt); // animations follow the same time scale as physics
   updateCamera(dt, t);
   if (state === 'playing' || state === 'paused' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'mpready') updateHUD();

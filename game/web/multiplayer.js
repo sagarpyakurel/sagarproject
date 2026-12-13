@@ -671,11 +671,11 @@
     if (processedHits.size > 300) processedHits.delete(processedHits.values().next().value);
     window.__mpLastHit = { striker: msg.strikerSeat, victim: msg.victimSeat, at: Math.floor(nowSynced()) };
     if (msg.strikerSeat === mySeat) {
-      boostCharge = Math.min(3, boostCharge + 2);
+      boostCharge = Math.min(5, boostCharge + 2);
       activateBoost(); // spends all held charge: LV2 or higher (MP striker rule)
       const vst = seatStateForHit(msg.victimSeat);
       playerLatVel = -(vst.lane >= playerX ? 1 : -1) * 2.5;
-      shakeT = Math.max(shakeT, 0.3);
+      addShake(0.45); hitStop(0.06); impactFlash(); fovKick = Math.max(fovKick, 2.2);
       crashSound();
     }
     if (msg.victimSeat === mySeat) {
