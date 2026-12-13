@@ -92,7 +92,7 @@ let driveLevel = 1, levelTimer = 0, boostEnergy = 0;
 let countdownT = 0, lastCountNum = -1;
 let respawnTimer = 0, hitDist = 0, hitLaneX = 0;
 let finishRedirectTimer = null; // legacy timer, still cleared on start/menu (results no longer auto-redirect)
-let pendingRaceStart = false; // world select was opened via START GAME: CONTINUE starts the race
+let pendingRaceStart = false; // world select was opened via SINGLE PLAYER: CONTINUE starts the race
 let levelBeforeSelect = gameLevel; // world selection snapshot so BACK on the select screen can discard changes
 let finishCounter = 0;
 
@@ -2250,7 +2250,7 @@ $('levelContinueBtn').addEventListener('click', () => {
   hidePanel($('levelSelect'));
   zoneIndex = zoneAt(0);
   applyZone(zoneIndex);
-  if (pendingRaceStart) { pendingRaceStart = false; startRace(); } // START GAME path: CONTINUE races
+  if (pendingRaceStart) { pendingRaceStart = false; startRace(); } // SINGLE PLAYER path: CONTINUE races
   else showPanel(mainMenu); // select opened without START: CONTINUE just returns to the mode menu
 });
 $('levelBackBtn').addEventListener('click', () => {
