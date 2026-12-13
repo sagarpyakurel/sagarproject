@@ -196,7 +196,7 @@ In every environment you will also find: all scenery types (trees, mountains, ro
 
 ## Sound and pausing
 
-- All sound is synthesized with WebAudio — no sound files. Engine pitch follows speed; boost adds a noise rush; flight adds wind; landings thud; countdowns beep; passing cars get louder when near; drifting adds a soft tyre hiss; crashes sound only when you are involved.
+- All sound **and music** are synthesized with WebAudio — no audio files. One continuous procedural synthwave loop (Am–F–C–G bass/arp/kick/hats at 112 BPM) starts at the first tap/click that unlocks audio and then plays **consistently through menu, lobby, countdown, race, and REPORT** — it never restarts between screens. The SOUND toggle mutes it along with everything else, and single-player pause suspends it with the rest of the audio. Engine pitch follows speed; boost adds a noise rush; flight adds wind; landings thud; countdowns beep; passing cars get louder when near; drifting adds a soft tyre hiss; crashes sound only when you are involved.
 - **Pausing silences everything**: the whole audio context is suspended on pause (no engine, boost, wind, or skid sound leaks through) and resumed on unpause. The SOUND toggle is also saved between visits.
 
 ## Small things in every race

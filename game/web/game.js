@@ -1482,11 +1482,13 @@ function initAudio() {
   skidGain = audioCtx.createGain(); skidGain.gain.value = 0;
   skid.connect(sf); sf.connect(skidGain); skidGain.connect(audioCtx.destination);
   skid.start();
+  startMusic(); // one continuous music loop from first unlock: menu, lobby, race and REPORT all share it
 }
 function updateAudio() {
   if (!audioCtx || !engineOsc) return;
   const t = audioCtx.currentTime;
   const soundLive = soundOn && state !== 'paused'; // nothing audible while paused, whatever is active
+  if (musicGain) musicGain.gain.setTargetAtTime(soundLive ? 0.35 : 0, t, 0.1); // same music level in every screen
   engineOsc.frequency.setTargetAtTime(50 + speed * 1.5, t, 0.1);
   engineGain.gain.setTargetAtTime(soundLive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'over') ? 0.045 : 0, t, 0.12);
   noiseGain.gain.setTargetAtTime(soundLive && boostActive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff') ? 0.1 : 0, t, 0.08);
@@ -1498,6 +1500,67 @@ function updateAudio() {
     passGain.gain.setTargetAtTime(passVol, t, 0.08);
   }
   if (skidGain) skidGain.gain.setTargetAtTime(soundLive && state === 'playing' && isDrifting() && speed > 20 ? 0.045 : 0, t, 0.08); // quiet sliding sound only at real drift speeds
+}
+// ---------- Music: one continuous procedural loop (menu / lobby / race / REPORT share it, never restarts between screens) ----------
+let musicGain = null, musicTimer = null, musicNextTime = 0, musicStep = 0, musicNoiseBuf = null;
+const MUS_BPM = 112;
+const MUS_CHORDS = [ // Am - F - C - G (vi-IV-I-V), synthwave drive
+  { root: 55.00, arp: 220.00, tones: [0, 3, 7, 12] },
+  { root: 43.65, arp: 174.61, tones: [0, 4, 7, 12] },
+  { root: 65.41, arp: 261.63, tones: [0, 4, 7, 12] },
+  { root: 49.00, arp: 196.00, tones: [0, 4, 7, 12] }
+];
+const MUS_BASS_PAT = [0, 0, 12, 0, 0, 12, 0, 7];
+const MUS_ARP_PAT = [0, 2, 1, 2, 0, 2, 3, 2];
+function musTone(freq, time, dur, type, vol, cutoff) {
+  const o = audioCtx.createOscillator(); o.type = type; o.frequency.value = freq;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, time); g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+  if (cutoff) { const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff; o.connect(f); f.connect(g); }
+  else o.connect(g);
+  g.connect(musicGain);
+  o.start(time); o.stop(time + dur + 0.02);
+}
+function musKick(time) {
+  const o = audioCtx.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(150, time); o.frequency.exponentialRampToValueAtTime(45, time + 0.11);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.85, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+  o.connect(g); g.connect(musicGain); o.start(time); o.stop(time + 0.2);
+}
+function musHat(time, vol) {
+  const src = audioCtx.createBufferSource(); src.buffer = musicNoiseBuf;
+  const f = audioCtx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
+  src.connect(f); f.connect(g); g.connect(musicGain); src.start(time); src.stop(time + 0.06);
+}
+function scheduleMusicStep(step, time) {
+  const chord = MUS_CHORDS[Math.floor(step / 16) % MUS_CHORDS.length];
+  const s16 = step % 16;
+  if (s16 % 4 === 0) musKick(time);
+  if (s16 % 2 === 0) musTone(chord.root * Math.pow(2, MUS_BASS_PAT[(s16 / 2) | 0] / 12), time, 0.24, 'sawtooth', 0.5, 650); // driving bass 8ths
+  const arpSemi = chord.tones[MUS_ARP_PAT[step % 8]];
+  musTone(chord.arp * Math.pow(2, arpSemi / 12), time, 0.13, 'triangle', 0.16); // bright 16th arpeggio
+  if (s16 % 4 === 2) musHat(time, 0.16); else if (s16 % 2 === 1) musHat(time, 0.05); // hats: offbeats + ghost 16ths
+}
+function startMusic() {
+  if (!audioCtx || musicTimer) return;
+  if (!musicGain) { musicGain = audioCtx.createGain(); musicGain.gain.value = 0.35; musicGain.connect(audioCtx.destination); }
+  if (!musicNoiseBuf) {
+    const len = audioCtx.sampleRate;
+    musicNoiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = musicNoiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  musicNextTime = audioCtx.currentTime + 0.08;
+  musicStep = 0;
+  musicTimer = true; // driven by scheduleMusicTick() from the animate loop (immune to setInterval throttling in hidden/busy pages)
+}
+function scheduleMusicTick() {
+  if (!audioCtx || !musicTimer) return;
+  const stepDur = 60 / MUS_BPM / 4;
+  while (musicNextTime < audioCtx.currentTime + 0.18) { scheduleMusicStep(musicStep, musicNextTime); musicNextTime += stepDur; musicStep++; }
 }
 function crashSound() {
   if (!audioCtx || !soundOn) return;
@@ -2375,6 +2438,7 @@ function animate() {
   if (state !== 'paused') updateFaders(simDt); // animations follow the same time scale as physics
   updateCamera(dt, t);
   if (state === 'playing' || state === 'paused' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'mpready') updateHUD();
+  scheduleMusicTick(); // music lookahead scheduling (audio-clock based, runs in every screen/state)
   updateAudio();
   renderer.render(scene, camera);
 }
