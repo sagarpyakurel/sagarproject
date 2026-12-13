@@ -722,7 +722,9 @@
           else decided = Math.abs(speedDiff) > 2 ? (speedDiff > 0 ? aSeat : bSeat) : Math.min(aSeat, bSeat);
           pr.strikerSeat = decided;
         }
-        const overlap = Math.abs(rel) < 5.0 && Math.abs(laneDiff) < 2.7 && (vertically || airContact);
+        const laneNear = Math.abs(laneDiff) < 2.7 || (pr.prevLaneDiff != null && Math.abs(pr.prevLaneDiff) < 2.7);
+        const crossed = pr.prevRel != null && rel !== 0 && Math.sign(pr.prevRel) !== Math.sign(rel) && Math.abs(pr.prevRel) < 14; // swept through each other between frames (low-FPS tunnelling guard)
+        const overlap = ((Math.abs(rel) < 5.0 && Math.abs(laneDiff) < 2.7) || (crossed && laneNear)) && (vertically || airContact);
         if (overlap && pr.cool <= 0 && !A.ghost && !B.ghost) {
           const strikerSeat = pr.strikerSeat >= 0 ? pr.strikerSeat : (rel < 0 ? bSeat : aSeat);
           const victimSeat = strikerSeat === aSeat ? bSeat : aSeat;
@@ -731,6 +733,7 @@
           applyHitOutcome(msg); // captain applies its own side immediately
           transport.broadcast(msg); // everyone else applies the same single ruling
         }
+        pr.prevRel = rel; pr.prevLaneDiff = laneDiff;
       }
     }
   }

@@ -72,7 +72,7 @@ docs/build.md               Rebuild prompt + build order (start here to rebuild)
 
 ## Performance techniques (why it stays smooth)
 
-- **Sub-stepped physics:** at high speed the frame is split into steps of ≤ ~1.5 world units (max 10), so fast cars cannot tunnel through collision windows.
+- **Sub-stepped physics:** at high speed the frame is split into steps of ≤ ~1.2 world units (max 14), so fast cars cannot tunnel through collision windows; multiplayer hit detection also has a swept-crossing catch for low frame rates. Slope sampling uses a wider baseline (9 units) to stop crest yo-yo jitter.
 - **Frame-rate-independent smoothing:** every ease (steering, camera, pitch/roll, FOV, fades, countdown sweep, slow-motion timescale) uses `dampFactor(rate, dt) = 1 − e^(−rate·dt)` — identical feel at 30 or 144 fps.
 - **Pooled everything:** 24 recycled road chunks (seeded generation, no popping in fog), 9 rival car meshes, ~96 crowd people, 160 skid marks, cloned-material pools for fades/ghosting that always restore originals. Near-zero allocation during play.
 - **Depth budget:** camera near/far tightened to 0.5/900 and plates are opaque + polygon-offset — kills z-fighting shimmer everywhere, not just plates.

@@ -81,6 +81,7 @@ let slideCapped = false, driftHoldTimer = 0; // slide LV3 cap: slide-source char
 let driftYawSmooth = 0; // smoothed visual slide yaw while brake+turn drifting
 let driftLatVel = 0; // inertia: sideways slide momentum (builds in a drift, decays after release)
 let camXSmooth = null;
+let lookXSmooth = null, lookYSmooth = null, lookZSmooth = null, airCamBlend = 0; // smoothed look target + air-drift framing blend (camera-systems skill)
 let camZSmooth = null;
 let raceCamBlend = 0; // 0 = menu camera, 1 = chase camera (sweeps during countdown)
 let camYSmooth = null;
@@ -1013,7 +1014,7 @@ function respawnPlayer() {
   speed = speedCapacity() * 0.6; vy = 0; grounded = true; airTime = 0;
   carAbsY = roadY(playerDist);
   steerSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0;
-  camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1;
+  camXSmooth = null; camYSmooth = null; camZSmooth = null; lookXSmooth = null; lookYSmooth = null; lookZSmooth = null; airCamBlend = 0; camAirBlend = 0; timeScale = 1;
   car.rotation.set(0, 0, 0);
   resetGroupOpacity(car);
   refreshCarMats(playerGhost);
@@ -1283,7 +1284,7 @@ function updateCompetitors(dt) {
 
     // Same jump physics as the player: launch off crests, fly, land, slope gravity
     if (c.landTimer > 0) c.landTimer -= dt;
-    const slopeBackC = (roadY(c.dist) - roadY(c.dist - 5)) / 5;
+    const slopeBackC = (roadY(c.dist + 3) - roadY(c.dist - 6)) / 9; // wider baseline like the player: smoother rival speed on crests
     if (c.grounded) {
       const capC = c.baseSpeed * (c.boostT > 0 ? (c.boostMul || BOOST_MUL[3]) : 1) * 1.3; // fallback mid-tier mul if unset
       c.speed = Math.max(0, Math.min(capC, c.speed - slopeBackC * 14 * dt));
@@ -1554,7 +1555,7 @@ function resetRace() {
   trauma = 0; traumaT = 0; hitStopT = 0; fovKick = 0; finished = false; zoneIndex = -1;
   chunks.forEach((c, i) => { c.baseDist = i * CHUNK_LEN - 80; });
   layoutChunks();
-  steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
+  steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; lookXSmooth = null; lookYSmooth = null; lookZSmooth = null; airCamBlend = 0; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
   driveLevel = 1; levelTimer = 0; boostEnergy = 0;
   playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0; slideCapped = false; driftHoldTimer = 0;
   carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0;
@@ -2097,7 +2098,7 @@ function updateCar(dt) {
   if (speed < target) speed = Math.min(target, speed + rate * dt);
   else speed = Math.max(target, speed - rate * dt);
 
-  const slopeNow = (roadY(playerDist) - roadY(playerDist - 5)) / 5;
+  const slopeNow = (roadY(playerDist + 3) - roadY(playerDist - 6)) / 9; // wider sampling baseline: less crest yo-yo/jitter at speed
   if (grounded) {
     // Gravity along the slope: downhills gain speed automatically, uphills lose it
     speed -= slopeNow * 14 * dt;
@@ -2175,7 +2176,7 @@ function updateCar(dt) {
   const glowTarget = boostActive ? 0.55 : 0;
   boostGlowMat.opacity += (glowTarget - boostGlowMat.opacity) * dampFactor(10, dt);
   boostLight.intensity += ((boostActive ? 2.2 : 0) - boostLight.intensity) * dampFactor(8, dt);
-  camTargetFov.v = boostActive ? 73 : (isDrifting() ? 71.5 : 68); // FOV punch while sliding
+  camTargetFov.v = boostActive ? 73 : (airDriftingNow ? 74.5 : (isDrifting() ? 71.5 : 68)); // FOV punch while sliding / air-drifting
 
   if (boostActive) {
     boostTimeLeft -= dt;
@@ -2246,7 +2247,9 @@ function updateCamera(dt, t) {
   }
   const tpCam = trackPoint(playerDist, playerX);
   const cy = roadY(playerDist);
-  const backDist = 11.5 + camAirBlend * 2.5 + (isDrifting() ? 1.6 : 0); // chase distance along the track tangent (pulls back while sliding)
+  const airDriftingCam = !grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 12;
+  airCamBlend += (((airDriftingCam) ? 1 : 0) - airCamBlend) * dampFactor(5, dt); // eased air-drift framing blend
+  const backDist = 11.5 + camAirBlend * 2.5 + (isDrifting() ? 1.6 : 0) + airCamBlend * 2.4; // chase distance along the track tangent (pulls back sliding/air-drifting)
   const targetCamX = tpCam.x - tpCam.tx * backDist, targetCamZ = tpCam.z - tpCam.tz * backDist;
   camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(isDrifting() ? 5.5 : 8, dt); // longer lag while sliding = cinematic swing behind the car
   camZSmooth = camZSmooth === null ? targetCamZ : camZSmooth + (targetCamZ - camZSmooth) * dampFactor(isDrifting() ? 5.5 : 8, dt);
@@ -2254,7 +2257,7 @@ function updateCamera(dt, t) {
   // Follow the car into the air: raise the camera with its height while airborne
   const clearance = Math.max(0, carAbsY - cy);
   camAirBlend += (Math.min(1, clearance / 4) - camAirBlend) * dampFactor(5, dt);
-  const targetCamY = cy + 4.9 - (isDrifting() ? 0.55 : 0) + clearance * 0.85; // camera drops lower while sliding for drama
+  const targetCamY = cy + 4.9 - (isDrifting() ? 0.55 : 0) + clearance * 0.85 + airCamBlend * 1.1; // camera drops lower while sliding, rises while air-drifting to frame the spin
   camYSmooth = camYSmooth === null ? targetCamY : camYSmooth + (targetCamY - camYSmooth) * dampFactor(5, dt);
   let camY = camYSmooth;
   if (isOffroad && speed > 5) camY += Math.sin(performance.now() * 0.045) * 0.045;
@@ -2269,7 +2272,14 @@ function updateCamera(dt, t) {
     camRollShake = Math.sin(traumaT * 1.1) * 0.05 * sh;
   }
   const tpAhead = trackPoint(playerDist + 28, playerX * 0.85 + driftLatVel * 0.2); // look gently into the slide direction
-  const lookX = tpAhead.x, lookY = cy + 1.6 + clearance * 0.75, lookZ = tpAhead.z;
+  // Smoothed look target (camera-systems: eased look-ahead, no whip/jitter when the target flips);
+  // while air-drifting, blend the look point toward the car itself so the spin stays framed.
+  const rawLookX = tpAhead.x + (car.position.x - tpAhead.x) * airCamBlend * 0.55;
+  const rawLookZ = tpAhead.z + (car.position.z - tpAhead.z) * airCamBlend * 0.55;
+  const rawLookY = cy + 1.6 + clearance * 0.75 + airCamBlend * 0.5;
+  if (lookXSmooth === null) { lookXSmooth = rawLookX; lookYSmooth = rawLookY; lookZSmooth = rawLookZ; }
+  else { const lk = dampFactor(11, dt); lookXSmooth += (rawLookX - lookXSmooth) * lk; lookYSmooth += (rawLookY - lookYSmooth) * lk; lookZSmooth += (rawLookZ - lookZSmooth) * lk; }
+  const lookX = lookXSmooth, lookY = lookYSmooth, lookZ = lookZSmooth;
   if (menuBlend < 1) {
     const ma = Math.sin(t * 0.25) * 0.6;
     const tp0b = trackPoint(0, 0);
@@ -2320,7 +2330,7 @@ function animate() {
     // Sub-step the physics so movement per step stays ~1.5 units max:
     // at boost speed a single frame can jump 8+ units and tunnel through
     // collision windows (pass through cars without ever overlapping them)
-    const steps = Math.min(10, Math.max(1, Math.ceil((simDt * speed) / 1.5)));
+    const steps = Math.min(14, Math.max(1, Math.ceil((simDt * speed) / 1.2))); // finer substeps (was 1.5u/max10): relative closing speeds at boost now step ~1u - no tunnelling through the 5u hit window (physics-tuning: keep speed/tick below thinnest target)
     const subDt = simDt / steps;
     for (let i = 0; i < steps && state === 'playing'; i++) {
       updateCar(subDt);
