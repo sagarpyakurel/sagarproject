@@ -59,9 +59,10 @@ landing (LV1 → LV2 if held → LV3 only from LV2 + uphill launch), shoulder dr
 caps at LV1, second flat flight LV2, uphill flight from LV2 reaches LV3.
 
 ### Step 6 — AI rivals, hits, recovery
-9 numbered rivals (tiers 62 / 52.7 / 43.4 by index), two-cars-ahead lane scoring, follow clamps,
-frequent eager boosts, approach-based hit attribution (recorded when contact begins), fly-off + ghost
-respawn outcomes, rear-hit disappear/respawn, third-place one-time max boost (high tier only).
+9 numbered rivals (ALL same 62 top speed as the player — no tiers), two-cars-ahead lane scoring,
+follow clamps, human-like boost brain (charge from driving, bank by personality, spend to overtake/
+escape/launch/final-push), approach-based hit attribution (recorded when contact begins), fly-off + ghost
+respawn outcomes, rear-hit disappear/respawn, third-place one-time max boost (BOTS ONLY, never the player).
 Straight shared grid placement (player back-centre dist 0 lane 2; rivals front rows dist 12/22).
 **Gate:** headless scenarios — player-initiated hit flies the rival off and never the player;
 boxed-in rival rear-ends a slow player; rival-vs-rival never disappears anyone.
@@ -90,7 +91,7 @@ captain's START RACE enabled (guests have no READY tap) → synchronized countdo
 Own-car simulation unchanged; snapshot broadcast 15 Hz; interpolation (160 ms buffer, velocity extrapolation capped 150-250 ms);
 captain-arbitrated HIT events; remote fly-off/ghost rendering; global slow-mo on any airborne human;
 no-pause ESC (Resume/Leave); finish/rank/finalize; REPORT standings panel → same-lobby rematch via its buttons.
-**Gate:** two browsers complete a full race with a resolved online hit; third-place award fires in 3P.
+**Gate:** two browsers complete a full race with a resolved online hit; in single-player a bot holding 3rd for 3s earns its LV3 (the human player never does).
 
 ### Phase 11 — Third-to-sixth players, disconnects, hardening
 Grids per count (captain back-centre for 4–6P), arbitration handover when the captain leaves mid-race,

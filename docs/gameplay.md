@@ -51,15 +51,7 @@ Three different things must not be confused:
 
 ## Speeds are the same everywhere
 
-Speeds do **not** depend on the environment. The same car tiers race in every world:
-
-| Tier | Top speed | Cars |
-| --- | --- | --- |
-| High | 62 | You, plus rivals 2, 3, 4, 5, 6 — 6 cars |
-| Medium | 52.7 (85% of high) | Rivals 7, 8, 9 — 3 cars |
-| Medium-low | 43.4 (70% of high) | Rival 10 — 1 car |
-
-(10 cars in total: you + 9 rivals. The rival groupings above are 5 high + 3 medium + 1 medium-low, plus you as the sixth high-speed car.)
+Speeds do **not** depend on the environment, and **every car has the same top speed (62)**: you and all 9 rivals are equal — no slow tiers. Cars differ only in driving decisions (when they charge and spend boost, lane choices, reactions).
 
 Your own normal driving speed grows in three drive stages, as fractions of the high top speed (62):
 
@@ -104,7 +96,7 @@ Using boost spends **all** of it, including the part-filled bit. The rocket gaug
 
 - **Slide boost (exponential fill to LV2):** holding a brake + turn drift for ~0.35s qualifies the slide. The longer you hold one continuous slide, the faster boost charges — the slide rate **doubles roughly every 1.4 seconds** (capped at 2.4/s, on top of the brake/turn trickle), so a strong held slide fills toward the **LV2 cap** in about 3 seconds. While that slide-capped charge is unspent, sliding alone does not stack past LV2 — spending boost (or dropping below LV2) re-arms it. Hits can still take you to LV3.
 
-**Third-place max boost (high-tier cars only):** sit continuously in **3rd position** (exactly two cars ahead of you) for **3 seconds** and you automatically get a one-time maximum boost — a full LV3 charge for the player, an activated LV3 boost for a high-tier rival. Leaving 3rd position resets the 3-second timer, and each car can earn it only **once per race**. Medium and medium-low cars never earn it. (The six high-tier cars are you and rivals 2–6.)
+**Third-place max boost (BOTS ONLY):** a rival that sits continuously in **3rd position** (exactly two cars ahead of it) for **3 seconds** earns a one-time activated LV3 boost. Leaving 3rd resets its timer, and each rival can earn it only **once per race**. This rule never applies to the human player (single-player or multiplayer) — your boost comes from driving, slides, flights, and hits only.
 
 ## Crashes and hits
 
@@ -194,9 +186,9 @@ In every environment you will also find: all scenery types (trees, mountains, ro
 ## Cars and AI
 
 - Exactly 10 racing cars: you (red, plate “1”) plus 9 numbered rivals (plates 2–10) in distinct colours and body variants, all modelled large and clear. There is no other traffic.
-- Rival speed tiers are fixed (see *Speeds are the same everywhere*): rivals 2–6 are high tier, 7–9 medium, 10 medium-low. The player is a high-tier car.
+- All rivals have the **same top speed as you (62)** — no slow tiers (see *Speeds are the same everywhere*).
 - Grid start: two straight rows across all 5 lanes (front row of 5 rivals, back row of 4 with you at back-centre), every car aligned straight and parallel on the start line, stationary for the 3-2-1-GO countdown — the same grid in every environment.
-- Every rival gains speed quickly (acceleration 62/s, matching your top drive stage, and barely easing off in curves) so rivals keep pace with you instead of trailing off. Rivals change lanes intelligently (scoring lanes by the **two** cars ahead and never merging into an occupied lane), follow traffic without rear-ending a rival leader, overtake, and **boost frequently**: they earn a charge every few seconds and spend it eagerly — when traffic is ahead, when airborne, or whenever below their tier top speed, surging visibly — plus boosts gained from hits. Each driver has its own aggression/personality and boost cadence; top speed is fixed by tier.
+- Every rival gains speed quickly (acceleration 62/s, matching your top drive stage, and barely easing off in curves) so rivals keep pace with you instead of trailing off. Rivals change lanes intelligently on a human reaction cadence (scoring lanes by the **two** cars ahead and never merging into an occupied lane), follow traffic without rear-ending a rival leader, overtake, air-drift in flights, and **fight for boost like racers**: they charge from braking, turning, sliding, flight, and close-quarters hunting, bank it by personality (patient ones wait for LV2+), then spend it to overtake, escape attackers, launch on landing, burn LV3 on clear road, or push on the final lap — plus boosts gained from hits. Each driver has its own aggression/patience; top speed is identical for every car.
 - Rivals use the same jump physics as you, and show brake lights when braking.
 
 ## Sound and pausing
@@ -241,7 +233,7 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Gravity / slope | vy −= 36·dt · slope accel `slope·14·dt` · terrain cap 130% of current target |
 | Launch | grounded→airborne when above surface by >0.02 with vy > 0.5; `flightUphill = slopeNow > 0.015` at launch |
 | Flight ladder (on landing, airtime > 0.25s) | Cap = 3 if charge ≥2 and flightUphill, else 2 if charge ≥1, else 1; top up to cap (never reduce) |
-| Third-place boost | High-tier only; exactly 3rd (2 cars ahead) continuously for 3.0s → LV3 (player charge / rival activation); once per car per race; leaving 3rd resets timer |
+| Third-place boost | BOTS ONLY (never the human player); rival exactly 3rd (2 cars ahead) continuously for 3.0s → activated LV3; once per rival per race; leaving 3rd resets timer |
 | Ghost / respawn | Ghost 3s · player respawns 8 units behind hit spot at 60% of 62 · rival respawns 8 behind crash/landing spot, clamped to player [−60, +105], at 55% of its tier top |
 | Hit windows | Overlap: \|Δdist\| < 5, \|Δlane\| < 2.7, both clearances < 2.4, OR airborne with height bands meeting (|ΔabsY| < 1.6) — flying over a car with clearance above it never counts as a hit · approach zone: \|Δdist\| < 10, \|Δlane\| < 3.6, cleared beyond 12 / 4.5 |
 | Shoulder | Off-road when \|lane\| > 11.6; drain 1 level/s (fraction first); speed cap 85% of 62; no charging while off-road |

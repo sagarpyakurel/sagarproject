@@ -50,7 +50,7 @@ docs/build.md               Rebuild prompt + build order (start here to rebuild)
 | Sky/ambience | clouds + `updateSkyObjects`, propeller plane (`buildPlane`/`updatePlane`), roadside crowd (`placePerson`/`updateCrowd`, 96 people) |
 | Cars | `buildCarMesh` (returns `{group, wheels, bodyMat, tailMat, glowMat, plate}`), `buildWheel`, `plateTexture`/`plateMaterial` (cached, opaque, polygon-offset) |
 | Player physics | `updateCar` (steering, drive stages, boost charging incl. slide cap, slope gravity, flight), `isDrifting()`, `dropSkidMarks`, `activateBoost`/`stopBoost`, `addBoostEnergy(amount, cap)` |
-| AI rivals | `updateCompetitors` (lane scoring by two cars ahead, follow caps, periodic eager boosts, third-place timer, jump physics), `vehAheadInfo` (returns `leaderIsPlayer`) |
+| AI rivals | `updateCompetitors` (lane scoring by two cars ahead on a reaction cadence, follow caps, human-like boost charge/spend brain, bots-only third-place timer, jump/air-drift physics), `vehAheadInfo` (returns `leaderIsPlayer`) |
 | Hits & recovery | approach-based attribution in the player-collision block, `flyOffCompetitor` + `'flying'` branch in `updateCompetitors`, `launchPlayerFromRearHit`/`respawnPlayer`, `respawnCompetitor`, `startGhost`/`updateGhost`, `startFade`/`updateFaders`, `resetGroupOpacity`/`refreshCarMats` |
 | Multiplayer hooks in `game.js` | `setupMultiplayerGrid(seats)`, `applySeatAppearance`, `startPlayerFlyOff`/`updatePlayerFlyOff` (+ `window.mpVictimHit`), MP guards (`mpMode`/`mpHuman` skips), `MP.frame()` call + `MP.anyAirborne()` in the slow-mo timescale, MP branch of the finish redirect |
 | HUD | `updateHUD` (speed/dist/position/map/gauge), `updateRocketGauge` (fine 1% steps + charge-scaled glow), `updateRaceMap` (vertical bottom→top dots) |

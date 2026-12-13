@@ -13,8 +13,8 @@ const LANE_X = [-10, -5, 0, 5, 10]; // 5 wide racing lanes (5 units apart) -- ro
 const CHUNK_LEN = 40;
 const CHUNK_COUNT = 24;
 const LEVEL_RATES = [0, 36, 50, 62];       // acceleration rate per speed level (snappy but still progressive)
-function speedCapacity() { return 62; } // FIXED high-tier top speed in EVERY environment -- speed never depends on the selected world
-const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // player (a high-tier car) steps up through 60% / 80% / 100% of the fixed high top speed
+function speedCapacity() { return 62; } // FIXED top speed for EVERY car (player + all rivals) in EVERY environment -- speed never depends on the selected world or the car
+const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // player drive stages: 60% / 80% / 100% of the fixed 62 top speed
 function levelTop(dl) { return speedCapacity() * (LEVEL_FRACTIONS[dl] || 1); }
 const BOOST_MUL = [0, 1.25, 1.45, 1.65];   // boost multipliers for rocket levels 1..3 (controllable, not extreme)
 const BOOST_TIME = [0, 2, 3, 5];           // seconds per boost level
@@ -69,7 +69,6 @@ let steerSmooth = 0;
 let playerLatVel = 0, yawSpinVel = 0, spinAngle = 0;
 let airSpinAngle = 0; // accumulated yaw from air-drift spins in flight (folded into spinAngle on landing)
 let playerLatVelNow = 0; // actual lateral velocity this step (steering + slide), used to decide who steered into whom
-let playerThirdTimer = 0, playerThirdUsed = false; // 3s continuously in 3rd place (high tier) earns one max boost per race
 let mpMode = false; // true while a multiplayer race/lobby is active (set by multiplayer.js)
 let mpHumanCount = 0;
 const MP_SEAT_COLORS = [0xff5030, 0x2f7de1, 0xf4d03f, 0x28b463, 0xaf7ac5, 0xf39c12]; // seats: 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange
@@ -848,7 +847,7 @@ for (let i = 0; i < 9; i++) {
   competitors.push({
     group: parts.group, wheels: parts.wheels, bodyMat: parts.bodyMat, tailMat: parts.tailMat, glowMat: parts.glowMat, plateMesh: parts.plate, mpHuman: false, mpSeat: -1, mpTag: null,
     number: i + 2,
-    skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: i < 5 ? 1 : i < 8 ? 0.85 : 0.7, thirdTimer: 0, thirdBoostUsed: false, // rivals 2-6 high, 7-9 medium, 10 medium-low (player is the 6th high car)
+    skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: 1, thirdTimer: 0, thirdBoostUsed: false, // ALL rivals same top speed as the player (62): no slow tiers (owner direction: similar/equal speeds, skill is in driving/boost choices)
     state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: speedCapacity() * (i < 5 ? 1 : i < 8 ? 0.85 : 0.7), targetSpeed: 50,
     boostT: 0, boostCharge: 0, boostMul: 0, nextBoostIn: 3 + Math.random() * 5, braking: false, hitCd: 0, airSpinAngle: 0,
     crashT: 0, flyT: 0, latVel: 0, yaw: 0, yawVel: 0, vy: 0, absY: 0, grounded: true, airTime: 0,
@@ -1159,6 +1158,7 @@ function updateCompetitors(dt) {
       if (!c.grounded && c.speed > 10) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.1); // flight trickle (air-drift rounds add on top in the airborne branch)
       if (c.grounded && c.speed > c.baseSpeed * 0.92) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.075); // committed racing pace banks boost steadily
       if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.05); // attacking the car ahead: hunting charges boost
+      if (own.gap < 25 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.09); // nose-to-tail fighting: close-quarters hunting charges boost faster (fight for the booster)
     }
     c.boostThinkT -= dt; // spend decisions on a staggered human cadence
     if (c.boostThinkT <= 0) {
@@ -1181,7 +1181,7 @@ function updateCompetitors(dt) {
     }
     if (c.glowMat) c.glowMat.opacity += ((c.boostT > 0 ? 0.55 : 0) - c.glowMat.opacity) * dampFactor(8, dt);
 
-    // Third-place max boost (high-tier rivals only): 3s continuously in 3rd earns an activated LV3 boost, once per race
+    // Third-place max boost (BOTS ONLY - never the human player): a rival 3s continuously in 3rd earns an activated LV3 boost, once per race
     if (c.tierFactor === 1) {
       let rnk = 1 + (playerDist > c.dist ? 1 : 0);
       competitors.forEach((o) => { if (o !== c && o.state !== 'idle' && o.dist > c.dist) rnk++; });
@@ -1228,10 +1228,10 @@ function updateCompetitors(dt) {
       c.airTime += dt;
       c.vy -= 36 * dt;
       c.absY += c.vy * dt;
-      if (c.speed > 12 && (c.braking || Math.abs(laneDelta) > 1.2)) { // AIR DRIFT for bots: braking / lane-changing in flight spins a full round (tyres down, momentum unchanged), speed-scaled like the player
+      if (c.speed > 18) { // AIR DRIFT for bots: like the player, bots spin a full round in EVERY flight above 18 u/s (tyres down, momentum unchanged), speed-scaled
         const spinRateC = Math.min(17, Math.max(6, c.speed * 0.27));
         const dirC = laneDelta !== 0 ? Math.sign(laneDelta) : (c.latVel >= 0 ? 1 : -1);
-        const intenC = Math.max(0.45, Math.min(1, Math.abs(laneDelta) / 3));
+        const intenC = Math.max(0.55, Math.min(1, Math.abs(laneDelta) / 3)); // straight flights still spin at >=55% (showboat rounds), lane-change flights full rate
         const spinDeltaC = -dirC * intenC * spinRateC * dt;
         c.airSpinAngle = (c.airSpinAngle || 0) + spinDeltaC;
         c.boostCharge = Math.min(3, (c.boostCharge || 0) + Math.abs(spinDeltaC) / (Math.PI * 2)); // +1 level per full round (direct accumulate; periodic activation spends it later)
@@ -1483,7 +1483,7 @@ function resetRace() {
   layoutChunks();
   steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
   driveLevel = 1; levelTimer = 0; boostEnergy = 0;
-  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; driftYawSmooth = 0; driftLatVel = 0; playerThirdTimer = 0; playerThirdUsed = false; slideCapped = false; driftHoldTimer = 0;
+  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; driftYawSmooth = 0; driftLatVel = 0; slideCapped = false; driftHoldTimer = 0;
   carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0; flightUphill = false;
   const startHeading = trackPoint(0, 0).yaw; // one shared heading for the whole grid (loop tangent at the start line)
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
@@ -1503,7 +1503,7 @@ function resetRace() {
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.boostT = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;  
     c.nextBoostIn = 1.5 + Math.random() * 2.5; c.hitCd = 0; c.braking = false; c.countedPass = false; c.ghostT = 0; c.respawnAt = 0;
     c.aggression = c.baseAggression || 1; // per-driver personality, identical in every environment
-    c.speed = 0; c.baseSpeed = speedCapacity() * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; // fixed tiers in every environment: 62 high / 52.7 medium / 43.4 medium-low
+    c.speed = 0; c.baseSpeed = speedCapacity() * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; // every car (player + all rivals) has the same 62 top speed in every environment
     resetGroupOpacity(c.group);
     refreshCarMats(c);
     if (c.glowMat) c.glowMat.opacity = 0;
@@ -1980,19 +1980,7 @@ function updateCar(dt) {
   $('offroadWarn').classList.toggle('hidden', !isOffroad);
   $('offroadDeducted').textContent = totalDeducted;
 
-  // Third-place max boost (the player is a high-tier car): sit continuously in 3rd
-  // position for 3 seconds to earn a full LV3 charge -- once per race. Leaving 3rd resets the timer.
-  {
-    const myRank = 1 + competitors.filter((o) => o.state !== 'idle' && o.dist > playerDist).length;
-    if (myRank === 3 && !playerThirdUsed) {
-      playerThirdTimer += dt;
-      if (playerThirdTimer >= 3) {
-        playerThirdUsed = true; playerThirdTimer = 0;
-        boostCharge = 3; boostEnergy = 0; maxBoostLevel = 3;
-        updateRocketGauge(true); flashDeduction('deduct-hit'); beep(880, 0.18, 'sine', 0.12);
-      }
-    } else if (myRank !== 3) playerThirdTimer = 0;
-  }
+  // NOTE: no third-place boost for the human player (owner direction) - that rule is BOTS-ONLY (see updateCompetitors).
 
   // Controlled driving charges boost: accelerating, braking, and turning all add energy.
   // README §10: shoulder penalties take priority -- driving charge must not offset the drain while off-road.
