@@ -1254,8 +1254,9 @@ function updateCompetitors(dt) {
   // Player <-> competitor collisions: the car BEHIND hits the car ahead.
   // Striker gains booster, victim loses booster (if it has any) -- and the victim
   // disappears and reappears (only ever involving the player, never rival-vs-rival).
-  // While flying or landing, overlapping a rival counts as YOU hitting it regardless
-  // of height: the rival is nudged a little further front and slowed for 2 seconds.
+  // Contact needs the cars' height bands to meet: flying OVER a rival with clear
+  // height above it is NOT a hit (it used to be, via the airborne bypass); descending
+  // onto its roof or clipping it mid-air at matching height still counts.
   competitors.forEach((c) => {
     if (c.state !== 'racing' || c.ghostT > 0 || playerGhost.ghostT > 0 || state !== 'playing') return;
     const rel = c.dist - playerDist;
@@ -1264,6 +1265,7 @@ function updateCompetitors(dt) {
     const playerAirborne = !grounded || landTimer > 0 || airTime > 0; // flying, or in the landing window
     const compAirborne = !c.grounded || (c.landTimer || 0) > 0 || (c.airTime || 0) > 0;
     const verticallyOverlapping = playerClear < 2.4 && compClear < 2.4;
+    const airContact = Math.abs(carAbsY - c.absY) < 1.6; // height bands meet (roof landing / mid-air clip), not merely airborne somewhere above
     const laneDiff = c.lanePos - playerX;
     const rivalLatVelNow = (c.prevLanePos == null || dt <= 0) ? 0 : (c.lanePos - c.prevLanePos) / dt;
     c.prevLanePos = c.lanePos;
@@ -1272,7 +1274,7 @@ function updateCompetitors(dt) {
     // made the player's own hits disappear the player. Clear rear-end approaches win, except
     // side-by-side contacts, where whoever steered into the other is the striker.
     if (Math.abs(rel) > 12 || Math.abs(laneDiff) > 4.5) c.approachStriker = null; // separated: forget the approach
-    if (!c.approachStriker && (verticallyOverlapping || playerAirborne || compAirborne) && Math.abs(rel) < 10 && Math.abs(laneDiff) < 3.6) {
+    if (!c.approachStriker && (verticallyOverlapping || airContact) && Math.abs(rel) < 10 && Math.abs(laneDiff) < 3.6) {
       const behindStriker = rel > 0.6 ? 'player' : rel < -0.6 ? 'rival' : null;
       const behindClosing = rel > 0.6 && speed > c.speed + 0.5 ? 'player' : rel < -0.6 && c.speed > speed + 0.5 ? 'rival' : null;
       const playerInto = Math.sign(playerLatVelNow) === Math.sign(laneDiff) && Math.abs(playerLatVelNow) > 1;
@@ -1289,7 +1291,7 @@ function updateCompetitors(dt) {
       else decided = speed >= c.speed ? 'player' : 'rival';
       c.approachStriker = decided;
     }
-    if (Math.abs(rel) < 5.0 && Math.abs(laneDiff) < 2.7 && (verticallyOverlapping || playerAirborne || compAirborne)) {
+    if (Math.abs(rel) < 5.0 && Math.abs(laneDiff) < 2.7 && (verticallyOverlapping || airContact)) {
       const sideDir = c.lanePos >= playerX ? 1 : -1;
       const striker = c.approachStriker || (rel < 0 ? 'rival' : 'player'); // fallback only for cars spawned already overlapping
       if (striker === 'rival') {

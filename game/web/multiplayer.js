@@ -697,9 +697,9 @@
         if (pr.cool > 0) pr.cool -= dt;
         const vertically = A.clear < 2.4 && B.clear < 2.4;
         pr._rel = +rel.toFixed(1); pr._lane = +laneDiff.toFixed(1); pr._vert = vertically ? 1 : 0; pr._air = (A.airborne || B.airborne) ? 1 : 0; pr._clrA = +A.clear.toFixed(2); pr._clrB = +B.clear.toFixed(2);
-        const eitherAir = A.airborne || B.airborne;
+        const airContact = Math.abs(A.absY - B.absY) < 1.6; // height bands must meet: flying OVER a car is not a hit (descending onto its roof is)
         if (Math.abs(rel) > 12 || Math.abs(laneDiff) > 4.5) pr.strikerSeat = -1;
-        if (pr.strikerSeat < 0 && (vertically || eitherAir) && Math.abs(rel) < 10 && Math.abs(laneDiff) < 3.6) {
+        if (pr.strikerSeat < 0 && (vertically || airContact) && Math.abs(rel) < 10 && Math.abs(laneDiff) < 3.6) {
           const speedDiff = A.speed - B.speed; // >0: A faster
           const behindClosing = rel > 0.6 && speedDiff > 2 ? aSeat : rel < -0.6 && speedDiff < -2 ? bSeat : -1;
           const behind = rel > 0.6 ? aSeat : rel < -0.6 ? bSeat : -1;
@@ -717,7 +717,7 @@
           else decided = Math.abs(speedDiff) > 2 ? (speedDiff > 0 ? aSeat : bSeat) : Math.min(aSeat, bSeat);
           pr.strikerSeat = decided;
         }
-        const overlap = Math.abs(rel) < 5.0 && Math.abs(laneDiff) < 2.7 && (vertically || eitherAir);
+        const overlap = Math.abs(rel) < 5.0 && Math.abs(laneDiff) < 2.7 && (vertically || airContact);
         if (overlap && pr.cool <= 0 && !A.ghost && !B.ghost) {
           const strikerSeat = pr.strikerSeat >= 0 ? pr.strikerSeat : (rel < 0 ? bSeat : aSeat);
           const victimSeat = strikerSeat === aSeat ? bSeat : aSeat;

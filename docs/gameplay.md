@@ -237,7 +237,7 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Flight ladder (on landing, airtime > 0.25s) | Cap = 3 if charge ≥2 and flightUphill, else 2 if charge ≥1, else 1; top up to cap (never reduce) |
 | Third-place boost | High-tier only; exactly 3rd (2 cars ahead) continuously for 3.0s → LV3 (player charge / rival activation); once per car per race; leaving 3rd resets timer |
 | Ghost / respawn | Ghost 3s · player respawns 8 units behind hit spot at 60% of 62 · rival respawns 8 behind crash/landing spot, clamped to player [−60, +105], at 55% of its tier top |
-| Hit windows | Overlap: \|Δdist\| < 5, \|Δlane\| < 2.7, both clearances < 2.4 (or either airborne) · approach zone: \|Δdist\| < 10, \|Δlane\| < 3.6, cleared beyond 12 / 4.5 |
+| Hit windows | Overlap: \|Δdist\| < 5, \|Δlane\| < 2.7, both clearances < 2.4, OR airborne with height bands meeting (|ΔabsY| < 1.6) — flying over a car with clearance above it never counts as a hit · approach zone: \|Δdist\| < 10, \|Δlane\| < 3.6, cleared beyond 12 / 4.5 |
 | Shoulder | Off-road when \|lane\| > 11.6; drain 1 level/s (fraction first); speed cap 85% of 62; no charging while off-road |
 | Camera | FOV 68 (73 boosting, 69.5 drifting), near 0.5 far 900; chase ~11.5 back / ~4.9 up along track tangent; countdown sweep = smoothstep over 2.6s from menu pose |
 | Pools | Chunks 24×40 (6 props each) · crowd 96 · skid marks 160 (spawn every 0.02s while drifting, recycled 190 behind) · clouds 14 |
