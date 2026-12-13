@@ -67,6 +67,7 @@ let gameLevel = Math.min(8, Math.max(1, parseInt(localStorage.getItem(LEVEL_KEY)
 const keys = { accel: false, brake: false, left: false, right: false };
 let steerSmooth = 0;
 let playerLatVel = 0, yawSpinVel = 0, spinAngle = 0;
+let airSpinAngle = 0; // accumulated yaw from air-drift spins in flight (folded into spinAngle on landing)
 let playerLatVelNow = 0; // actual lateral velocity this step (steering + slide), used to decide who steered into whom
 let playerThirdTimer = 0, playerThirdUsed = false; // 3s continuously in 3rd place (high tier) earns one max boost per race
 let mpMode = false; // true while a multiplayer race/lobby is active (set by multiplayer.js)
@@ -937,7 +938,7 @@ function respawnPlayer() {
   playerX = hitLaneX;
   speed = speedCapacity() * 0.6; vy = 0; grounded = true; airTime = 0;
   carAbsY = roadY(playerDist);
-  steerSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; driftYawSmooth = 0; driftLatVel = 0;
+  steerSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; driftYawSmooth = 0; driftLatVel = 0;
   camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1;
   car.rotation.set(0, 0, 0);
   resetGroupOpacity(car);
@@ -1440,7 +1441,7 @@ function resetRace() {
   layoutChunks();
   steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
   driveLevel = 1; levelTimer = 0; boostEnergy = 0;
-  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; driftYawSmooth = 0; driftLatVel = 0; playerThirdTimer = 0; playerThirdUsed = false; slideCapped = false; driftHoldTimer = 0;
+  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; driftYawSmooth = 0; driftLatVel = 0; playerThirdTimer = 0; playerThirdUsed = false; slideCapped = false; driftHoldTimer = 0;
   carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0; flightUphill = false;
   const startHeading = trackPoint(0, 0).yaw; // one shared heading for the whole grid (loop tangent at the start line)
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
@@ -1966,6 +1967,11 @@ function updateCar(dt) {
       addBoostEnergy(dt * expRate, slideCap);
     }
     if (!grounded && speed > 10) addBoostEnergy(dt * 0.1); // flight itself charges boost slowly
+    if (!grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 12) {
+      const spinDelta = -steerSmooth * 4.83 * dt; // AIR DRIFT: brake+turn in flight spins the car a full round (~1.3s per 360deg), direction follows steer
+      airSpinAngle += spinDelta;
+      addBoostEnergy(Math.abs(spinDelta) / (Math.PI * 2), 3); // boost grows with rotation: +1 level per full round
+    }
   }
   if (boostCharge < 2) slideCapped = false; // spending/losing boost below LV2 re-arms slide charging
 
@@ -2019,6 +2025,11 @@ function updateCar(dt) {
     carAbsY += vy * dt;
     if (carAbsY <= surfY) {
       carAbsY = surfY; grounded = true; landTimer = 0.3;
+      if (airSpinAngle) { // landed mid-spin: fold into spinAngle normalised to [-pi, pi]; the grounded settle below unwinds any partial turn
+        spinAngle += airSpinAngle;
+        spinAngle -= Math.round(spinAngle / (Math.PI * 2)) * Math.PI * 2;
+        airSpinAngle = 0;
+      }
       if (airTime > 0.25) { // flight boost ladder: one flight tops you to LV1; if you already hold LV1 the next tops to LV2; LV3 only from LV2 + an uphill flight; otherwise LV1 power only
         const flightCap = (boostCharge >= 2 && flightUphill) ? 3 : (boostCharge >= 1 ? 2 : 1);
         if (boostCharge + boostEnergy < flightCap) { boostCharge = flightCap; boostEnergy = 0; maxBoostLevel = Math.max(maxBoostLevel, flightCap); updateRocketGauge(true); }
@@ -2046,7 +2057,7 @@ function updateCar(dt) {
   driftYawSmooth += (driftTargetYaw - driftYawSmooth) * dampFactor(5, dt); // eases in/out instead of snapping
   const latVelProxy = steerSmooth * lateralSpeed * (grounded ? 1 : 0.75) * controlFactor + driftLatVel + playerLatVel;
   const velYaw = Math.max(-0.38, Math.min(0.38, -Math.atan2(latVelProxy, Math.max(speed, 12)))) * (isDrifting() ? 0.35 : 0.85); // nose follows the actual velocity direction in lane changes (reduced while drifting: the slide angle dominates)
-  car.rotation.y = headingNow - steerSmooth * 0.07 + velYaw + spinAngle + driftYawSmooth;
+  car.rotation.y = headingNow - steerSmooth * 0.07 + velYaw + spinAngle + driftYawSmooth + airSpinAngle;
   playerLatVelNow = dt > 0 ? (playerX - pxBefore) / dt : 0;
   dropSkidMarks(dt); // leave slide scratches while brake+turn drifting
   const spin = (speed * dt) / 0.42;
