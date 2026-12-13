@@ -35,7 +35,7 @@ Lobby ─► Captain picks world (from 2 players, room need not be full) ─► 
 - **Grid:** 2P/3P share one straight row (2P lanes 1+3, 3P captain centred lane 2). 4–6P: captain alone at back-centre (dist 0), rivals fill the front row at dist 12 centre-out (4P lanes 1–3 · 5P lanes 0,1,3,4 · 6P all five lanes).
 - **Hits:** you hit a rival (ground or air) → you gain boost, they fly tumbling off the road, vanish, and ghost-respawn behind where they land. You are hit → you lose 1 boost, fly off/disappear, and ghost-respawn just behind the hit while the attacker surges ahead boosted. Ghosted cars never collide.
 - **Slide boost:** a qualifying brake+turn drift (~0.35s) caps slide-sourced charging at LV2 total until boost is spent — in multiplayer and single-player alike.
-- **Third-place boost is bots-only:** the 3s-in-3rd LV3 rule applies to AI rivals in single-player only — it never applies to human players in any mode (and multiplayer has no AI cars).
+- **Third-place boost is bots-only:** the 3s-in-3rd LV5 rule applies to AI rivals in single-player only — it never applies to human players in any mode (and multiplayer has no AI cars).
 - **Pause:** there is none in multiplayer — ESC opens Resume/Leave only; the race keeps running for everyone.
 - **Live map:** dots are the human seats only (coloured, you ringed), travelling bottom (START) → top (FINISH) like single-player.
 

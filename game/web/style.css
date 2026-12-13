@@ -94,34 +94,49 @@ body {
 }
 @keyframes offroadBlink { from { transform: scale(1); } to { transform: scale(1.05); } }
 
-/* Live race map: right side, middle (where the rocket gauge used to be) */
+/* Live race map: ONE long horizontal bar at the top-centre on every platform (START left -> FINISH right) */
 #raceMap {
-  position: absolute; right: 3%; bottom: calc(14% + 155px); /* anchored above the rocket gauge: the two never overlap */
-  width: clamp(78px, 10vw, 108px); height: clamp(260px, 46vh, 420px);
+  position: absolute; left: 50%; transform: translateX(-50%);
+  top: calc(3% + 66px); /* under the distance/progress cluster */
+  width: min(560px, 54vw); height: 42px;
   display: flex; flex-direction: column; align-items: stretch;
-  padding: 10px 12px; border-radius: 14px;
+  padding: 5px 12px; border-radius: 14px;
   background: rgba(8, 12, 24, .48); box-shadow: 0 6px 24px rgba(0,0,0,.35);
   pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.55);
 }
-.race-map-title { display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 900; font-style: italic; font-size: clamp(.62rem, 1.4vw, .82rem); letter-spacing: .08em; color: #fff; white-space: nowrap; }
+.race-map-title { display: flex; flex-direction: row; justify-content: space-between; font-weight: 900; font-style: italic; font-size: clamp(.58rem, 1.2vw, .72rem); letter-spacing: .08em; color: #fff; white-space: nowrap; }
 #raceMapPct { color: #ffd75e; }
-.race-map-end { text-align: center; margin-top: 8px; font-size: clamp(.5rem, 1.1vw, .65rem); font-weight: 800; letter-spacing: .14em; color: rgba(255,255,255,.85); }
-.race-map-end:last-child { margin-top: 8px; }
-#raceMapTrack { position: relative; flex: 1; width: 10px; margin: 8px auto 0; border-radius: 99px; background: rgba(255,255,255,.18); }
-#raceMapFill { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; border-radius: 99px; background: linear-gradient(180deg, #533483, #00d4ff); }
+.race-map-end { position: absolute; top: 24px; margin: 0; font-size: clamp(.5rem, 1.1vw, .62rem); font-weight: 800; letter-spacing: .14em; color: rgba(255,255,255,.85); }
+.end-start { left: 12px; }
+.end-finish { right: 12px; }
+#raceMapTrack { position: relative; flex: none; width: auto; height: 8px; margin: 7px 34px 0; border-radius: 99px; background: rgba(255,255,255,.18); }
+#raceMapFill { position: absolute; left: 0; right: auto; top: 0; bottom: auto; height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, #533483, #00d4ff); }
 .race-map-dot { position: absolute; left: 50%; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%); border: 1px solid rgba(255,255,255,.75); z-index: 1; }
 .race-map-dot.player { width: 13px; height: 13px; border: 2px solid #fff; z-index: 2; box-shadow: 0 0 10px rgba(255,80,48,.9); }
 
-/* Rocket gauge: down at the bottom, just above the BOOST button */
+/* Boost FUEL gauge: vertical temperature/fuel meter on the right side (scale LV0-LV5, fills instantly) */
 #rocketGauge {
-  position: absolute; right: 3%; bottom: 14%;
+  position: absolute; right: calc(3% + 6px); bottom: 118px;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.55);
 }
-.rocket-icon { width: clamp(62px, 9vw, 96px); height: auto; filter: drop-shadow(0 6px 18px rgba(255, 42, 42, 0.25)); }
-#rocketLevelLabel { font-weight: 900; font-style: italic; font-size: clamp(0.85rem, 1.9vw, 1.15rem); letter-spacing: .05em; }
-#rocketState { font-size: clamp(0.55rem, 1.3vw, 0.7rem); font-weight: 800; letter-spacing: 0.18em; color: #ffd75e; }
-#rocketGauge.boosting .rocket-icon { filter: drop-shadow(0 0 14px rgba(255, 42, 42, 0.95)); }
+.fuel-gauge { display: flex; align-items: stretch; gap: 5px; }
+.fuel-cap { position: absolute; top: -26px; left: 50%; transform: translateX(-50%); font-size: 20px; line-height: 1; }
+.fuel-track {
+  position: relative; width: 26px; height: 190px; border-radius: 14px; overflow: hidden;
+  border: 2px solid rgba(255,255,255,.55); background: rgba(8, 12, 24, .55);
+  box-shadow: 0 6px 18px rgba(0,0,0,.4);
+}
+.fuel-track::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(to top, rgba(0,0,0,.35) 0 2px, transparent 2px 20%); }
+#boostFill {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
+  background: linear-gradient(to top, #ff2a2a, #ff8c1a 55%, #ffd75e);
+  transition: height .08s linear;
+}
+.fuel-ticks { display: flex; flex-direction: column; justify-content: space-between; padding: 2px 0; font-size: .62rem; font-weight: 800; color: #ffd75e; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+#rocketLevelLabel { font-weight: 900; font-style: italic; font-size: clamp(0.95rem, 2vw, 1.25rem); letter-spacing: .05em; }
+#rocketState { font-size: clamp(0.55rem, 1.3vw, 0.7rem); font-weight: 800; letter-spacing: 0.18em; color: #ffd75e; text-align: center; }
+#rocketGauge.boosting .fuel-track { border-color: #ffd75e; box-shadow: 0 0 18px rgba(255, 140, 26, .85); }
 #rocketGauge.deduct-hit { animation: gaugePop 0.3s ease-out; }
 #rocketGauge.shake { animation: gaugeShake 0.3s ease; }
 @keyframes gaugePop { 0% { transform: scale(1.3); } 100% { transform: scale(1); } }
@@ -342,11 +357,11 @@ body.touch-mode .boost-text { display: none; } /* phones: icon only, no BOOST wo
 body.touch-mode .boost-icon { font-size: 1.3rem; }
 body.touch-mode #touchBrake { margin-right: 76px; } /* leave the BOOST circle slot (56px + gaps) between BRAKE and ACCEL */
 body.touch-mode #rocketGauge {
-  right: calc(6px + env(safe-area-inset-right, 0px) + 64px + 10px + 28px); /* BOOST circle center */
-  translate: 50% 0; /* independent property: survives the gauge pop/shake transform animations */
-  bottom: calc(12px + 64px + env(safe-area-inset-bottom, 0px));
+  right: calc(6px + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + 76px + env(safe-area-inset-bottom, 0px));
 }
-body.touch-mode .rocket-icon { width: 44px; height: clamp(76px, 20vh, 96px); } /* elongated booster */
+body.touch-mode .fuel-track { height: 118px; width: 22px; }
+body.touch-mode #rocketState { max-width: 92px; line-height: 1.2; } /* wrap: never slides under ACCEL */
 body.touch-mode #rocketState { max-width: 92px; text-align: center; line-height: 1.2; } /* wrap: never slides under ACCEL */
 body.touch-mode #raceMap {
   left: 50%; right: auto; transform: translateX(-50%);

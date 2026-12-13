@@ -61,15 +61,11 @@
       </div>
 
       <div id="rocketGauge">
-        <svg class="rocket-icon" viewBox="0 0 24 24" preserveAspectRatio="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="rocketFill" x1="0" y1="1" x2="0" y2="0">
-              <stop id="rocketStopLow" offset="0" stop-color="#ff2a2a" stop-opacity="1"/>
-              <stop id="rocketStopHigh" offset="0" stop-color="#ff2a2a" stop-opacity="0.18"/>
-            </linearGradient>
-          </defs>
-          <path fill="url(#rocketFill)" fill-rule="evenodd" d="M12 2c3 3 4.5 7 4.5 11l3.5 4.5-4-.6-.6 4L12 19l-3.4 1.9L8 16.9l-4 .6L7.5 13C7.5 9 9 5 12 2zm0 5.2a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6z"/>
-        </svg>
+        <div class="fuel-gauge" aria-label="Boost fuel gauge">
+          <div class="fuel-cap">🚀</div>
+          <div class="fuel-track"><div id="boostFill"></div></div>
+          <div class="fuel-ticks"><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+        </div>
         <div id="rocketLevelLabel">LV 0</div>
         <div id="rocketState">CHARGE BOOST</div>
       </div>

@@ -52,11 +52,10 @@ One player car (extruded body builder, plate, headlights, boost glow), `updateCa
 **Gate:** car drives the loop seam-to-seam, HUD distance reaches 10.00 MI at 4,000 units, gauge fills visibly.
 
 ### Step 5 — Boost, drift, flight ladders
-Slow capped charging (`addBoostEnergy(amount, cap)`), slide LV2 cap after ~0.35s drift, natural inertia
+Slow capped charging (`addBoostEnergy(amount, cap)`), slide LV3 cap after ~0.35s drift (exponential rate), natural inertia
 slide (momentum factor 0.18, yaw 0.16, roll, skid marks, soft hiss, cinematic camera), flight ladder on
-landing (LV1 → LV2 if held → LV3 only from LV2 + uphill launch), shoulder drain with charging priority.
-**Gate:** scripted checks — drift 2s tops up toward LV2 and stalls there; spending re-arms; flat flight
-caps at LV1, second flat flight LV2, uphill flight from LV2 reaches LV3.
+landing ladder 1-5 (tops one above held; LV5 only from LV4 + uphill), shoulder drain with charging priority.
+**Gate:** scripted checks — drift tops up toward LV3 and stalls there; spending re-arms; flight ladder tops +1/flight to LV5 only from LV4+uphill.
 
 ### Step 6 — AI rivals, hits, recovery
 9 numbered rivals (ALL same 62 top speed as the player — no tiers), two-cars-ahead lane scoring,
@@ -91,7 +90,7 @@ captain's START RACE enabled (guests have no READY tap) → synchronized countdo
 Own-car simulation unchanged; snapshot broadcast 15 Hz; interpolation (160 ms buffer, velocity extrapolation capped 150-250 ms);
 captain-arbitrated HIT events; remote fly-off/ghost rendering; global slow-mo on any airborne human;
 no-pause ESC (Resume/Leave); finish/rank/finalize; REPORT standings panel → same-lobby rematch via its buttons.
-**Gate:** two browsers complete a full race with a resolved online hit; in single-player a bot holding 3rd for 3s earns its LV3 (the human player never does).
+**Gate:** two browsers complete a full race with a resolved online hit; in single-player a bot holding 3rd for 3s earns its activated LV5 (the human player never does).
 
 ### Phase 11 — Third-to-sixth players, disconnects, hardening
 Grids per count (captain back-centre for 4–6P), arbitration handover when the captain leaves mid-race,
@@ -105,7 +104,7 @@ single-player regression pass (hits, drift, slide cap, flight ladder, third-plac
 - [ ] `node --check game/web/game.js && node --check game/web/multiplayer.js` clean
 - [ ] Portfolio: theme persists, form markup intact, both trackers present once per tracked page
 - [ ] Game: 10-mile loop closes seamlessly; finish only at 4,000 units; HUD map goes bottom→top
-- [ ] Boost: slow visible fill; slide caps at LV2 until spent; flight ladder 1 → 2 → uphill-only 3
+- [ ] Boost LV1–LV5: instant fuel-gauge response; slide caps at LV3 until spent; flight ladder +1/flight (LV5 only from LV4+uphill); air-drift +1/round
 - [ ] Hits: initiator never becomes the victim; fly-off/ghost recovery; rear-hit −1/+2 swap
 - [ ] Multiplayer: code join, captain pick, load sync, ready gate, synced GO, replicated driving, arbitrated hits, auto-win, lobby rematch
 - [ ] Admin: `/admin/` renders, checklist persists, no tracking script on admin itself

@@ -37,7 +37,7 @@ I built this game with the help of the **OpenCode assistant** — and within jus
 
 **Phone:** rotate to landscape and hold the on-screen controls — ‹ › steering, BRAKE, 🚀 boost, ACCEL.
 
-- Boost charges slowly as you drive and drift; spend it for LV1–LV3 speed bursts. Brake + turn to drift; hit ramps to fly and top up boost.
+- Boost charges slowly as you drive and drift; spend it for LV1–LV5 speed bursts. Brake + turn to drift; hit ramps to fly and top up boost.
 - Hit a rival and they fly off; get hit and you lose boost and ghost-respawn. Stay off the shoulder — it drains boost.
 - Finish 10 miles and the **REPORT** shows the standings (1st – name, 2nd – name, …). No score.
 - **Multiplayer:** create/join a room by its big 4-digit code (2–6 players), captain picks the world and presses START RACE for everyone once loaded — no AI cars, races never pause.

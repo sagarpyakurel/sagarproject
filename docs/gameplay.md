@@ -37,7 +37,7 @@ Three different things must not be confused:
 
 1. **Environment** — the world you pick before the race (Countryside, Forest, Desert, Mountain, Snow, Tropical, Sunset City, Neon Night). It changes only colours, fog, and lighting.
 2. **Drive stage (LV1–LV3)** — your car's normal speed while driving. You start at LV1 and unlock faster stages by holding accelerate at top speed.
-3. **Boost level (LV1–LV3)** — rocket fuel. You earn it while driving and by hitting cars, then spend it all at once with SPACE.
+3. **Boost level (LV1–LV5)** — your fuel gauge. You earn it while driving and by hitting cars, then spend it all at once with SPACE.
 
 **Standing rule: speed and rules are the same in every environment.** No feature is locked by environment, and no car gets faster or slower because of where you are racing. See *Speeds are the same everywhere* below.
 
@@ -69,7 +69,7 @@ Your own normal driving speed grows in three drive stages, as fractions of the h
 
 ## Boost (rocket fuel)
 
-Boost charge is a number from 0 to LV3, plus a part-filled bar toward the next level. There are **no fuel pickups on the road** — you earn boost only by driving and by hitting cars. Passing a car gives no boost.
+Boost charge is a number from 0 to LV5, plus a part-filled bar toward the next level, shown instantly on the fuel gauge. There are **no fuel pickups on the road** — you earn boost only by driving and by hitting cars. Passing a car gives no boost.
 
 How you earn it:
 
@@ -78,10 +78,10 @@ How you earn it:
 | Hold accelerate | a tiny trickle |
 | Brake at speed | a small amount |
 | Turn hard at speed | a small amount |
-| Brake + turn slide (drift) | tops charge up to LV2 (see below) |
+| Brake + turn slide (drift) | tops charge up to LV3 (see below) |
 | Fly through the air | boost while airborne |
-| Land from a flight | tops up by ladder: to LV1; to LV2 if you already hold LV1; to LV3 only if you hold LV2 **and** the flight launched uphill |
-| Air drift (brake+turn in flight) | pure yaw spin, tyres down, straight forward momentum (no lateral steer while spinning); rate scales with speed (min 6, 0.27·speed, max 17 rad/s → fast ≈3 rounds/flight, average ≈2, slow ≈1); boost +1 level per full round (cap LV3) |
+| Land from a flight | tops up one level above what you hold (first flight → at least LV1); **LV5 only if you hold LV4 and the flight launched uphill** |
+| Air drift (brake+turn in flight) | pure yaw spin, tyres down, straight forward momentum (no lateral steer while spinning); rate scales with speed (min 6, 0.27·speed, max 17 rad/s → fast ≈3 rounds/flight, average ≈2, slow ≈1); boost +1 level per full round (cap LV5) |
 | Hit another car | see *Crashes and hits* |
 
 How you spend it — press SPACE when you have at least LV1:
@@ -91,12 +91,14 @@ How you spend it — press SPACE when you have at least LV1:
 | LV1 | ×1.25 | 2 seconds |
 | LV2 | ×1.45 | 3 seconds |
 | LV3 | ×1.65 | 5 seconds |
+| LV4 | ×1.85 | 6 seconds |
+| LV5 | ×2.05 | 8 seconds |
 
-Using boost spends **all** of it, including the part-filled bit. The rocket gauge sits at the bottom-right, just above the BOOST button: faint red at LV1, brighter at LV2, full bright red at LV3. While boosting, the gauge reads empty and the timer bar under the speedometer counts down the burst.
+Using boost spends **all** of it, including the part-filled bit. The **fuel gauge** is a vertical temperature/fuel meter on the right side (scale 0–5 with tick marks): its red-orange fill rises and falls instantly with your charge, and drains from its level to empty over the burst while boosting (the timer bar under the speedometer also counts down).
 
-- **Slide boost (exponential fill to LV2):** holding a brake + turn drift for ~0.35s qualifies the slide. The longer you hold one continuous slide, the faster boost charges — the slide rate **doubles roughly every 1.4 seconds** (capped at 2.4/s, on top of the brake/turn trickle), so a strong held slide fills toward the **LV2 cap** in about 3 seconds. While that slide-capped charge is unspent, sliding alone does not stack past LV2 — spending boost (or dropping below LV2) re-arms it. Hits can still take you to LV3.
+- **Slide boost (exponential fill to LV3):** holding a brake + turn drift for ~0.35s qualifies the slide. The longer you hold one continuous slide, the faster boost charges — the slide rate **doubles roughly every 1.4 seconds** (capped at 2.4/s, on top of the brake/turn trickle), so a strong held slide fills toward the **LV3 cap** in about 3-4 seconds. While that slide-capped charge is unspent, sliding alone does not stack past LV3 — spending boost (or dropping below LV3) re-arms it. Hits, flights, and air-drift rounds can still take you to LV5.
 
-**Third-place max boost (BOTS ONLY):** a rival that sits continuously in **3rd position** (exactly two cars ahead of it) for **3 seconds** earns a one-time activated LV3 boost. Leaving 3rd resets its timer, and each rival can earn it only **once per race**. This rule never applies to the human player (single-player or multiplayer) — your boost comes from driving, slides, flights, and hits only.
+**Third-place max boost (BOTS ONLY):** a rival that sits continuously in **3rd position** (exactly two cars ahead of it) for **3 seconds** earns a one-time activated **LV5** boost (the maximum). Leaving 3rd resets its timer, and each rival can earn it only **once per race**. This rule never applies to the human player (single-player or multiplayer) — your boost comes from driving, slides, flights, and hits only.
 
 ## Crashes and hits
 
@@ -146,11 +148,11 @@ If you drive past the outer lane onto the shoulder:
 - Ramps launch the car into the air with simple, believable flying and landing.
 - While you are airborne, the whole race slows smoothly to 0.45× — you, the rivals, physics, collisions, and timers together — then eases back to full speed on landing. The sky, plane, and sounds keep running normally.
 - The camera rises and follows your height in the air.
-- Landing from a flight pays boost by ladder: first flight tops you to LV1, a following flight with LV1 held tops you to LV2, and LV3 requires holding LV2 and launching the flight uphill — otherwise flights only ever give LV1 power.
+- Landing from a flight pays boost by ladder: each flight tops you one level above what you already hold (first flight → at least LV1), and LV5 requires holding LV4 plus an uphill launch. Air-drift rounds during the flight add on top of this.
 - **Air drift:** hold brake + turn while flying and the car spins horizontally around its vertical axis (tyres down, like a donut) while keeping its forward momentum — it does not travel in a circle. Spin rate scales with flight speed (fast flights ≈3 rounds, average ≈2, slow ≈1), and boost charges with the rotation (+1 level per full round). Land mid-spin and the car unwinds to its heading as it touches down.
 - Rivals jump the same ramps the same way — and air-drift too: a rival that is braking or changing lanes in flight spins a full round (speed-scaled, boost +1 per round), just like you. Real players’ spins also show on your screen via their synced yaw.
 
-- **Rivals boost like humans:** they charge boost from braking, turning, sliding (exponential, like yours), flight and air-drift rounds; each rival has a patience personality (greedy ones bank to LV2+ before spending), spends it to overtake, escape attackers, launch after landing, or push on the final lap, and makes lane decisions on a human reaction cadence instead of instantly. Their top speeds are unchanged (fixed tiers).
+- **Rivals boost like humans:** they charge boost from braking, turning, sliding (exponential, like yours), flight and air-drift rounds; each rival has a patience personality (greedy ones bank to LV2+ before spending), spends it to overtake, escape attackers, launch after landing, or push on the final lap, and makes lane decisions on a human reaction cadence instead of instantly. Their top speed is the same 62 as yours.
 
 ## Steering and camera
 
@@ -162,7 +164,7 @@ If you drive past the outer lane onto the shoulder:
 
 - The race finishes at exactly 10 miles (2 laps of the circular circuit). There is no crash-based game over — collisions always recover.
 - Your live position (1st–10th) is shown continuously, worked out from real race distance. Overtakes are counted for the results tally only (once per overtake) and give no points — **there is no score in this game at all**. The only result is your rank.
-- The **live race map** shows the whole race: on desktop a tall vertical bar on the right from **START (bottom)** to **FINISH (top)** anchored above the rocket gauge; on touch phones a **long horizontal bar across the top-center** from START (left) to FINISH (right) under the distance cluster. A dot for every car in its own colour (you are highlighted) travels along it with a progress fill and a percentage, updated continuously.
+- The **live race map** is one long horizontal bar across the top-center on every platform (web and phone alike), from **START (left)** to **FINISH (right)** under the distance cluster. A dot for every car in its own colour (you are highlighted) travels left→right along it with a progress fill and a percentage, updated continuously.
 - At the finish, the **REPORT** panel appears immediately: title “REPORT” plus the full standings list only — “1st – Name, 2nd – Name, …” (single-player by car, multiplayer by player name, you highlighted) — and RESTART / MAIN MENU buttons. The old detail-stat rows were removed by design; there is no score row and nothing auto-dismisses: the panel stays until you tap a button.
 - Completing a race advances the selected environment to the next one in the list (Countryside → Forest → … → Neon Night; finishing Neon Night leaves it selected), so the next START → select opens with the next world highlighted. RESTART on the results screen starts that next world immediately; MAIN MENU returns to the mode menu.
 - **Multiplayer:** in a 2-player online race, if your opponent leaves mid-race you win automatically (P1) — no need to reach the finish.
@@ -188,7 +190,7 @@ In every environment you will also find: all scenery types (trees, mountains, ro
 - Exactly 10 racing cars: you (red, plate “1”) plus 9 numbered rivals (plates 2–10) in distinct colours and body variants, all modelled large and clear. There is no other traffic.
 - All rivals have the **same top speed as you (62)** — no slow tiers (see *Speeds are the same everywhere*).
 - Grid start: two straight rows across all 5 lanes (front row of 5 rivals, back row of 4 with you at back-centre), every car aligned straight and parallel on the start line, stationary for the 3-2-1-GO countdown — the same grid in every environment.
-- Every rival gains speed quickly (acceleration 62/s, matching your top drive stage, and barely easing off in curves) so rivals keep pace with you instead of trailing off. Rivals change lanes intelligently on a human reaction cadence (scoring lanes by the **two** cars ahead and never merging into an occupied lane), follow traffic without rear-ending a rival leader, overtake, air-drift in flights, and **fight for boost like racers**: they charge from braking, turning, sliding, flight, and close-quarters hunting, bank it by personality (patient ones wait for LV2+), then spend it to overtake, escape attackers, launch on landing, burn LV3 on clear road, or push on the final lap — plus boosts gained from hits. Each driver has its own aggression/patience; top speed is identical for every car.
+- Every rival gains speed quickly (acceleration 62/s, matching your top drive stage, and barely easing off in curves) so rivals keep pace with you instead of trailing off. Rivals change lanes intelligently on a human reaction cadence (scoring lanes by the **two** cars ahead and never merging into an occupied lane), follow traffic without rear-ending a rival leader, overtake, air-drift in flights, and **fight for boost like racers**: they charge from braking, turning, sliding, flight, and close-quarters hunting, bank it by personality (patient ones wait for LV2+), then spend it to overtake, escape attackers, launch on landing, burn their banked boost (up to LV5) on clear road, or push on the final lap — plus boosts gained from hits. Each driver has its own aggression/patience; top speed is identical for every car.
 - Rivals use the same jump physics as you, and show brake lights when braking.
 
 ## Sound and pausing
@@ -227,13 +229,13 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Drive stages | 60% / 80% / 100% of 62 = 37.2 / 49.6 / 62; unlock: hold top speed ~0.7s; drop a stage below previous cap − 14 |
 | Acceleration | Player 36/50/62 by drive stage, 48 boosting · Rivals 62 up / 48 down |
 | Deceleration | Brake 90/s straight-only · brake+turn (drift entry incl. ramp-up) 14/s · **accel held through a drift floors engagement speed at 20** (arcade sustain) · accel-held above cap 55/s · coast (released) 16/s |
-| Boost tiers | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s; activation spends whole + fractional charge |
-| Charge rates (/s) | Accel 0.015 · Brake (speed>20) 0.08 · Turn (speed>15) 0.06 · Slide: EXPONENTIAL — 0.24 base doubling every ~1.4s of continuous drift (rate capped 2.4/s; total slide charging still caps at LV2 until boost is spent) · Flight 0.10 |
-| Slide cap | After ~0.35s continuous drift, slide-source charging (brake+turn+drift) fills only to total LV2 until boost is spent or charge drops below 2 |
+| Boost tiers | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s · LV4 ×1.85/6s · LV5 ×2.05/8s; activation spends whole + fractional charge |
+| Charge rates (/s) | Accel 0.015 · Brake (speed>20) 0.08 · Turn (speed>15) 0.06 · Slide: EXPONENTIAL — 0.24 base doubling every ~1.4s of continuous drift (rate capped 2.4/s; total slide charging still caps at LV3 until boost is spent) · Flight 0.10 |
+| Slide cap | After ~0.35s continuous drift, slide-source charging (brake+turn+drift) fills only to total LV3 until boost is spent or charge drops below 3 |
 | Gravity / slope | vy −= 36·dt · slope accel `slope·14·dt` · terrain cap 130% of current target |
 | Launch | grounded→airborne when above surface by >0.02 with vy > 0.5; `flightUphill = slopeNow > 0.015` at launch |
 | Flight ladder (on landing, airtime > 0.25s) | Cap = 3 if charge ≥2 and flightUphill, else 2 if charge ≥1, else 1; top up to cap (never reduce) |
-| Third-place boost | BOTS ONLY (never the human player); rival exactly 3rd (2 cars ahead) continuously for 3.0s → activated LV3; once per rival per race; leaving 3rd resets timer |
+| Third-place boost | BOTS ONLY (never the human player); rival exactly 3rd (2 cars ahead) continuously for 3.0s → activated LV5; once per rival per race; leaving 3rd resets timer |
 | Ghost / respawn | Ghost 3s · player respawns 8 units behind hit spot at 60% of 62 · rival respawns 8 behind crash/landing spot, clamped to player [−60, +105], at 55% of its tier top |
 | Hit windows | Overlap: \|Δdist\| < 5, \|Δlane\| < 2.7, both clearances < 2.4, OR airborne with height bands meeting (|ΔabsY| < 1.6) — flying over a car with clearance above it never counts as a hit · approach zone: \|Δdist\| < 10, \|Δlane\| < 3.6, cleared beyond 12 / 4.5 |
 | Shoulder | Off-road when \|lane\| > 11.6; drain 1 level/s (fraction first); speed cap 85% of 62; no charging while off-road |

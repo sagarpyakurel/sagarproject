@@ -16,8 +16,8 @@ const LEVEL_RATES = [0, 36, 50, 62];       // acceleration rate per speed level 
 function speedCapacity() { return 62; } // FIXED top speed for EVERY car (player + all rivals) in EVERY environment -- speed never depends on the selected world or the car
 const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // player drive stages: 60% / 80% / 100% of the fixed 62 top speed
 function levelTop(dl) { return speedCapacity() * (LEVEL_FRACTIONS[dl] || 1); }
-const BOOST_MUL = [0, 1.25, 1.45, 1.65];   // boost multipliers for rocket levels 1..3 (controllable, not extreme)
-const BOOST_TIME = [0, 2, 3, 5];           // seconds per boost level
+const BOOST_MUL = [0, 1.25, 1.45, 1.65, 1.85, 2.05];   // boost multipliers for levels 1..5 (controllable, not extreme)
+const BOOST_TIME = [0, 2, 3, 5, 6, 8];           // seconds per boost level 1..5
 const SOUND_KEY = 'extremeBoostRacingSound';
 const NAME_KEY = 'extremeBoostRacingName';
 const LEVEL_KEY = 'extremeBoostRacingLevel';
@@ -73,7 +73,7 @@ let mpMode = false; // true while a multiplayer race/lobby is active (set by mul
 let mpHumanCount = 0;
 const MP_SEAT_COLORS = [0xff5030, 0x2f7de1, 0xf4d03f, 0x28b463, 0xaf7ac5, 0xf39c12]; // seats: 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange
 let mpFly = null; // local fly-off state when an MP opponent hits you (see startPlayerFlyOff)
-let slideCapped = false, driftHoldTimer = 0; // slide LV2 cap: slide-source charging fills only to LV2 until boost is spent
+let slideCapped = false, driftHoldTimer = 0; // slide LV3 cap: slide-source charging fills only to LV3 until boost is spent (was LV2 of 3, now LV3 of 5)
 let flightUphill = false; // was this flight launched off an uphill? (flight boost ladder, set at take-off)
 let driftYawSmooth = 0; // smoothed visual slide yaw while brake+turn drifting
 let driftLatVel = 0; // inertia: sideways slide momentum (builds in a drift, decays after release)
@@ -139,7 +139,7 @@ function roadCenterX(d) { return trackPoint(d, 0).x; } // kept for any legacy sl
 function zoneAt(d) {
   return gameLevel - 1; // the whole 4-mile race stays in the selected level's environment
 }
-function boostLevelForCharge(p) { return Math.max(1, Math.min(3, p || 0)); }
+function boostLevelForCharge(p) { return Math.max(1, Math.min(5, p || 0)); }
 function dampFactor(rate, dt) { return 1 - Math.exp(-rate * dt); } // smooth, frame-rate independent easing
 function seededRand(seed) {
   let s = seed >>> 0 || 1;
@@ -876,7 +876,7 @@ function vehAheadInfo(c, laneXPos) {
 // Rival hits the player: rival gains a second-level boost (+2, activates LV2+), player loses one boost.
 // Rival hits rival: striker gains one full boost level; the victim does NOT lose its boost charge.
 function gainPlayerBoost() {
-  boostCharge = Math.min(3, boostCharge + 1);
+  boostCharge = Math.min(5, boostCharge + 1);
   maxBoostLevel = Math.max(maxBoostLevel, boostCharge);
   updateRocketGauge(true);
   flashDeduction('deduct-hit');
@@ -891,14 +891,14 @@ function losePlayerBoost() {
 }
 function activateCompetitorBoost(c) {
   if ((c.boostCharge || 0) <= 0 || c.boostT > 0) return;
-  const lvl = Math.max(1, Math.min(3, Math.floor(c.boostCharge || 0))); // FLOOR: bot charge is fractional now (driving trickle/air-drift) - a fractional index made BOOST_TIME[lvl] undefined and NaN-poisoned the car
+  const lvl = Math.max(1, Math.min(5, Math.floor(c.boostCharge || 0))); // FLOOR: bot charge is fractional now (driving trickle/air-drift) - a fractional index made BOOST_TIME[lvl] undefined and NaN-poisoned the car
   c.boostCharge = 0; // like the player: activating spends the whole charge
   c.boostT = BOOST_TIME[lvl];
   c.boostMul = BOOST_MUL[lvl]; // same boost multipliers as the player
   c.speed = Math.min((c.speed || 0) + 10, (c.baseSpeed || speedCapacity()) * c.boostMul); // visible surge kick // boost multiplies this car's own tier top speed
 }
 function gainBoostCompetitor(c, amount) {
-  c.boostCharge = Math.min(3, (c.boostCharge || 0) + (amount || 1));
+  c.boostCharge = Math.min(5, (c.boostCharge || 0) + (amount || 1));
   activateCompetitorBoost(c); // surge away boosted right away
 }
 // Rival victims do NOT lose boost charge (README §5): no lose helper needed any more.
@@ -1143,22 +1143,22 @@ function updateCompetitors(dt) {
     const curveDiffC = Math.atan2(Math.sin(trackPoint(c.dist + 40, 0).yaw - trackPoint(c.dist, 0).yaw), Math.cos(trackPoint(c.dist + 40, 0).yaw - trackPoint(c.dist, 0).yaw));
     target *= 1 - Math.min(0.12, Math.abs(curveDiffC) * 0.5); // ease off only slightly for sharp upcoming curves (was up to -28%: rivals looked slow)
 
-    if (c.boostT > 0) { c.boostT -= dt; target *= (c.boostMul || BOOST_MUL[3]); } // same boost multipliers as the player
+    if (c.boostT > 0) { c.boostT -= dt; target *= (c.boostMul || BOOST_MUL[3]); } // same boost multipliers as the player (fallback mid-tier if mul missing)
     // --- Human-like boost: charge from driving (brake/turn/slide/flight, mirroring the player), bank it, spend with intent ---
     if (c.boostGreed == null) { c.boostGreed = 0.3 + Math.random() * 0.7; c.boostThinkT = Math.random() * 0.3; c.botDriftT = 0; }
     {
       const laneDeltaPre = LANE_X[c.laneIdx] - c.lanePos;
       const hardTurn = Math.abs(laneDeltaPre) > 1.5;
-      if (c.braking && c.speed > 20) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.08); // braking charges
-      if (hardTurn && c.speed > 15) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.1); // turning charges
+      if (c.braking && c.speed > 20) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.08); // braking charges
+      if (hardTurn && c.speed > 15) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.1); // turning charges
       if (c.grounded && c.braking && hardTurn && c.speed > 12) { // slide charging while boxed-in lane-changing behind traffic, exponential like the player's
         c.botDriftT = (c.botDriftT || 0) + dt;
-        c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * Math.min(2.4, 0.24 * Math.pow(2, c.botDriftT / 1.4)));
+        c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * Math.min(2.4, 0.24 * Math.pow(2, c.botDriftT / 1.4)));
       } else c.botDriftT = 0;
-      if (!c.grounded && c.speed > 10) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.1); // flight trickle (air-drift rounds add on top in the airborne branch)
-      if (c.grounded && c.speed > c.baseSpeed * 0.92) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.075); // committed racing pace banks boost steadily
-      if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.05); // attacking the car ahead: hunting charges boost
-      if (own.gap < 25 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.09); // nose-to-tail fighting: close-quarters hunting charges boost faster (fight for the booster)
+      if (!c.grounded && c.speed > 10) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.1); // flight trickle (air-drift rounds add on top in the airborne branch)
+      if (c.grounded && c.speed > c.baseSpeed * 0.92) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.075); // committed racing pace banks boost steadily
+      if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.05); // attacking the car ahead: hunting charges boost
+      if (own.gap < 25 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.09); // nose-to-tail fighting: close-quarters hunting charges boost faster (fight for the booster)
     }
     c.boostThinkT -= dt; // spend decisions on a staggered human cadence
     if (c.boostThinkT <= 0) {
@@ -1189,7 +1189,7 @@ function updateCompetitors(dt) {
         c.thirdTimer += dt;
         if (c.thirdTimer >= 3) {
           c.thirdBoostUsed = true; c.thirdTimer = 0;
-          c.boostCharge = 0; c.boostT = BOOST_TIME[3]; c.boostMul = BOOST_MUL[3];
+          c.boostCharge = 0; c.boostT = BOOST_TIME[5]; c.boostMul = BOOST_MUL[5]; // third-place bots earn the MAX boost (LV5)
           c.speed = Math.min(c.speed + 6, c.baseSpeed * c.boostMul);
         }
       } else if (rnk !== 3) c.thirdTimer = 0;
@@ -1212,7 +1212,7 @@ function updateCompetitors(dt) {
     if (c.landTimer > 0) c.landTimer -= dt;
     const slopeBackC = (roadY(c.dist) - roadY(c.dist - 5)) / 5;
     if (c.grounded) {
-      const capC = c.baseSpeed * (c.boostT > 0 ? (c.boostMul || BOOST_MUL[3]) : 1) * 1.3;
+      const capC = c.baseSpeed * (c.boostT > 0 ? (c.boostMul || BOOST_MUL[3]) : 1) * 1.3; // fallback mid-tier mul if unset
       c.speed = Math.max(0, Math.min(capC, c.speed - slopeBackC * 14 * dt));
     }
     const prevDistC = c.dist;
@@ -1234,7 +1234,7 @@ function updateCompetitors(dt) {
         const intenC = Math.max(0.55, Math.min(1, Math.abs(laneDelta) / 3)); // straight flights still spin at >=55% (showboat rounds), lane-change flights full rate
         const spinDeltaC = -dirC * intenC * spinRateC * dt;
         c.airSpinAngle = (c.airSpinAngle || 0) + spinDeltaC;
-        c.boostCharge = Math.min(3, (c.boostCharge || 0) + Math.abs(spinDeltaC) / (Math.PI * 2)); // +1 level per full round (direct accumulate; periodic activation spends it later)
+        c.boostCharge = Math.min(5, (c.boostCharge || 0) + Math.abs(spinDeltaC) / (Math.PI * 2)); // +1 level per full round (direct accumulate; periodic activation spends it later)
       }
       const surfC = roadY(c.dist);
       if (c.absY <= surfC) {
@@ -1830,23 +1830,18 @@ function applyZone(idx) {
 // ---------- HUD ----------
 let lastGaugeKey = '';
 function updateRocketGauge(force) {
-  const lvl = Math.max(0, Math.min(3, boostCharge));
-  const key = lvl + '|' + (boostActive ? boostLevelActive : 0) + '|' + Math.round(boostEnergy * 100); // fine steps: the fill visibly creeps up
+  const lvl = Math.max(0, Math.min(5, boostCharge));
+  const key = lvl + '|' + (boostActive ? boostLevelActive : 0) + '|' + Math.round(boostEnergy * 100) + '|' + (boostActive ? Math.round((boostTimeLeft || 0) * 20) : 0); // fine steps: meter reacts instantly
   if (!force && key === lastGaugeKey) return;
   lastGaugeKey = key;
-  // Big rocket fills with red from the bottom as boost charges (0..3 levels)
-  const totalBoost = boostActive ? 0 : Math.min(3, boostCharge + boostEnergy); // fuel gauge reads empty while boosting (tier + timer shown separately)
-  const fill = Math.max(0, Math.min(1, totalBoost / 3));
-  const lo = $('rocketStopLow'), hi = $('rocketStopHigh');
-  if (lo) lo.setAttribute('offset', fill.toFixed(3));
-  if (hi) hi.setAttribute('offset', fill.toFixed(3));
-  const heldLvl = boostActive ? 0 : lvl; // fuel is spent while boosting
-  if (lo) lo.setAttribute('stop-opacity', heldLvl >= 3 ? 1 : heldLvl === 2 ? 0.72 : heldLvl === 1 ? 0.45 : 0.35);
-  if (hi) hi.setAttribute('stop-opacity', heldLvl >= 3 ? 0.35 : heldLvl === 2 ? 0.22 : 0.14);
-  const rocketIcon = document.querySelector('#rocketGauge .rocket-icon');
-  if (rocketIcon) rocketIcon.style.filter = boostActive ? '' : `drop-shadow(0 6px 18px rgba(255, 42, 42, ${(0.25 + 0.75 * fill).toFixed(2)}))`; // glow grows as charge builds
+  // Fuel/temperature meter (LV0-LV5): banks fill rise instantly with charge; while boosting the fuel drains with the timer.
+  let total = 0;
+  if (boostActive && boostLevelActive > 0) total = boostLevelActive * Math.max(0, Math.min(1, (boostTimeLeft || 0) / (BOOST_TIME[boostLevelActive] || 1)));
+  else total = Math.min(5, boostCharge + boostEnergy);
+  const fillEl = $('boostFill');
+  if (fillEl) fillEl.style.height = (Math.max(0, Math.min(1, total / 5)) * 100).toFixed(1) + '%';
   $('rocketLevelLabel').textContent = 'LV ' + (boostActive ? boostLevelActive : lvl);
-  $('rocketState').textContent = boostActive ? 'BOOSTING!' : (lvl > 0 ? 'READY - SPACE' : 'CHARGE BOOST');
+  $('rocketState').textContent = boostActive ? 'BOOSTING!' : (lvl > 0 ? 'READY' : 'CHARGE BOOST');
   $('rocketGauge').classList.toggle('boosting', boostActive);
   boostBtn.disabled = boostActive || boostCharge <= 0;
 }
@@ -1878,7 +1873,7 @@ function updateRaceMap() {
   if (mpMode) raceMarkers.forEach((m, i) => { if (i < raceMarkers.length - 1) m.el.style.display = i < mpHumanCount - 1 ? '' : 'none'; }); // humans only
   const fill = $('raceMapFill');
   const pct = Math.max(0, Math.min(100, (playerDist / TOTAL_DIST) * 100));
-  const horiz = document.body.classList.contains('touch-mode'); // phones: long horizontal map across the top (START left -> FINISH right); desktop keeps the vertical map
+  const horiz = true; // ONE map everywhere: long horizontal bar at the top, START left -> FINISH right (desktop included, per owner direction)
   if (fill) { if (horiz) { fill.style.width = pct.toFixed(1) + '%'; fill.style.height = '100%'; } else { fill.style.height = pct.toFixed(1) + '%'; fill.style.width = ''; } }
   const pctEl = $('raceMapPct');
   if (pctEl) pctEl.textContent = Math.round(pct) + '%';
@@ -1920,9 +1915,9 @@ const clock = new THREE.Clock();
 const camTargetFov = { v: 68 };
 
 function addBoostEnergy(amount, cap) {
-  // Slow, steady charging. cap (default 3) limits the TOTAL charge+fraction this source may
+  // Slow, steady charging. cap (default 5) limits the TOTAL charge+fraction this source may
   // reach; if already at/above the cap (e.g. charge from hits) nothing is taken away.
-  const lim = cap == null ? 3 : cap;
+  const lim = cap == null ? 5 : cap;
   const current = boostCharge + boostEnergy;
   if (current >= lim) return;
   const total = Math.min(lim, current + amount);
@@ -1988,9 +1983,9 @@ function updateCar(dt) {
     if (keys.accel) addBoostEnergy(dt * 0.015); // plain accelerating only trickles boost
     if (isDrifting()) {
       driftHoldTimer += dt;
-      if (driftHoldTimer >= 0.35) slideCapped = true; // qualifying slide: slide-source charging is capped at LV2 until boost is spent
+      if (driftHoldTimer >= 0.35) slideCapped = true; // qualifying slide: slide-source charging is capped at LV3 until boost is spent
     } else driftHoldTimer = 0;
-    const slideCap = slideCapped ? 2 : 3; // sliding can fill to LV2 max until boost is spent; hits/other sources can still reach LV3
+    const slideCap = slideCapped ? 3 : 5; // sliding can fill to LV3 max until boost is spent; hits/flights/air-drift rounds can still reach LV5
     if (keys.brake && speed > 20) addBoostEnergy(dt * 0.08, slideCap);
     if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostEnergy(dt * 0.06, slideCap);
     if (isDrifting()) {
@@ -2002,10 +1997,10 @@ function updateCar(dt) {
       const spinRate = Math.min(17, Math.max(6, speed * 0.27)); // rad/s, scales with flight speed: fast flights ~3 rounds, average ~2, slow ~1
       const spinDelta = -steerSmooth * spinRate * dt; // AIR DRIFT: pure yaw spin (tyres stay down), direction follows steer; forward momentum unchanged
       airSpinAngle += spinDelta;
-      addBoostEnergy(Math.abs(spinDelta) / (Math.PI * 2), 3); // boost grows with rotation: +1 level per full round
+      addBoostEnergy(Math.abs(spinDelta) / (Math.PI * 2), 5); // boost grows with rotation: +1 level per full round (cap LV5)
     }
   }
-  if (boostCharge < 2) slideCapped = false; // spending/losing boost below LV2 re-arms slide charging
+  if (boostCharge < 3) slideCapped = false; // spending/losing boost below LV3 re-arms slide charging
 
   // Three-level acceleration: hold the accelerator at the cap to step up a level
   if (keys.accel && driveLevel < 3 && speed >= levelTop(driveLevel) - 3) {
@@ -2064,7 +2059,7 @@ function updateCar(dt) {
         airSpinAngle = 0;
       }
       if (airTime > 0.25) { // flight boost ladder: one flight tops you to LV1; if you already hold LV1 the next tops to LV2; LV3 only from LV2 + an uphill flight; otherwise LV1 power only
-        const flightCap = (boostCharge >= 2 && flightUphill) ? 3 : (boostCharge >= 1 ? 2 : 1);
+        const flightCap = boostCharge >= 4 ? (flightUphill ? 5 : 4) : boostCharge + 1; // ladder 1-5: a flight tops you one level above held (min LV1); LV5 only from LV4 + uphill launch
         if (boostCharge + boostEnergy < flightCap) { boostCharge = flightCap; boostEnergy = 0; maxBoostLevel = Math.max(maxBoostLevel, flightCap); updateRocketGauge(true); }
       }
       flightUphill = false;
