@@ -170,11 +170,7 @@ body {
 .mp-wrap { grid-column: 1 / -1; }
 .mp-wrap .btn { width: 100%; }
 #mpMultiBtn::after { content: " \25BE"; font-size: .8em; }
-.mp-submenu { display: none; grid-template-columns: 1fr 1fr; gap: .7rem; margin-top: .7rem; }
-.mp-wrap.open .mp-submenu { display: grid; }
-@media (hover: hover) and (pointer: fine) {
-  .mp-wrap:hover .mp-submenu, .mp-wrap:focus-within .mp-submenu { display: grid; }
-}
+.mp-submenu { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; margin-top: .85rem; } /* always expanded (hover look kept permanently), clear space under MULTIPLAYER */
 #mpMenuError { grid-column: 1 / -1; margin: 0; min-height: 1.2em; }
 .racer-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: .8rem; }
 .racer-row .best-score { margin-top: 0; }
@@ -423,6 +419,6 @@ body.touch-mode #offroadWarn { bottom: calc(12px + 72px + 52px + env(safe-area-i
 body.touch-mode .main-menu-btns { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; width: 100%; margin-top: .6rem; }
 body.touch-mode .main-menu-btns .btn { width: 100%; min-width: 0; padding: 10px 8px; font-size: .88rem; }
 body.touch-mode .main-menu-btns .btn-start { grid-column: 1 / -1; padding: 12px 8px; font-size: 1.02rem; }
-body.touch-mode .mp-submenu { gap: .45rem; margin-top: .45rem; }
+body.touch-mode .mp-submenu { gap: .45rem; margin-top: .55rem; }
 body.touch-mode .racer-row { margin-top: .4rem; }
 body.touch-mode #menuRacer { font-size: 1.05rem; padding: 8px 18px; }

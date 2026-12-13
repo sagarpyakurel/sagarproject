@@ -6,7 +6,7 @@ This document describes the shipped system — architecture, protocol, and rules
 ## How it works for players
 
 ```text
-Main menu ─► MULTIPLAYER (hover/tap reveals CREATE GROUP / JOIN GROUP) ─► CREATE GROUP opens the lobby instantly (no size picker; internal cap 6 seats, short 4-digit numeric code shown big, 100-second join window counting down in the lobby)
+Main menu ─► MULTIPLAYER with CREATE GROUP / JOIN GROUP always shown beneath it ─► CREATE GROUP opens the lobby instantly (no size picker; internal cap 6 seats, short 4-digit numeric code shown big, 100-second join window counting down in the lobby)
 Join:       JOIN ROOM + code ───────────────────────────────────► lobby
 Lobby ─► Captain picks world (from 2 players, room need not be full) ─► everyone loads ─► captain presses START RACE ─► synced countdown (guests never ready up)
       ─► synchronized 3-2-1-GO ─► race (humans only, no AI cars)
