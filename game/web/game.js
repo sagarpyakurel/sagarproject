@@ -1910,7 +1910,8 @@ function updateCar(dt) {
   steerSmooth += (steerTarget - steerSmooth) * dampFactor(steerRate, dt);
   const lateralSpeed = Math.min(27, 10 + speed * 0.13) * (boostActive ? 0.85 : 1); // freer lateral movement (was 9 + speed*0.1, boost x0.8)
   const controlFactor = 1 - Math.min(0.7, Math.abs(yawSpinVel) * 0.18); // spinning out: steering authority drops until recovered
-  playerX += steerSmooth * lateralSpeed * (grounded ? 1 : 0.75) * controlFactor * dt; // more steering authority in the air too
+  const airDriftingNow = !grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 12; // air-drift spin (see charge block)
+  playerX += steerSmooth * lateralSpeed * (grounded ? 1 : (airDriftingNow ? 0 : 0.75)) * controlFactor * dt; // while air-drifting the car keeps its forward momentum only - the spin adds no sideways/circular travel // more steering authority in the air too
   playerX += playerLatVel * dt;
   if (isDrifting()) {
     const slideTargetVel = steerSmooth * speed * 0.18; // momentum builds gently toward the turn direction (left turn -> slide left)
@@ -1967,8 +1968,9 @@ function updateCar(dt) {
       addBoostEnergy(dt * expRate, slideCap);
     }
     if (!grounded && speed > 10) addBoostEnergy(dt * 0.1); // flight itself charges boost slowly
-    if (!grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 12) {
-      const spinDelta = -steerSmooth * 4.83 * dt; // AIR DRIFT: brake+turn in flight spins the car a full round (~1.3s per 360deg), direction follows steer
+    if (airDriftingNow) {
+      const spinRate = Math.min(17, Math.max(6, speed * 0.27)); // rad/s, scales with flight speed: fast flights ~3 rounds, average ~2, slow ~1
+      const spinDelta = -steerSmooth * spinRate * dt; // AIR DRIFT: pure yaw spin (tyres stay down), direction follows steer; forward momentum unchanged
       airSpinAngle += spinDelta;
       addBoostEnergy(Math.abs(spinDelta) / (Math.PI * 2), 3); // boost grows with rotation: +1 level per full round
     }

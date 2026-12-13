@@ -89,7 +89,7 @@ How you earn it:
 | Brake + turn slide (drift) | tops charge up to LV2 (see below) |
 | Fly through the air | boost while airborne |
 | Land from a flight | tops up by ladder: to LV1; to LV2 if you already hold LV1; to LV3 only if you hold LV2 **and** the flight launched uphill |
-| Air drift (brake+turn in flight) | car spins a full 360° round (direction follows steer); boost grows with rotation — **+1 level per full round** (cap LV3) |
+| Air drift (brake+turn in flight) | pure yaw spin, tyres down, straight forward momentum (no lateral steer while spinning); rate scales with speed (min 6, 0.27·speed, max 17 rad/s → fast ≈3 rounds/flight, average ≈2, slow ≈1); boost +1 level per full round (cap LV3) |
 | Hit another car | see *Crashes and hits* |
 
 How you spend it — press SPACE when you have at least LV1:
@@ -155,7 +155,7 @@ If you drive past the outer lane onto the shoulder:
 - While you are airborne, the whole race slows smoothly to 0.45× — you, the rivals, physics, collisions, and timers together — then eases back to full speed on landing. The sky, plane, and sounds keep running normally.
 - The camera rises and follows your height in the air.
 - Landing from a flight pays boost by ladder: first flight tops you to LV1, a following flight with LV1 held tops you to LV2, and LV3 requires holding LV2 and launching the flight uphill — otherwise flights only ever give LV1 power.
-- **Air drift:** hold brake + turn while flying and the car spins a full round in the air (~1.3s per 360°); boost charges with the rotation (+1 level per full round). Land mid-spin and the car unwinds to its heading as it touches down.
+- **Air drift:** hold brake + turn while flying and the car spins horizontally around its vertical axis (tyres down, like a donut) while keeping its forward momentum — it does not travel in a circle. Spin rate scales with flight speed (fast flights ≈3 rounds, average ≈2, slow ≈1), and boost charges with the rotation (+1 level per full round). Land mid-spin and the car unwinds to its heading as it touches down.
 - Rivals jump the same ramps the same way.
 
 ## Steering and camera
