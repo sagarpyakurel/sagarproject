@@ -892,7 +892,7 @@ function losePlayerBoost() {
 }
 function activateCompetitorBoost(c) {
   if ((c.boostCharge || 0) <= 0 || c.boostT > 0) return;
-  const lvl = Math.max(1, Math.min(3, c.boostCharge));
+  const lvl = Math.max(1, Math.min(3, Math.floor(c.boostCharge || 0))); // FLOOR: bot charge is fractional now (driving trickle/air-drift) - a fractional index made BOOST_TIME[lvl] undefined and NaN-poisoned the car
   c.boostCharge = 0; // like the player: activating spends the whole charge
   c.boostT = BOOST_TIME[lvl];
   c.boostMul = BOOST_MUL[lvl]; // same boost multipliers as the player
@@ -1121,9 +1121,11 @@ function updateCompetitors(dt) {
 
     if (c.state !== 'racing') return;
 
-    // --- AI: pick a lane with room, then drive it smoothly ---
+    // --- AI: pick a lane with room, then drive it smoothly (on a human reaction cadence, not every frame) ---
     const own = vehAheadInfo(c, c.lanePos);
-    if (own.gap < 30 && !(own.leaderIsPlayer && speed < speedCapacity() * 0.65)) { // boxed in behind a slow player: hold the line and rear-end it (README §5.3); otherwise lane-change to overtake
+    c.laneThinkT = c.laneThinkT == null ? Math.random() * 0.3 : c.laneThinkT - dt;
+    if (c.laneThinkT <= 0 && own.gap < 30 && !(own.leaderIsPlayer && speed < speedCapacity() * 0.65)) { // boxed in behind a slow player: hold the line and rear-end it (README §5.3); otherwise lane-change to overtake
+      c.laneThinkT = 0.22 + Math.random() * 0.18;
       let bestLane = c.laneIdx, bestGap = own.gap - Math.max(0, 18 - (own.gap2 || Infinity)) * 0.5; // lane score weighs BOTH cars ahead
       [-1, 1, -2, 2].forEach((off) => {
         const nl = c.laneIdx + off;
@@ -1143,11 +1145,39 @@ function updateCompetitors(dt) {
     target *= 1 - Math.min(0.12, Math.abs(curveDiffC) * 0.5); // ease off only slightly for sharp upcoming curves (was up to -28%: rivals looked slow)
 
     if (c.boostT > 0) { c.boostT -= dt; target *= (c.boostMul || BOOST_MUL[3]); } // same boost multipliers as the player
-    c.nextBoostIn -= dt;
-    if (c.nextBoostIn <= 0) {
-      c.nextBoostIn = 1.8 + Math.random() * 2.2 - (c.skill - 0.82) * 4; // frequent fuel charge (skill only affects how often, never top speed)
-      c.boostCharge = Math.min(3, (c.boostCharge || 0) + 1);
-      if ((own.gap < 45 && own.gap > 6) || !c.grounded || c.speed < c.baseSpeed * 0.85) activateCompetitorBoost(c); // eager: traffic ahead, airborne, or simply below top speed
+    // --- Human-like boost: charge from driving (brake/turn/slide/flight, mirroring the player), bank it, spend with intent ---
+    if (c.boostGreed == null) { c.boostGreed = 0.3 + Math.random() * 0.7; c.boostThinkT = Math.random() * 0.3; c.botDriftT = 0; }
+    {
+      const laneDeltaPre = LANE_X[c.laneIdx] - c.lanePos;
+      const hardTurn = Math.abs(laneDeltaPre) > 1.5;
+      if (c.braking && c.speed > 20) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.08); // braking charges
+      if (hardTurn && c.speed > 15) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.1); // turning charges
+      if (c.grounded && c.braking && hardTurn && c.speed > 12) { // slide charging while boxed-in lane-changing behind traffic, exponential like the player's
+        c.botDriftT = (c.botDriftT || 0) + dt;
+        c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * Math.min(2.4, 0.24 * Math.pow(2, c.botDriftT / 1.4)));
+      } else c.botDriftT = 0;
+      if (!c.grounded && c.speed > 10) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.1); // flight trickle (air-drift rounds add on top in the airborne branch)
+      if (c.grounded && c.speed > c.baseSpeed * 0.92) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.075); // committed racing pace banks boost steadily
+      if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(3, (c.boostCharge || 0) + dt * 0.05); // attacking the car ahead: hunting charges boost
+    }
+    c.boostThinkT -= dt; // spend decisions on a staggered human cadence
+    if (c.boostThinkT <= 0) {
+      c.boostThinkT = 0.2 + Math.random() * 0.15;
+      const chargeC = c.boostCharge || 0;
+      if (c.boostT <= 0 && chargeC >= 1 && c.grounded) { // humans bank boost in the air and spend it on touchdown
+        const clearAhead = own.gap > 14;
+        const overtake = own.gap < 42 && own.gap > 7;
+        const justLanded = (c.landTimer || 0) > 0;
+        const chasingPlayer = c.dist < playerDist && (playerDist - c.dist) < 60;
+        const threatened = competitors.some((o) => o !== c && o.state === 'racing' && o.dist < c.dist && (c.dist - o.dist) < 11 && o.speed > c.speed + 2)
+          || (playerDist < c.dist && (c.dist - playerDist) < 11 && speed > c.speed + 2);
+        const holdFor = c.boostGreed > 0.66 ? 2 : 1; // patient bots bank to LV2+ before spending (unless escaping)
+        const finalPush = playerDist > LAP_DIST && chargeC >= 2 && clearAhead;
+        if (threatened || justLanded || finalPush || (clearAhead && chargeC >= 3) || (overtake && chargeC >= holdFor) || (chasingPlayer && clearAhead && chargeC >= holdFor)) {
+          activateCompetitorBoost(c);
+          c.laneThinkT = 0; // commit to the pass: re-evaluate lane immediately
+        }
+      }
     }
     if (c.glowMat) c.glowMat.opacity += ((c.boostT > 0 ? 0.55 : 0) - c.glowMat.opacity) * dampFactor(8, dt);
 

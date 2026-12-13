@@ -158,6 +158,8 @@ If you drive past the outer lane onto the shoulder:
 - **Air drift:** hold brake + turn while flying and the car spins horizontally around its vertical axis (tyres down, like a donut) while keeping its forward momentum — it does not travel in a circle. Spin rate scales with flight speed (fast flights ≈3 rounds, average ≈2, slow ≈1), and boost charges with the rotation (+1 level per full round). Land mid-spin and the car unwinds to its heading as it touches down.
 - Rivals jump the same ramps the same way — and air-drift too: a rival that is braking or changing lanes in flight spins a full round (speed-scaled, boost +1 per round), just like you. Real players’ spins also show on your screen via their synced yaw.
 
+- **Rivals boost like humans:** they charge boost from braking, turning, sliding (exponential, like yours), flight and air-drift rounds; each rival has a patience personality (greedy ones bank to LV2+ before spending), spends it to overtake, escape attackers, launch after landing, or push on the final lap, and makes lane decisions on a human reaction cadence instead of instantly. Their top speeds are unchanged (fixed tiers).
+
 ## Steering and camera
 
 - Steering is smoothed and speed-sensitive: quick and light when slow, calmer at high speed, so boost stays controllable. Steering authority drops while airborne and while spinning out from a hit, then recovers smoothly.
