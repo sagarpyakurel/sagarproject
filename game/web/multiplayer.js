@@ -628,6 +628,11 @@
         snap = b;
       } else return;
       c.dist = snap.dist; c.lanePos = snap.lane; c.speed = snap.speed; c.absY = snap.absY;
+      const laneVelEst = dt > 0 && c._prevSnapLane != null ? (snap.lane - c._prevSnapLane) / dt : 0;
+      c._prevSnapLane = snap.lane;
+      const steerTargetVis = Math.max(-1, Math.min(1, laneVelEst / 14));
+      c._steerVis = (c._steerVis || 0) + (steerTargetVis - (c._steerVis || 0)) * dampFactor(8, dt);
+      if (c.wheels && c.wheels[0]) { c.wheels[0].rotation.y = c._steerVis * 0.45; c.wheels[1].rotation.y = c._steerVis * 0.45; } // remote front wheels follow lane-change rate
       c.grounded = !snap.airborne;
       const tpSnap = trackPoint(snap.dist, snap.lane);
       c.group.position.set(tpSnap.x, snap.absY, tpSnap.z);

@@ -1171,8 +1171,8 @@ function updateCompetitors(dt) {
     c.tailMat.emissiveIntensity = c.braking ? 4.2 : 1.3;
 
     const laneDelta = LANE_X[c.laneIdx] - c.lanePos;
-    const latCapC = 9 * dt * (c.grounded ? 1 : 0.55);
-    c.lanePos += Math.max(-latCapC, Math.min(latCapC, laneDelta * dt * 3.5));
+    const latCapC = 13 * dt * (c.grounded ? 1 : 0.7); // rivals change lanes more freely now (was 9)
+    c.lanePos += Math.max(-latCapC, Math.min(latCapC, laneDelta * dt * 4.5));
     c.lanePos += (c.latVel || 0) * dt;
     c.latVel *= Math.exp(-3 * dt);
 
@@ -1203,7 +1203,12 @@ function updateCompetitors(dt) {
     const dy = (roadY(c.dist + 4) - roadY(c.dist - 4)) / 8;
     c.group.position.set(tpRace.x, c.absY, tpRace.z);
     c.yaw = (c.yaw || 0) * Math.exp(-2 * dt);
-    c.group.rotation.y = tpRace.yaw + c.yaw;
+    const latVelVisC = dt > 0 && c._posePrevLane != null ? (c.lanePos - c._posePrevLane) / dt : 0;
+    c._posePrevLane = c.lanePos;
+    const yawVisC = -Math.max(-0.38, Math.min(0.38, Math.atan2(latVelVisC, Math.max(c.speed, 12)))) * 0.85; // nose follows velocity in lane changes
+    c.group.rotation.y = tpRace.yaw + c.yaw + yawVisC;
+    const wheelSteerC = Math.max(-1, Math.min(1, latVelVisC / 14)) * 0.45;
+    if (c.wheels[0]) { c.wheels[0].rotation.y = wheelSteerC; c.wheels[1].rotation.y = wheelSteerC; }
     const targetPitchC = c.grounded ? -Math.atan(dy) : Math.atan2(c.vy, Math.max(c.speed, 1)) * 0.8;
     c.group.rotation.x += (targetPitchC - c.group.rotation.x) * dampFactor(10, dt);
     c.wheels.forEach((w) => { w.rotation.x -= (c.speed * dt) / 0.42; });
@@ -1900,11 +1905,11 @@ function updateCar(dt) {
   // Smooth steering: ease the input (more filtering at speed) and cap lateral
   // velocity so high-speed/boost driving stays controllable, not twitchy
   const steerTarget = (keys.left ? -1 : 0) + (keys.right ? 1 : 0);
-  const steerRate = 7 - Math.min(3.5, speed * 0.012);
+  const steerRate = 8.5 - Math.min(3, speed * 0.01); // snappier steering response at all speeds (was 7 - ...)
   steerSmooth += (steerTarget - steerSmooth) * dampFactor(steerRate, dt);
-  const lateralSpeed = Math.min(24, 9 + speed * 0.1) * (boostActive ? 0.8 : 1);
+  const lateralSpeed = Math.min(27, 10 + speed * 0.13) * (boostActive ? 0.85 : 1); // freer lateral movement (was 9 + speed*0.1, boost x0.8)
   const controlFactor = 1 - Math.min(0.7, Math.abs(yawSpinVel) * 0.18); // spinning out: steering authority drops until recovered
-  playerX += steerSmooth * lateralSpeed * (grounded ? 1 : 0.55) * controlFactor * dt;
+  playerX += steerSmooth * lateralSpeed * (grounded ? 1 : 0.75) * controlFactor * dt; // more steering authority in the air too
   playerX += playerLatVel * dt;
   if (isDrifting()) {
     const slideTargetVel = steerSmooth * speed * 0.18; // momentum builds gently toward the turn direction (left turn -> slide left)
@@ -2039,11 +2044,15 @@ function updateCar(dt) {
   const headingNow = tpNow.yaw;
   const driftTargetYaw = isDrifting() ? -steerSmooth * 0.72 : 0; // EXAGGERATED arcade slide angle (~41deg at full steer): rear steps right out like a real physics slide
   driftYawSmooth += (driftTargetYaw - driftYawSmooth) * dampFactor(5, dt); // eases in/out instead of snapping
-  car.rotation.y = headingNow - steerSmooth * 0.07 + spinAngle + driftYawSmooth;
+  const latVelProxy = steerSmooth * lateralSpeed * (grounded ? 1 : 0.75) * controlFactor + driftLatVel + playerLatVel;
+  const velYaw = Math.max(-0.38, Math.min(0.38, -Math.atan2(latVelProxy, Math.max(speed, 12)))) * (isDrifting() ? 0.35 : 0.85); // nose follows the actual velocity direction in lane changes (reduced while drifting: the slide angle dominates)
+  car.rotation.y = headingNow - steerSmooth * 0.07 + velYaw + spinAngle + driftYawSmooth;
   playerLatVelNow = dt > 0 ? (playerX - pxBefore) / dt : 0;
   dropSkidMarks(dt); // leave slide scratches while brake+turn drifting
   const spin = (speed * dt) / 0.42;
   wheels.forEach((w) => { w.rotation.x -= spin; });
+  const wheelSteerP = steerSmooth * 0.45; // front wheels visibly turn with steering
+  if (wheels[0]) { wheels[0].rotation.y = wheelSteerP; wheels[1].rotation.y = wheelSteerP; }
   playerTailMat.emissiveIntensity = keys.brake ? 4.5 : 1.3;
 
   // Boost visuals

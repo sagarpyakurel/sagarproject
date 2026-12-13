@@ -125,6 +125,8 @@ Good to know:
 
 ## Drifting (brake + turn slide)
 
+Normal steering (no brake) is smooth and free: input eases in quickly (a touch more filtered at high speed), lateral speed grows with road speed, and the car's nose **yaws into the lane change** along its actual velocity with the front wheels visibly turned — rivals and remote multiplayer cars do the same. You keep most steering authority while boosting and in the air.
+
 Press brake **and** turn hard together at speed, on the ground, and the car slides. A good slide:
 
 - earns extra boost while you hold it,
