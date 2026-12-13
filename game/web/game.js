@@ -1951,12 +1951,15 @@ function updateCar(dt) {
     if (keys.accel) addBoostEnergy(dt * 0.015); // plain accelerating only trickles boost
     if (isDrifting()) {
       driftHoldTimer += dt;
-      if (driftHoldTimer >= 0.35) slideCapped = true; // qualifying slide: from here, slide-source charging fills slowly to an LV2 cap (no instant jump)
+      if (driftHoldTimer >= 0.35) slideCapped = true; // qualifying slide: slide-source charging is capped at LV2 until boost is spent
     } else driftHoldTimer = 0;
     const slideCap = slideCapped ? 2 : 3; // sliding can fill to LV2 max until boost is spent; hits/other sources can still reach LV3
     if (keys.brake && speed > 20) addBoostEnergy(dt * 0.08, slideCap);
     if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostEnergy(dt * 0.06, slideCap);
-    if (isDrifting()) addBoostEnergy(dt * 0.1, slideCap); // brake + side-turn slide: extra boost for the slide (combined drift ≈0.24/s)
+    if (isDrifting()) {
+      const expRate = Math.min(2.4, 0.24 * Math.pow(2, driftHoldTimer / 1.4)); // EXPONENTIAL slide charging: rate doubles every ~1.4s of continuous drift (capped 2.4/s), filling toward the LV2 slide cap in ~3s
+      addBoostEnergy(dt * expRate, slideCap);
+    }
     if (!grounded && speed > 10) addBoostEnergy(dt * 0.1); // flight itself charges boost slowly
   }
   if (boostCharge < 2) slideCapped = false; // spending/losing boost below LV2 re-arms slide charging
@@ -2021,7 +2024,7 @@ function updateCar(dt) {
     }
   }
   car.position.set(tpNow.x, carAbsY, tpNow.z);
-  const targetRoll = -steerSmooth * (isDrifting() ? 0.12 : 0.08); // body rolls slightly harder while sliding
+  const targetRoll = -steerSmooth * (isDrifting() ? 0.2 : 0.08); // body rolls harder while sliding (exaggerated slide attitude)
   car.rotation.z += (targetRoll - car.rotation.z) * dampFactor(8, dt);
   const targetPitch = grounded
     ? -Math.atan(slopeNow) * 0.8 + (keys.accel ? -0.012 : keys.brake ? 0.02 : 0)
@@ -2034,8 +2037,8 @@ function updateCar(dt) {
     spinAngle += (nearest - spinAngle) * dampFactor(4, dt);
   }
   const headingNow = tpNow.yaw;
-  const driftTargetYaw = isDrifting() ? -steerSmooth * 0.16 : 0; // nose into the turn, rear steps out (subtle, natural slide angle)
-  driftYawSmooth += (driftTargetYaw - driftYawSmooth) * dampFactor(4, dt); // eases in/out instead of snapping
+  const driftTargetYaw = isDrifting() ? -steerSmooth * 0.72 : 0; // EXAGGERATED arcade slide angle (~41deg at full steer): rear steps right out like a real physics slide
+  driftYawSmooth += (driftTargetYaw - driftYawSmooth) * dampFactor(5, dt); // eases in/out instead of snapping
   car.rotation.y = headingNow - steerSmooth * 0.07 + spinAngle + driftYawSmooth;
   playerLatVelNow = dt > 0 ? (playerX - pxBefore) / dt : 0;
   dropSkidMarks(dt); // leave slide scratches while brake+turn drifting
@@ -2047,7 +2050,7 @@ function updateCar(dt) {
   const glowTarget = boostActive ? 0.55 : 0;
   boostGlowMat.opacity += (glowTarget - boostGlowMat.opacity) * dampFactor(10, dt);
   boostLight.intensity += ((boostActive ? 2.2 : 0) - boostLight.intensity) * dampFactor(8, dt);
-  camTargetFov.v = boostActive ? 73 : (isDrifting() ? 69.5 : 68); // barely-there FOV widening while sliding
+  camTargetFov.v = boostActive ? 73 : (isDrifting() ? 71.5 : 68); // FOV punch while sliding
 
   if (boostActive) {
     boostTimeLeft -= dt;
@@ -2118,19 +2121,19 @@ function updateCamera(dt, t) {
   }
   const tpCam = trackPoint(playerDist, playerX);
   const cy = roadY(playerDist);
-  const backDist = 11.5 + camAirBlend * 2.5; // closer chase distance along the track tangent
+  const backDist = 11.5 + camAirBlend * 2.5 + (isDrifting() ? 1.6 : 0); // chase distance along the track tangent (pulls back while sliding)
   const targetCamX = tpCam.x - tpCam.tx * backDist, targetCamZ = tpCam.z - tpCam.tz * backDist;
-  camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(isDrifting() ? 6.5 : 8, dt); // longer lag while sliding = cinematic swing behind the car
-  camZSmooth = camZSmooth === null ? targetCamZ : camZSmooth + (targetCamZ - camZSmooth) * dampFactor(isDrifting() ? 6.5 : 8, dt);
+  camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(isDrifting() ? 5.5 : 8, dt); // longer lag while sliding = cinematic swing behind the car
+  camZSmooth = camZSmooth === null ? targetCamZ : camZSmooth + (targetCamZ - camZSmooth) * dampFactor(isDrifting() ? 5.5 : 8, dt);
   let camX = camXSmooth, camZ = camZSmooth;
   // Follow the car into the air: raise the camera with its height while airborne
   const clearance = Math.max(0, carAbsY - cy);
   camAirBlend += (Math.min(1, clearance / 4) - camAirBlend) * dampFactor(5, dt);
-  const targetCamY = cy + 4.9 - (isDrifting() ? 0.25 : 0) + clearance * 0.85; // closer camera, dips slightly while sliding
+  const targetCamY = cy + 4.9 - (isDrifting() ? 0.55 : 0) + clearance * 0.85; // camera drops lower while sliding for drama
   camYSmooth = camYSmooth === null ? targetCamY : camYSmooth + (targetCamY - camYSmooth) * dampFactor(5, dt);
   let camY = camYSmooth;
   if (isOffroad && speed > 5) camY += Math.sin(performance.now() * 0.045) * 0.045;
-  if (isDrifting()) { camX -= tpCam.nx * steerSmooth * 3.4; camZ -= tpCam.nz * steerSmooth * 3.4; } // slide viewpoint: camera shifts against the turn along the track normal
+  if (isDrifting()) { camX -= tpCam.nx * steerSmooth * 5.2; camZ -= tpCam.nz * steerSmooth * 5.2; } // slide viewpoint: camera swings wide against the turn along the track normal (outside of the slide)
   if (shakeT > 0) {
     shakeT -= dt;
     const s = shakeT * 1.4;
@@ -2164,7 +2167,9 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
   // Cinematic slow motion while airborne (eases in/out)
-  const targetTimeScale = ((state === 'playing' && !grounded) || state === 'flyingoff' || (window.MP && MP.anyAirborne && MP.anyAirborne())) ? 0.45 : 1; // MP: any airborne human slows everyone
+  let targetTimeScale = 1;
+  if ((state === 'playing' && !grounded) || state === 'flyingoff' || (window.MP && MP.anyAirborne && MP.anyAirborne())) targetTimeScale = 0.45; // airborne slow-mo (MP: any airborne human slows everyone)
+  else if (state === 'playing' && isDrifting()) targetTimeScale = 0.8; // mild cinematic slow-motion while sliding
   timeScale += (targetTimeScale - timeScale) * dampFactor(6, dt);
   const simDt = dt * timeScale;
 

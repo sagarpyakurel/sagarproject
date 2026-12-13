@@ -101,7 +101,7 @@ How you spend it — press SPACE when you have at least LV1:
 
 Using boost spends **all** of it, including the part-filled bit. The rocket gauge sits at the bottom-right, just above the BOOST button: faint red at LV1, brighter at LV2, full bright red at LV3. While boosting, the gauge reads empty and the timer bar under the speedometer counts down the burst.
 
-**Slide boost (slow fill to LV2):** holding a brake + turn drift for ~0.35s qualifies the slide, after which brake/turn/drift charging fills your charge slowly toward an **LV2 cap** (no instant jump). While that slide-capped charge is unspent, sliding alone does not stack past LV2 — spending boost (or dropping below LV2) re-arms it. Hits can still take you to LV3.
+- **Slide boost (exponential fill to LV2):** holding a brake + turn drift for ~0.35s qualifies the slide. The longer you hold one continuous slide, the faster boost charges — the slide rate **doubles roughly every 1.4 seconds** (capped at 2.4/s, on top of the brake/turn trickle), so a strong held slide fills toward the **LV2 cap** in about 3 seconds. While that slide-capped charge is unspent, sliding alone does not stack past LV2 — spending boost (or dropping below LV2) re-arms it. Hits can still take you to LV3.
 
 **Third-place max boost (high-tier cars only):** sit continuously in **3rd position** (exactly two cars ahead of you) for **3 seconds** and you automatically get a one-time maximum boost — a full LV3 charge for the player, an activated LV3 boost for a high-tier rival. Leaving 3rd position resets the 3-second timer, and each car can earn it only **once per race**. Medium and medium-low cars never earn it. (The six high-tier cars are you and rivals 2–6.)
 
@@ -130,7 +130,7 @@ Press brake **and** turn hard together at speed, on the ground, and the car slid
 - earns extra boost while you hold it,
 - slides with **inertia**: sideways momentum builds toward the turn (brake + turn left = the car keeps sliding left) and carries on briefly after you release the brake/turn, like a real handbrake slide,
 - turns the car's nose into the slide so the rear steps out, with the body rolling,
-- drifts sideways into the turn and scrubs only a little speed while sliding (plain braking still stops you quickly), so the slide holds instead of killing your speed,
+- drifts sideways into the turn at an exaggerated arcade angle (~40° of car yaw, rear stepped right out, body rolled) while the world eases into 0.8× slow-motion, and scrubs only a little speed while sliding (plain braking still stops you quickly), so the slide holds instead of killing your speed,
 - drops dark skid scratch marks from the rear wheels, aligned with the slide direction,
 - plays a quiet tyre hiss that you only hear while sliding at speed,
 - shifts the camera gently against the turn, dips it slightly, widens the view a touch, and pans the look direction into the slide — a calm cinematic chase view that follows the slide without swinging around.
@@ -230,7 +230,7 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Acceleration | Player 36/50/62 by drive stage, 48 boosting · Rivals 62 up / 48 down |
 | Deceleration | Brake 90/s · brake+drift scrub 14/s · accel-held above cap 55/s · coast (released) 16/s |
 | Boost tiers | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s; activation spends whole + fractional charge |
-| Charge rates (/s) | Accel 0.015 · Brake (speed>20) 0.08 · Turn (speed>15) 0.06 · Drift bonus 0.10 · Flight 0.10 |
+| Charge rates (/s) | Accel 0.015 · Brake (speed>20) 0.08 · Turn (speed>15) 0.06 · Slide: EXPONENTIAL — 0.24 base doubling every ~1.4s of continuous drift (rate capped 2.4/s; total slide charging still caps at LV2 until boost is spent) · Flight 0.10 |
 | Slide cap | After ~0.35s continuous drift, slide-source charging (brake+turn+drift) fills only to total LV2 until boost is spent or charge drops below 2 |
 | Gravity / slope | vy −= 36·dt · slope accel `slope·14·dt` · terrain cap 130% of current target |
 | Launch | grounded→airborne when above surface by >0.02 with vy > 0.5; `flightUphill = slopeNow > 0.015` at launch |
@@ -239,7 +239,7 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Ghost / respawn | Ghost 3s · player respawns 8 units behind hit spot at 60% of 62 · rival respawns 8 behind crash/landing spot, clamped to player [−60, +105], at 55% of its tier top |
 | Hit windows | Overlap: \|Δdist\| < 5, \|Δlane\| < 2.7, both clearances < 2.4, OR airborne with height bands meeting (|ΔabsY| < 1.6) — flying over a car with clearance above it never counts as a hit · approach zone: \|Δdist\| < 10, \|Δlane\| < 3.6, cleared beyond 12 / 4.5 |
 | Shoulder | Off-road when \|lane\| > 11.6; drain 1 level/s (fraction first); speed cap 85% of 62; no charging while off-road |
-| Camera | FOV 68 (73 boosting, 69.5 drifting), near 0.5 far 900; chase ~11.5 back / ~4.9 up along track tangent; countdown sweep = smoothstep over 2.6s from menu pose |
+| Camera | FOV 68 (73 boosting, 71.5 drifting), near 0.5 far 900; chase ~11.5 back / ~4.9 up along track tangent, pulling back/lowering/swinging wide while drifting; drift slow-motion eases world timescale to 0.8× while sliding (0.45× airborne); countdown sweep = smoothstep over 2.6s from menu pose |
 | Pools | Chunks 24×40 (6 props each) · crowd 96 · skid marks 160 (spawn every 0.02s while drifting, recycled 190 behind) · clouds 14 |
 | Plane | First flight ~3s after load, then every 4–11s; crossing speed 26 u/s, random direction, height 34–46 |
 | Slow motion | 0.45× while airborne (SP: local player; MP: any human), eased with dampFactor(6) |
