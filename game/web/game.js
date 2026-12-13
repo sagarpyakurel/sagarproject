@@ -18,6 +18,12 @@ const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // player drive stages: 60% / 80% / 1
 function levelTop(dl) { return speedCapacity() * (LEVEL_FRACTIONS[dl] || 1); }
 const BOOST_MUL = [0, 1.25, 1.45, 1.65, 1.85, 2.05];   // boost multipliers for levels 1..5 (controllable, not extreme)
 const BOOST_TIME = [0, 2, 3, 5, 6, 8];           // seconds per boost level 1..5
+const BOOST_MAX = 5;                             // the one boost limit: the meter is a single continuous value in [0, 5] (fractions included), clamped here - NO source (spin/drift/accel/hits) can ever push past LV5
+const SPIN_RAD_PER_LEVEL = Math.PI * 4;          // air-spin calibration: 1 full round (2π rad) = +0.5 level, so 10 rounds total = LV5
+const DRIFT_DIST_PER_LEVEL = 20;                 // drift calibration: 1 level per 20 units drifted (speed*dt while sliding), so 100 units of drift = LV5
+const ACCEL_CHARGE_BASE = 0.08;                  // accelerator charging is EXPONENTIAL: rate starts here (per s) ...
+const ACCEL_CHARGE_DOUBLE_S = 0.9;               // ... doubles every 0.9s of continuous accelerator hold ...
+const ACCEL_CHARGE_MAX = 1.6;                    // ... up to this per-s cap (lifting off resets the ramp; ~6s flat-out fills the meter)
 const SOUND_KEY = 'extremeBoostRacingSound';
 const NAME_KEY = 'extremeBoostRacingName';
 const LEVEL_KEY = 'extremeBoostRacingLevel';
@@ -32,14 +38,15 @@ function zoneProps(signature) { // signature types dominate (clean, readable ide
   return props;
 }
 const ZONES = [ // stage order: 1 Countryside, 2 Forest, 3 Desert, 4 Mountain, 5 Snow, 6 Tropical, 7 Sunset City, 8 Neon Night
-  { name: 'Countryside', sky: 0x87ceeb, ground: 0x58b368, hemiSky: 0xbfe3ff, hemiGnd: 0x5a8f5a, sun: 0xfff2d9, fogFar: 420, props: zoneProps(['tree', 'rock', 'bush']) },
-  { name: 'Forest', sky: 0x7fbfa5, ground: 0x2e7d46, hemiSky: 0xbfe8d2, hemiGnd: 0x1f4d2a, sun: 0xeaffea, fogFar: 300, props: zoneProps(['treeDark', 'tree', 'bush']) },
-  { name: 'Desert', sky: 0xffd27a, ground: 0xe0b56a, hemiSky: 0xffe6b0, hemiGnd: 0xc9a25e, sun: 0xffdf9e, fogFar: 400, props: zoneProps(['cactus', 'sandRock', 'rock']) },
-  { name: 'Mountain', sky: 0x9db8d9, ground: 0x7a8a99, hemiSky: 0xcfe0f5, hemiGnd: 0x6b7a8a, sun: 0xffffff, fogFar: 330, props: zoneProps(['mountain', 'rock', 'treeDark']) },
-  { name: 'Snow', sky: 0xdfeef7, ground: 0xf2f7fa, hemiSky: 0xffffff, hemiGnd: 0xdfe8f0, sun: 0xffffff, fogFar: 430, props: zoneProps(['treeWhite', 'mountainSnow', 'rock']) },
-  { name: 'Tropical', sky: 0x63d6c5, ground: 0x2fae72, hemiSky: 0xd2ffe9, hemiGnd: 0x3d8b5f, sun: 0xfff6c9, fogFar: 380, props: zoneProps(['tree', 'bush', 'sandRock']) },
-  { name: 'Sunset City', sky: 0xf7a35c, ground: 0x5a6170, hemiSky: 0xffc98a, hemiGnd: 0x4a5262, sun: 0xffb36b, fogFar: 390, props: zoneProps(['building', 'building2', 'neonYellow']) },
-  { name: 'Neon Night', sky: 0x120826, ground: 0x1b1035, hemiSky: 0x6a5acd, hemiGnd: 0x1b1035, sun: 0x9d7bff, fogFar: 430, props: zoneProps(['neonCyan', 'neonPink', 'building2']) }
+  // road = surface texture style ('asphalt' paved, 'city' city asphalt, 'dirt' unpaved village track, 'sand', 'snow'); layout = roadside arrangement in rebuildChunk ('village' fences/fields, 'city' building rows, 'mountain' hillside cliff fall zone, 'sparse')
+  { name: 'Countryside', sky: 0x87ceeb, ground: 0x58b368, hemiSky: 0xbfe3ff, hemiGnd: 0x5a8f5a, sun: 0xfff2d9, fogFar: 420, road: 'dirt', layout: 'village', props: zoneProps(['tree', 'rock', 'bush']) },
+  { name: 'Forest', sky: 0x7fbfa5, ground: 0x2e7d46, hemiSky: 0xbfe8d2, hemiGnd: 0x1f4d2a, sun: 0xeaffea, fogFar: 300, road: 'dirt', layout: 'village', props: zoneProps(['treeDark', 'tree', 'bush']) },
+  { name: 'Desert', sky: 0xffd27a, ground: 0xe0b56a, hemiSky: 0xffe6b0, hemiGnd: 0xc9a25e, sun: 0xffdf9e, fogFar: 400, road: 'sand', layout: 'sparse', props: zoneProps(['cactus', 'sandRock', 'rock']) },
+  { name: 'Mountain', sky: 0x9db8d9, ground: 0x8a7f72, hemiSky: 0xcfe0f5, hemiGnd: 0x6b6259, sun: 0xffffff, fogFar: 330, road: 'asphalt', layout: 'mountain', props: zoneProps(['mountain', 'rock', 'treeDark']) },
+  { name: 'Snow', sky: 0xdfeef7, ground: 0xf2f7fa, hemiSky: 0xffffff, hemiGnd: 0xdfe8f0, sun: 0xffffff, fogFar: 430, road: 'snow', layout: 'sparse', props: zoneProps(['treeWhite', 'mountainSnow', 'rock']) },
+  { name: 'Tropical', sky: 0x63d6c5, ground: 0x2fae72, hemiSky: 0xd2ffe9, hemiGnd: 0x3d8b5f, sun: 0xfff6c9, fogFar: 380, road: 'asphalt', layout: 'sparse', props: zoneProps(['tree', 'bush', 'sandRock']) },
+  { name: 'Sunset City', sky: 0xf7a35c, ground: 0x6b6f78, hemiSky: 0xffc98a, hemiGnd: 0x4a5262, sun: 0xffb36b, fogFar: 390, road: 'city', layout: 'city', props: zoneProps(['building', 'building2', 'neonYellow']) },
+  { name: 'Neon Night', sky: 0x120826, ground: 0x232733, hemiSky: 0x6a5acd, hemiGnd: 0x1b1035, sun: 0x9d7bff, fogFar: 430, road: 'city', layout: 'city', props: zoneProps(['neonCyan', 'neonPink', 'building2']) }
 ];
 
 // ---------- DOM ----------
@@ -57,7 +64,7 @@ const mainMenu = $('mainMenu'), howTo = $('howTo'), pauseMenu = $('pauseMenu'), 
 let state = 'menu'; // menu | playing | paused | over
 let finished = false;
 let playerDist = 0, playerX = 0, speed = 0;
-let obstaclesCrossed = 0, boostCharge = 0;
+let obstaclesCrossed = 0, boostCharge = 0; // PLAYER boost meter: ONE continuous float in [0, BOOST_MAX] - fractions are real charge and show on the gauge live (no separate integer+fraction pair)
 let boostActive = false, boostTimeLeft = 0, boostLevelActive = 0, maxBoostLevel = 1;
 let trauma = 0, traumaT = 0, hitStopT = 0, fovKick = 0, prevDrifting = false; // game-feel juice state (trauma shake / hit-stop / fov kicks)
 function addShake(a) { trauma = Math.max(0, Math.min(1, trauma + a)); } // hits add trauma, they don't reset it
@@ -77,7 +84,8 @@ let mpMode = false; // true while a multiplayer race/lobby is active (set by mul
 let mpHumanCount = 0;
 const MP_SEAT_COLORS = [0xff5030, 0x2f7de1, 0xf4d03f, 0x28b463, 0xaf7ac5, 0xf39c12]; // seats: 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange
 let mpFly = null; // local fly-off state when an MP opponent hits you (see startPlayerFlyOff)
-let slideCapped = false, driftHoldTimer = 0; // slide LV3 cap: slide-source charging fills only to LV3 until boost is spent (was LV2 of 3, now LV3 of 5)
+let fallFly = null; // local cliff-fall state in the Mountain world (drove off the hillside edge, see startPlayerFall)
+let accelHoldTimer = 0; // continuous accelerator-hold time: the accelerator charge rate grows exponentially (doubling) with it, reset on lift-off / boost spend
 let driftYawSmooth = 0; // smoothed visual slide yaw while brake+turn drifting
 let driftLatVel = 0; // inertia: sideways slide momentum (builds in a drift, decays after release)
 let camXSmooth = null;
@@ -90,9 +98,9 @@ let timeScale = 1;
 let isOffroad = false;
 let offroadDrainAcc = 0;
 let totalDeducted = 0;
-let carAbsY = 0, vy = 0, grounded = true, airTime = 0, landTimer = 0;
+let carAbsY = 0, vy = 0, grounded = true, airTime = 0, landTimer = 0, flightLevel = 3; // flightLevel: current flight tier (1 slow / 2 medium / 3 very high, by launch speed) - launch vy is capped to it
 let playerHitCd = 0;
-let driveLevel = 1, levelTimer = 0, boostEnergy = 0;
+let driveLevel = 1, levelTimer = 0;
 let countdownT = 0, lastCountNum = -1;
 let respawnTimer = 0, hitDist = 0, hitLaneX = 0;
 let finishRedirectTimer = null; // legacy timer, still cleared on start/menu (results no longer auto-redirect)
@@ -100,26 +108,60 @@ let pendingRaceStart = false; // world select was opened via SINGLE PLAYER: CONT
 let levelBeforeSelect = gameLevel; // world selection snapshot so BACK on the select screen can discard changes
 let finishCounter = 0;
 
-// ---------- Road profile (continuous curves + hills) ----------
+// ---------- Road profile (mostly flat, few ramp uphills, long straights after each) ----------
 function lapFloat(d) { return ((d % LAP_DIST) + LAP_DIST) % LAP_DIST; }
 function roadY(d) {
   // Integer harmonics over one lap: elevation and slope match perfectly at the start/finish seam (circular road).
+  // VERY few uphills: the base road is nearly flat (only a gentle swell, amplitude ~1.25 vs the old ~5.4
+  // rolling hills) so a spent boost can be used in a straight line on the long flat sections. The only
+  // real climbs are the ramp jumps below - each launches a flight, then drops straight back to flat road.
   const ld = lapFloat(d);
   const a = (ld / LAP_DIST) * Math.PI * 2;
-  return 4.2 * Math.sin(2 * a) + 1.2 * Math.sin(4 * a + 0.8) + jumpBump(ld); // longer, gentler uphills: dominant wave spans half a lap (~1000 units) so climbs stretch far enough to slide mid-uphill
+  return 0.9 * Math.sin(2 * a) + 0.35 * Math.sin(4 * a + 0.8) + jumpBump(ld) + downhillBump(ld);
 }
-const JUMPS = [320, 560, 800, 1020, 1240, 1460, 1680, 1900]; // ramp jumps per lap (repeat every lap on the circular circuit)
+function downhillBump(d) { // smooth descents: -8 over 70 units, then a long gentle rise back over 400 (lap-periodic)
+  let v = 0;
+  for (const c of DOWNHILLS) {
+    const local = d - c;
+    if (local < 0 || local > 470) continue;
+    if (local < 70) { const t = local / 70; v += -8 * (t * t * (3 - 2 * t)); }
+    else { const t = (local - 70) / 400; const s = t * t * (3 - 2 * t); v += -8 * (1 - s); }
+  }
+  return v;
+}
+const JUMPS = [300, 800, 1300, 1800]; // just 4 ramp uphills per lap, 500 apart (repeat every lap): uphill ramp -> flight -> ~445 units of long flat straight to spend boost on
+const GAP_RAMPS = [300, 1300]; // ramps whose crest launches over a WATER RAVINE (no bridge): road plunges to -12 with a river at WATER_Y, far side resumes - fly across on speed, too slow lands in the water (splash respawn)
+const WATER_Y = -10.6; // river surface height in the ravines (absolute y; ravine floor ~-12 plus swell)
+const DOWNHILLS = [500, 1500]; // downhill stretches: drop 8 over 70 units (car pitches ~8deg nose-down, gravity feeds speed - prime boosting ground), then a long gentle 400-unit rise back
+const TUNNEL_RANGES = [[620, 740], [1420, 1540]]; // city-world tunnel sections (lap-local, 120 long = 4 chunks / 160u covered): building rows connect overhead with a roof slab + ceiling light strip
+function inTunnelRange(d) { const ld = lapFloat(d); return TUNNEL_RANGES.some(([a, b]) => ld >= a && ld <= b); }
+function inGapCore(d) { const ld = lapFloat(d); return GAP_RAMPS.some((c) => ld >= c + 3 && ld <= c + 52); } // road surface hidden below water here
+function inSplashZone(d) { const ld = lapFloat(d); return GAP_RAMPS.some((c) => ld >= c + 16 && ld <= c + 39); } // grounded here = landed in the river itself
+// ---------- Flight levels (3 tiers by launch speed; a car can NEVER fly above its tier) ----------
+// Launch vertical speed is capped per tier, which caps the rise (vy^2 / (2*36) with gravity 36):
+//   LV1 slow    (speed < 32):  vyCap 7  -> rises ~0.7 units, short hop
+//   LV2 medium  (speed < 52):  vyCap 13 -> rises ~2.3 units
+//   LV3 very high (speed >=52): vyCap 20 -> rises ~5.6 units (the maximum flight in the game)
+const FLIGHT_LEVELS = [null, { vyCap: 7 }, { vyCap: 13 }, { vyCap: 20 }];
+function flightLevelForSpeed(sp) { return sp < 32 ? 1 : (sp < 52 ? 2 : 3); }
 function jumpBump(d) {
   let h = 0;
   for (const c of JUMPS) {
+    const gap = GAP_RAMPS.includes(c);
     const local = d - (c - 45);
-    if (local < 0 || local > 55) continue;
+    if (local < 0 || local > (gap ? 100 : 55)) continue;
     if (local < 45) {
       const t = local / 45;
       h = Math.max(h, 7 * Math.pow(t, 1.6)); // ramp up, steepest at the lip
-    } else {
+    } else if (!gap) {
       const t = (local - 45) / 10;
       h = Math.max(h, 7 * (1 - t * t * (3 - 2 * t))); // sharp drop after the lip
+    } else if (local < 72) {
+      const t = (local - 45) / 27; const s = t * t * (3 - 2 * t);
+      h = 7 - 19 * s; // GAP ramp: plunge from the crest (+7) into the ravine (-12) - no bridge, water below; assignment (not max) since spans never overlap
+    } else {
+      const t = (local - 72) / 28; const s = t * t * (3 - 2 * t);
+      h = -12 + 12 * s; // far wall climbs back to road level
     }
   }
   return h;
@@ -143,7 +185,7 @@ function roadCenterX(d) { return trackPoint(d, 0).x; } // kept for any legacy sl
 function zoneAt(d) {
   return gameLevel - 1; // the whole 4-mile race stays in the selected level's environment
 }
-function boostLevelForCharge(p) { return Math.max(1, Math.min(5, p || 0)); }
+function boostLevelForCharge(p) { return Math.max(1, Math.min(5, Math.floor(p || 0))); } // activation level = WHOLE levels held (a 2.4 charge bursts at LV2)
 function dampFactor(rate, dt) { return 1 - Math.exp(-rate * dt); } // smooth, frame-rate independent easing
 function seededRand(seed) {
   let s = seed >>> 0 || 1;
@@ -184,23 +226,46 @@ sun.shadow.camera.far = 220;
 scene.add(sun);
 scene.add(sun.target);
 
-// Road texture (canvas-generated, repeatable)
-function makeRoadTexture() {
+// Road textures (canvas-generated, repeatable) - one surface style per world type, swapped in applyZone:
+// canvas x = across the road (512px = ROAD_WIDTH), y = along the road (256px repeats every ~24 units).
+// Lane boundaries at x = i*102.4, lane centres at 51.2 + i*102.4.
+const ROAD_STYLES = {
+  asphalt: { base: '#3a3f47', dot: 'rgba(255,255,255,0.06)', edge: '#f5f5f5', dash: '#ffd75e', dashAlpha: 1, track: null, seam: null },
+  city:    { base: '#2b2f36', dot: 'rgba(255,255,255,0.05)', edge: '#e8e8e8', dash: '#f7f7f7', dashAlpha: 1, track: 'rgba(0,0,0,0.16)', seam: 'rgba(0,0,0,0.35)' },
+  dirt:    { base: '#8f6f4a', dot: 'rgba(60,40,20,0.13)', edge: '#b99b74', dash: '#e8dcc4', dashAlpha: 0.22, track: 'rgba(70,48,26,0.30)', seam: null },
+  sand:    { base: '#cbb27f', dot: 'rgba(120,92,52,0.12)', edge: '#e3cd9c', dash: '#fff3d0', dashAlpha: 0.18, track: 'rgba(150,118,74,0.32)', seam: null },
+  snow:    { base: '#d7dee6', dot: 'rgba(140,160,180,0.10)', edge: '#ffffff', dash: '#ffffff', dashAlpha: 0.55, track: 'rgba(120,140,162,0.35)', seam: null }
+};
+function makeRoadTexture(style) {
+  const st = ROAD_STYLES[style] || ROAD_STYLES.asphalt;
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#3a3f47'; g.fillRect(0, 0, 512, 256);
-  g.fillStyle = 'rgba(255,255,255,0.06)';
+  g.fillStyle = st.base; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = st.dot;
   for (let i = 0; i < 900; i++) g.fillRect(Math.random() * 512, Math.random() * 256, 2, 2);
-  g.fillStyle = '#f5f5f5'; g.fillRect(8, 0, 8, 256); g.fillRect(496, 0, 8, 256); // edges
-  g.fillStyle = '#ffd75e';
+  if (style === 'dirt' || style === 'sand') { // mottled patches so unpaved surfaces don't look flat
+    for (let i = 0; i < 46; i++) {
+      g.fillStyle = style === 'dirt' ? (i % 2 ? 'rgba(112,84,54,0.20)' : 'rgba(172,140,96,0.18)') : (i % 2 ? 'rgba(172,140,96,0.20)' : 'rgba(226,205,156,0.20)');
+      g.beginPath(); g.ellipse(Math.random() * 512, Math.random() * 256, 14 + Math.random() * 42, 8 + Math.random() * 22, Math.random() * 3, 0, 7); g.fill();
+    }
+  }
+  if (st.track) { // worn tyre tracks down every lane centre (two dark bands per lane)
+    g.fillStyle = st.track;
+    for (let i = 0; i < 5; i++) { const cx = 51.2 + i * 102.4; g.fillRect(cx - 34, 0, 20, 256); g.fillRect(cx + 14, 0, 20, 256); }
+  }
+  if (st.seam) { g.fillStyle = st.seam; for (let y = 0; y < 256; y += 64) g.fillRect(0, y, 512, 3); } // city concrete panel seams
+  g.globalAlpha = style === 'dirt' || style === 'sand' ? 0.75 : 1;
+  g.fillStyle = st.edge; g.fillRect(8, 0, 8, 256); g.fillRect(496, 0, 8, 256); // edges
+  g.globalAlpha = st.dashAlpha; g.fillStyle = st.dash;
   for (let i = 1; i < 5; i++) g.fillRect(i * 102.4 - 3, 0, 6, 110); // dashes at every lane boundary (4 boundaries for 5 lanes)
-  const tex = new THREE.CanvasTexture(c); tex.anisotropy = maxAniso;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  g.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   return tex;
 }
-const roadMat = new THREE.MeshStandardMaterial({ map: makeRoadTexture(), roughness: 0.95 });
+const roadTexCache = {};
+function roadTextureFor(style) { return roadTexCache[style] || (roadTexCache[style] = makeRoadTexture(style)); }
+const roadMat = new THREE.MeshStandardMaterial({ map: roadTextureFor('asphalt'), roughness: 0.95 });
 
 // Ground noise texture (tinted per-environment via material color)
 function makeNoiseTexture() {
@@ -254,9 +319,15 @@ const buildingMat2 = new THREE.MeshStandardMaterial({ map: buildingTex.map, emis
 const std = (color, opts) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9 }, opts || {}));
 const pinePts = [[0.18, 0], [0.18, 0.8], [1.05, 1.0], [0.55, 1.35], [0.9, 1.8], [0.42, 2.25], [0.62, 2.8], [0.26, 3.3], [0.28, 3.9], [0.02, 4.4]]
   .map((p) => new THREE.Vector2(p[0], p[1]));
+const lampPts = [[0.16, 0], [0.10, 0.3], [0.07, 2.5], [0.17, 2.85], [0.21, 3.1], [0.02, 3.35]]
+  .map((p) => new THREE.Vector2(p[0], p[1]));
+const peakPts = [[4.6, 0], [3.4, 0.9], [3.9, 1.5], [2.6, 2.4], [3.0, 3.0], [1.9, 3.9], [2.2, 4.4], [1.1, 5.2], [0.02, 6.0]]
+  .map((p) => new THREE.Vector2(p[0], p[1])); // jagged faceted peak silhouette (replaces the smooth cone)
 const GEO = {
   cone: new THREE.ConeGeometry(1.7, 4.4, 7),
   pine: new THREE.LatheGeometry(pinePts, 7),
+  lamp: new THREE.LatheGeometry(lampPts, 8),
+  peak: new THREE.LatheGeometry(peakPts, 9),
   rock: new THREE.DodecahedronGeometry(1.5),
   cyl: new THREE.CylinderGeometry(0.38, 0.55, 3.2, 7),
   capsule: new THREE.CapsuleGeometry(0.38, 2.2, 4, 8),
@@ -267,8 +338,8 @@ const PROP_LIB = {
   tree:        { geo: 'pine', mat: std(0x2fa84f, { flatShading: true }), kind: 'pine' },
   treeDark:    { geo: 'pine', mat: std(0x1e6b34, { flatShading: true }), kind: 'pine' },
   treeWhite:   { geo: 'pine', mat: std(0xeef6fa, { flatShading: true }), kind: 'pine' },
-  mountain:    { geo: 'cone', mat: std(0x7d8aa0, { flatShading: true }), kind: 'mountain' },
-  mountainSnow:{ geo: 'cone', mat: std(0xdfe9f2, { flatShading: true }), kind: 'mountain' },
+  mountain:    { geo: 'peak', mat: std(0x7d8aa0, { flatShading: true }), kind: 'mountain' },
+  mountainSnow:{ geo: 'peak', mat: std(0xdfe9f2, { flatShading: true }), kind: 'mountain' },
   rock:        { geo: 'rock', mat: std(0x8a8f98, { flatShading: true }), kind: 'rock' },
   sandRock:    { geo: 'rock', mat: std(0xc9a06a, { flatShading: true }), kind: 'rock' },
   cactus:      { geo: 'capsule', mat: std(0x3d9963), kind: 'cyl' },
@@ -277,28 +348,39 @@ const PROP_LIB = {
   building2:   { geo: 'box',  mat: buildingMat2, kind: 'building' },
   neonCyan:    { geo: 'box',  mat: std(0x173a44, { emissive: 0x00d4ff, emissiveIntensity: 1.4 }), kind: 'neon' },
   neonPink:    { geo: 'box',  mat: std(0x3a1730, { emissive: 0xff4fd8, emissiveIntensity: 1.4 }), kind: 'neon' },
-  neonYellow:  { geo: 'box',  mat: std(0x3a3017, { emissive: 0xffd75e, emissiveIntensity: 1.1 }), kind: 'neon' }
+  neonYellow:  { geo: 'box',  mat: std(0x3a3017, { emissive: 0xffd75e, emissiveIntensity: 1.1 }), kind: 'neon' },
+  lamp:        { geo: 'lamp', mat: std(0x3a3f47, { emissive: 0xffc978, emissiveIntensity: 0.85 }), kind: 'lamp' }, // street lamp (glowing lathe pole+head, city layout)
+  fence:       { geo: 'box',  mat: std(0x8a6238), kind: 'fence' }, // village fence rail segment, aligned along the road
+  hay:         { geo: 'sphere', mat: std(0xd8b36a), kind: 'hay' }, // round hay bale in village fields
+  warn:        { geo: 'box',  mat: std(0x3a2410, { emissive: 0xff8c1a, emissiveIntensity: 1.3 }), kind: 'warn' } // orange cliff-edge warning post (mountain layout)
 };
 
-function placeProp(mesh, key, dist, side, lateral, rng) {
+function placeProp(mesh, key, dist, side, lateral, rng, align) {
   const e = PROP_LIB[key];
   mesh.geometry = GEO[e.geo];
   mesh.material = e.mat;
   const gy = roadY(dist) - 0.2;
   let yOff = 1;
   let radius = 1.5; // footprint radius: prop is pushed out so it never overlaps the road
-  if (e.kind === 'pine') { const s = 0.9 + rng() * 0.8; mesh.scale.set(s, s * (0.9 + rng() * 0.4), s); yOff = 0; radius = 1.05 * s; }
+  let clear = 3.5; // extra clearance beyond the footprint (small for edge-hugging props: lamps, fences, cliff posts)
+  // Sizes are balanced against the car (~7.1u long, ~2.2u tall at CAR_SCALE 1.55; 1 unit ≈ 0.74m at car scale):
+  // trees 9–19u tall (real 7–14m), lamps ~7.5u (5.5m), buildings 12–32u (3–8 storeys), peaks 35–95u on the horizon.
+  if (e.kind === 'pine') { const s = 1.9 + rng() * 1.4; mesh.scale.set(s, s * (0.95 + rng() * 0.5), s); yOff = 0; radius = 1.05 * s; }
   else if (e.kind === 'cone') { const s = 0.9 + rng() * 0.9; mesh.scale.set(s, s, s); yOff = 2.2 * s; radius = 1.7 * s; }
-  else if (e.kind === 'mountain') { const s = 2.2 + rng() * 2; mesh.scale.set(s, s * (0.75 + rng() * 0.35), s); yOff = 2.2 * mesh.scale.y; radius = 1.7 * mesh.scale.x; } // broader, less needle-like peaks
-  else if (e.kind === 'rock') { const s = 0.8 + rng() * 1.5; mesh.scale.set(s, s * 0.8, s); yOff = 1.05 * s; radius = 1.5 * s; }
-  else if (e.kind === 'cyl') { const s = 0.9 + rng() * 0.7; mesh.scale.set(s, s, s); yOff = 1.45 * s; radius = 0.55 * s; }
-  else if (e.kind === 'bush') { mesh.scale.set(1.4 + rng(), 0.9, 1.4 + rng()); yOff = 1.2; radius = 1.5 * mesh.scale.x; }
-  else if (e.kind === 'building') { const sy = 6 + rng() * 10; mesh.scale.set(4 + rng() * 3, sy, 4 + rng() * 3); yOff = sy / 2; radius = Math.max(mesh.scale.x, mesh.scale.z) / 2; }
-  else { const sy = 2 + rng() * 2.5; mesh.scale.set(2 + rng() * 1.5, sy, 1.0); yOff = sy / 2; radius = Math.max(mesh.scale.x, mesh.scale.z) / 2; } // neon signs sit ON the ground (was floating +1.2)
-  const lat = Math.max(Math.abs(lateral), ROAD_HALF + radius + 3.5); // keep well clear of the road surface
+  else if (e.kind === 'mountain') { const s = 7 + rng() * 9; mesh.scale.set(s, s * (0.8 + rng() * 0.5), s); yOff = 0; radius = 4.6 * mesh.scale.x; } // huge faceted peaks (lathe base at y=0); clearance pushes them far out on the horizon
+  else if (e.kind === 'rock') { const s = 1.1 + rng() * 1.9; mesh.scale.set(s, s * 0.8, s); yOff = 1.05 * s; radius = 1.5 * s; }
+  else if (e.kind === 'cyl') { const s = 1.8 + rng() * 1.3; mesh.scale.set(s, s, s); yOff = 1.45 * s; radius = 0.55 * s; } // desert cacti tower like real saguaros
+  else if (e.kind === 'bush') { mesh.scale.set(1.1 + rng() * 0.7, 0.45, 1.1 + rng() * 0.7); yOff = 0.6; radius = 1.5 * mesh.scale.x; }
+  else if (e.kind === 'building') { const sy = 12 + rng() * 20; mesh.scale.set(6 + rng() * 4, sy, 9 + rng() * 6); yOff = sy / 2; radius = Math.max(mesh.scale.x, mesh.scale.z) / 2; } // wide frontage (local Z, along road when aligned) so rows read CONNECTED; 12–32u tall towers
+  else if (e.kind === 'lamp') { const s = 2.0 + rng() * 0.5; mesh.scale.set(s, s, s); yOff = 0; radius = 0.22 * s; clear = 2.2; }
+  else if (e.kind === 'fence') { mesh.scale.set(0.18, 1.25, 7 + rng() * 4); yOff = 0.62; radius = 0.25; clear = 2.6; } // long axis along local Z = along the road when aligned
+  else if (e.kind === 'hay') { mesh.scale.set(1.2 + rng() * 0.5, 0.78, 1.2 + rng() * 0.5); yOff = 0.95; radius = 1.4; }
+  else if (e.kind === 'warn') { mesh.scale.set(0.5, 1.9, 0.5); yOff = 0.95; radius = 0.3; clear = 1.1; } // cliff-edge post sits right at the edge line
+  else { const sy = 2.5 + rng() * 3.5; mesh.scale.set(2 + rng() * 1.5, sy, 1.0); yOff = sy / 2; radius = Math.max(mesh.scale.x, mesh.scale.z) / 2; } // neon signs sit ON the ground (was floating +1.2)
+  const lat = Math.max(Math.abs(lateral), ROAD_HALF + radius + clear); // keep clear of the road surface (city buildings keep the full 3.5 sidewalk gap)
   const tpProp = trackPoint(dist, side * lat);
   mesh.position.set(tpProp.x, gy + yOff, tpProp.z);
-  mesh.rotation.y = rng() * Math.PI;
+  mesh.rotation.set(0, align ? tpProp.yaw : rng() * Math.PI, 0); // aligned props (buildings, fences) face along the road; full reset so recycled meshes never inherit a tilt
   mesh.visible = true;
 }
 
@@ -320,13 +402,15 @@ function makeStrip(width, material) {
   mesh.frustumCulled = false;
   return mesh;
 }
-function updateStrip(mesh, width, baseDist, yOff, worldUV) {
+function updateStrip(mesh, width, baseDist, yOff, worldUV, hideGaps) {
   const pos = mesh.geometry.attributes.position.array;
   const uv = mesh.geometry.attributes.uv.array;
   const step = CHUNK_LEN / (ROWS - 1);
   for (let r = 0; r < ROWS; r++) {
     const dist = baseDist + r * step;
-    const tpL = trackPoint(dist, -width / 2), tpR = trackPoint(dist, width / 2), y = roadY(dist) + yOff;
+    const tpL = trackPoint(dist, -width / 2), tpR = trackPoint(dist, width / 2);
+    let y = roadY(dist) + yOff;
+    if (hideGaps && inGapCore(dist)) y = WATER_Y - 3.8; // ravine spans: road surface dives below the river (the road simply ENDS at the lip)
     pos[(r * 2) * 3] = tpL.x; pos[(r * 2) * 3 + 1] = y; pos[(r * 2) * 3 + 2] = tpL.z;
     pos[(r * 2 + 1) * 3] = tpR.x; pos[(r * 2 + 1) * 3 + 1] = y; pos[(r * 2 + 1) * 3 + 2] = tpR.z;
     if (worldUV) {
@@ -342,35 +426,136 @@ function updateStrip(mesh, width, baseDist, yOff, worldUV) {
   mesh.geometry.computeVertexNormals();
 }
 
+// Ground terrain columns (lateral offsets): shoulder edge columns let the Mountain hillside fall/rise beside the road
+const GROUND_LATS = [-140, -45, -(ROAD_HALF + 1.5), ROAD_HALF + 1.5, 45, 140];
+const CLIFF_EDGE = ROAD_HALF + 1.5; // lateral where the Mountain hillside starts dropping (left side)
+function groundLiftAt(lat, zone) {
+  if (!zone || zone.layout !== 'mountain') return 0;
+  if (lat < -CLIFF_EDGE) { const t = -CLIFF_EDGE - lat; return -15 * (1 - Math.exp(-t / 14)); } // left: hillside falls away to a valley ~15 units below the road
+  if (lat > CLIFF_EDGE) { const t = lat - CLIFF_EDGE; return 7 * (1 - Math.exp(-t / 45)); } // right: inside bank rises gently under the peaks
+  return 0;
+}
+function makeGroundStrip(material) {
+  const cols = GROUND_LATS.length;
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(ROWS * cols * 3);
+  const uv = new Float32Array(ROWS * cols * 2);
+  const idx = [];
+  for (let r = 0; r < ROWS - 1; r++) for (let cI = 0; cI < cols - 1; cI++) {
+    const a = r * cols + cI, b = a + 1, d = a + cols, e = d + 1;
+    idx.push(a, b, d, b, e, d);
+  }
+  geo.setIndex(idx);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+function updateGroundStrip(mesh, baseDist, zone) {
+  const pos = mesh.geometry.attributes.position.array;
+  const uv = mesh.geometry.attributes.uv.array;
+  const step = CHUNK_LEN / (ROWS - 1);
+  for (let r = 0; r < ROWS; r++) {
+    const dist = baseDist + r * step;
+    const yBase = roadY(dist) - 0.18;
+    GROUND_LATS.forEach((lat, cI) => {
+      const tp = trackPoint(dist, lat);
+      const vi = (r * GROUND_LATS.length + cI);
+      pos[vi * 3] = tp.x; pos[vi * 3 + 1] = yBase + groundLiftAt(lat, zone); pos[vi * 3 + 2] = tp.z;
+      uv[vi * 2] = tp.x / 24; uv[vi * 2 + 1] = dist / 24;
+    });
+  }
+  mesh.geometry.attributes.position.needsUpdate = true;
+  mesh.geometry.attributes.uv.needsUpdate = true;
+  mesh.geometry.computeVertexNormals();
+}
+
+const tunnelRoofMat = new THREE.MeshStandardMaterial({ color: 0x23262c, roughness: 1, side: THREE.DoubleSide }); // tunnel ceiling slab (city worlds, TUNNEL_RANGES only)
+const tunnelLightMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0 }); // tunnel ceiling light line
+const waterTex = noiseTex.clone(); waterTex.needsUpdate = true; // own texture instance so the river flows without scrolling the ground
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x2e7fb8, map: waterTex, transparent: true, opacity: 0.82, roughness: 0.18, metalness: 0.1 });
+function updateWaterStrip(mesh, baseDist) { // flat river surface at WATER_Y across the ravine (visible only inside GAP_RAMPS spans - elsewhere it sits under the ground)
+  const pos = mesh.geometry.attributes.position.array;
+  const uv = mesh.geometry.attributes.uv.array;
+  const step = CHUNK_LEN / (ROWS - 1);
+  for (let r = 0; r < ROWS; r++) {
+    const dist = baseDist + r * step;
+    const tpL = trackPoint(dist, -85), tpR = trackPoint(dist, 85);
+    pos[(r * 2) * 3] = tpL.x; pos[(r * 2) * 3 + 1] = WATER_Y; pos[(r * 2) * 3 + 2] = tpL.z;
+    pos[(r * 2 + 1) * 3] = tpR.x; pos[(r * 2 + 1) * 3 + 1] = WATER_Y; pos[(r * 2 + 1) * 3 + 2] = tpR.z;
+    uv[(r * 2) * 2] = tpL.x / 24; uv[(r * 2) * 2 + 1] = dist / 24;
+    uv[(r * 2 + 1) * 2] = tpR.x / 24; uv[(r * 2 + 1) * 2 + 1] = dist / 24;
+  }
+  mesh.geometry.attributes.position.needsUpdate = true;
+  mesh.geometry.attributes.uv.needsUpdate = true;
+  mesh.geometry.computeVertexNormals();
+}
+
 const chunks = [];
 for (let i = 0; i < CHUNK_COUNT; i++) {
   const groundMat = new THREE.MeshStandardMaterial({ color: ZONES[0].ground, map: noiseTex, roughness: 1 });
   const road = makeStrip(ROAD_WIDTH, roadMat);
   road.receiveShadow = true;
-  const ground = makeStrip(280, groundMat);
+  const ground = makeGroundStrip(groundMat);
   ground.receiveShadow = true;
   scene.add(road); scene.add(ground);
+  const tunnelRoof = makeStrip(ROAD_WIDTH + 18, tunnelRoofMat); tunnelRoof.visible = false; scene.add(tunnelRoof);
+  const tunnelLight = makeStrip(1.4, tunnelLightMat); tunnelLight.visible = false; scene.add(tunnelLight);
+  const water = makeStrip(170, waterMat); water.visible = false; scene.add(water);
   const props = [];
-  for (let s = 0; s < 6; s++) { // 6 props per chunk (was 10): cleaner roadside
+  for (let s = 0; s < 10; s++) { // 10 props per chunk: dense, detailed roadside everywhere (city rows read connected at 5 per side per 40u)
     const m = new THREE.Mesh(GEO.pine, PROP_LIB.tree.mat);
     scene.add(m); props.push(m);
   }
-  chunks.push({ road, ground, groundMat, props, baseDist: i * CHUNK_LEN - 80, seq: i });
+  chunks.push({ road, ground, groundMat, props, baseDist: i * CHUNK_LEN - 80, seq: i, tunnelRoof, tunnelLight, water });
 }
 function rebuildChunk(chunk) {
   chunk.seq += 0; // seq carries the absolute index identity via baseDist
-  updateStrip(chunk.road, ROAD_WIDTH, chunk.baseDist, 0);
-  updateStrip(chunk.ground, 280, chunk.baseDist, -0.18, true);
   const zone = ZONES[zoneAt(chunk.baseDist + CHUNK_LEN / 2)];
+  updateStrip(chunk.road, ROAD_WIDTH, chunk.baseDist, 0, false, true); // hideGaps: road surface dives below the river inside ravines
+  updateGroundStrip(chunk.ground, chunk.baseDist, zone); // terrain beside the road (Mountain: left side falls away as a hillside)
+  const midDist = chunk.baseDist + CHUNK_LEN / 2;
+  const inTunnel = zone.layout === 'city' && inTunnelRange(midDist);
+  chunk.tunnelRoof.visible = inTunnel; chunk.tunnelLight.visible = inTunnel;
+  if (inTunnel) { // buildings connect overhead: roof slab following the curve at +9.2, glowing ceiling light line beneath it
+    updateStrip(chunk.tunnelRoof, ROAD_WIDTH + 18, chunk.baseDist, 9.2, false);
+    updateStrip(chunk.tunnelLight, 1.4, chunk.baseDist, 9.0, false);
+  }
+  const nearWater = GAP_RAMPS.some((c) => { const cc = c + Math.floor(chunk.baseDist / LAP_DIST) * LAP_DIST; return chunk.baseDist < cc + 58 && chunk.baseDist + CHUNK_LEN > cc - 40; });
+  chunk.water.visible = nearWater;
+  if (nearWater) updateWaterStrip(chunk.water, chunk.baseDist);
   chunk.groundMat.color.setHex(zone.ground);
   if (zone.name === 'Snow') chunk.groundMat.color.multiplyScalar(1.35); // bright clean snowfield (the shared noise texture otherwise greys it)
   const rng = seededRand(Math.floor(chunk.baseDist) + 7);
   for (let s = 0; s < chunk.props.length; s++) {
     const dist = chunk.baseDist + rng() * CHUNK_LEN;
     const side = s % 2 === 0 ? -1 : 1;
-    const lateral = ROAD_HALF + 6 + rng() * 30; // set well back from the road edge
-    const key = zone.props[Math.floor(rng() * zone.props.length)];
-    placeProp(chunk.props[s], key, dist, side, lateral, rng);
+    let key, lateral = ROAD_HALF + 6 + rng() * 30, align = false; // default: scattered nature, set well back
+    const r = rng();
+    if (zone.layout === 'city') {
+      // Chicago-style street canyon: tall buildings in aligned rows both sides on the sidewalk, street lamps along the curb, neon accents where the world has them
+      lateral = ROAD_HALF + 4 + rng() * 5;
+      if (r < 0.55) { key = rng() < 0.5 ? 'building' : 'building2'; align = true; }
+      else if (r < 0.78) { key = 'lamp'; lateral = ROAD_HALF + 4.5; }
+      else { const neon = zone.props.filter((p) => p.startsWith('neon')); key = neon.length ? neon[Math.floor(rng() * neon.length)] : 'building'; align = key.startsWith('building'); }
+    } else if (zone.layout === 'village') {
+      // dirt-track village fields: fences along the road, hay bales in the fields, trees/rocks set back
+      if (r < 0.30) { key = 'fence'; align = true; lateral = ROAD_HALF + 3.8 + rng() * 2.5; }
+      else if (r < 0.45) { key = 'hay'; lateral = ROAD_HALF + 7 + rng() * 14; }
+      else key = zone.props[Math.floor(rng() * zone.props.length)];
+    } else if (zone.layout === 'mountain') {
+      if (side < 0) { // cliff side (left): orange warning posts right on the edge line, sparse rocks out on the slope
+        if (r < 0.72) { key = 'warn'; lateral = ROAD_HALF + 1.8; }
+        else { key = 'rock'; lateral = ROAD_HALF + 9 + rng() * 16; }
+      } else { // hillside bank (right): peaks and rocks rising above the road
+        key = zone.props[Math.floor(rng() * zone.props.length)];
+        lateral = ROAD_HALF + 5 + rng() * 15;
+      }
+    } else {
+      key = zone.props[Math.floor(rng() * zone.props.length)];
+    }
+    placeProp(chunk.props[s], key, dist, side, lateral, rng, align);
   }
 }
 function layoutChunks() { chunks.forEach(rebuildChunk); }
@@ -598,7 +783,7 @@ const CAR_BODY_GEO = (() => {
   s.lineTo(1.9, 0.2);
   s.lineTo(-1.9, 0.2);
   s.closePath();
-  const geo = new THREE.ExtrudeGeometry(s, { depth: 1.84, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 1, steps: 1 });
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 1.84, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2, steps: 1 }); // smoother bevel: less crude-box look
   geo.rotateY(-Math.PI / 2);
   geo.translate(1.0, 0, 0);
   geo.computeVertexNormals();
@@ -611,9 +796,9 @@ const tireMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.9
 const rimMat = new THREE.MeshStandardMaterial({ color: 0xc7d0da, roughness: 0.35, metalness: 0.7 });
 const headlightMat = new THREE.MeshStandardMaterial({ color: 0xfff6c9, emissive: 0xffedb0, emissiveIntensity: 1.8 });
 const chromeMat = new THREE.MeshStandardMaterial({ color: 0x9aa7b5, roughness: 0.3, metalness: 0.8 });
-const wheelTireGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.34, 18);
-const wheelRimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.36, 12);
-const spokeGeo = new THREE.BoxGeometry(0.37, 0.44, 0.09);
+const wheelTireGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.4, 18); // bigger wheels fill the arches (less toy-like)
+const wheelRimGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.42, 12);
+const spokeGeo = new THREE.BoxGeometry(0.44, 0.52, 0.1);
 
 function buildWheel() {
   const wg = new THREE.Group();
@@ -651,7 +836,7 @@ function plateMaterial(label) {
   plateMatCache[label] = mat;
   return mat;
 }
-const CAR_SCALE = 1.35; // every car (player + rivals) is built at this bigger scale
+const CAR_SCALE = 1.55; // every car (player + rivals): ~7.1 units long / 3.9 wide incl. wheels (lane spacing is 5) - big in frame, not toy-like (was 1.35)
 function buildCarMesh(color, isPlayer, variant, number) {
   const v = variant || {};
   const wid = v.wid || 1, hei = v.hei || 1, len = v.len || 1, wheelS = v.wheel || 1;
@@ -675,9 +860,23 @@ function buildCarMesh(color, isPlayer, variant, number) {
   }
 
   const canopy = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), carGlassMat);
-  canopy.scale.set(0.92 * wid, 0.42 * hei, 1.55 * len);
-  canopy.position.set(0, 1.0 * hei, 0.3 * len);
+  canopy.scale.set(0.88 * wid, 0.34 * hei, 1.35 * len); // sleeker, lower glasshouse (was a tall bubble -> toy look)
+  canopy.position.set(0, 0.98 * hei, 0.3 * len);
   group.add(canopy);
+
+  // Aero/detail trim so the silhouette reads as a real car at chase distance, not a box toy:
+  [-1, 1].forEach((s) => { // side skirts
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22 * hei, 2.6 * len), carDarkMat);
+    skirt.position.set(s * 1.0 * wid, 0.3 * hei, 0.1 * len); group.add(skirt);
+    const canard = new THREE.Mesh(new THREE.BoxGeometry(0.5 * wid, 0.05, 0.4 * len), carDarkMat); // front winglets
+    canard.position.set(s * 0.95 * wid, 0.34 * hei, -2.05 * len); canard.rotation.z = s * -0.18; group.add(canard);
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.3 * wid, 0.04, 0.7 * len), carDarkMat); // hood vents
+    vent.position.set(s * 0.45 * wid, 0.78 * hei, -1.35 * len); vent.rotation.x = -0.05; group.add(vent);
+  });
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3 * hei, 0.7 * len), carDarkMat); // roof antenna fin
+  fin.position.set(0, 1.24 * hei, 0.95 * len); fin.rotation.x = 0.15; group.add(fin);
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.7 * wid, 0.3, 0.5 * len), carDarkMat); // rear diffuser panel
+  diffuser.position.set(0, 0.34 * hei, 2.22 * len); diffuser.rotation.x = 0.22; group.add(diffuser);
 
   const grille = new THREE.Mesh(new THREE.BoxGeometry(1.5 * wid, 0.28, 0.08), carDarkMat);
   grille.position.set(0, 0.42 * hei, -2.34 * len); group.add(grille);
@@ -722,7 +921,7 @@ function buildCarMesh(color, isPlayer, variant, number) {
   [[-1.02, -1.42], [1.02, -1.42], [-1.02, 1.42], [1.02, 1.42]].forEach(([x, z]) => {
     const w = buildWheel();
     w.scale.setScalar(wheelS);
-    w.position.set(x * wid, 0.42 * wheelS, z * len);
+    w.position.set(x * wid, 0.5 * wheelS, z * len); // tyre radius 0.5: centre sits one radius up so the wheel touches the road
     group.add(w); wheelList.push(w);
   });
 
@@ -951,16 +1150,15 @@ function vehAheadInfo(c, laneXPos) {
 // Rival hits the player: rival gains a second-level boost (+2, activates LV2+), player loses one boost.
 // Rival hits rival: striker gains one full boost level; the victim does NOT lose its boost charge.
 function gainPlayerBoost() {
-  boostCharge = Math.min(5, boostCharge + 1);
-  maxBoostLevel = Math.max(maxBoostLevel, boostCharge);
+  addBoostCharge(1); // +1 level on the one continuous meter (clamped at BOOST_MAX; any fraction already held is kept)
   updateRocketGauge(true);
   flashDeduction('deduct-hit');
 }
 function losePlayerBoost() {
   // The player loses ONE boost level per hit (README §5)
-  if (boostCharge > 0) boostCharge--;
+  if (boostCharge >= 1) boostCharge -= 1;
   else if (boostActive) stopBoost();
-  else if (boostEnergy > 0) boostEnergy = 0;
+  else boostCharge = 0; // a part-filled charge is wiped by the hit
   updateRocketGauge(true);
   flashDeduction('deduct-hit');
 }
@@ -1103,6 +1301,40 @@ function updatePlayerFlyOff(dt) {
   wheels.forEach((w) => { w.rotation.x -= (speed * dt) / 0.42; });
   if (mpFly.t >= 0.8) { mpFly = null; respawnPlayer(); } // vanish + ghost-respawn behind the hit spot
 }
+function startPlayerFall(hitOverride) {
+  // Mountain world cliff: drove off the left hillside edge - tumble down the slope, then ghost-respawn on the road behind (respawnPlayer, same cost as a crash)
+  // Water ravine splash reuses this tumble: hitOverride places the respawn before the ramp lip (respawnPlayer lands 8 behind hitDist)
+  if (state !== 'playing') return;
+  state = 'fallingoff';
+  hitDist = hitOverride != null ? hitOverride : playerDist; hitLaneX = -9; // respawn back on the road (left lane), just behind the edge
+  fallFly = { t: 0, vy: Math.min(vy, 0), latVel: -7, yaw: car.rotation.y, yawVel: -2.4, faded: false };
+  speedLines.classList.remove('active');
+  if (boostActive) stopBoost();
+  addShake(0.55); hitStop(0.08); impactFlash();
+  crashSound();
+}
+function updatePlayerFall(dt) {
+  if (!fallFly) return;
+  fallFly.t += dt;
+  speed = Math.max(0, speed - 30 * dt);
+  playerDist += speed * dt;
+  playerX += fallFly.latVel * dt;
+  playerX = Math.max(-(ROAD_HALF + 18), Math.min(ROAD_HALF + 2.4, playerX));
+  fallFly.latVel *= Math.exp(-0.8 * dt);
+  fallFly.vy -= 36 * dt;
+  carAbsY += fallFly.vy * dt;
+  const zoneNow = ZONES[zoneAt(playerDist)];
+  const floorY = roadY(playerDist) - 0.18 + (zoneNow.layout === 'mountain' ? groundLiftAt(playerX, zoneNow) : 0); // land/bounce on the hillside slope below the road
+  if (carAbsY < floorY) { carAbsY = floorY; fallFly.vy *= -0.25; if (Math.abs(fallFly.vy) < 1) fallFly.vy = 0; }
+  fallFly.yawVel *= Math.exp(-1.2 * dt);
+  fallFly.yaw += fallFly.yawVel * dt;
+  const tpCarPos = trackPoint(playerDist, playerX); car.position.set(tpCarPos.x, carAbsY, tpCarPos.z);
+  car.rotation.y = fallFly.yaw;
+  car.rotation.x = Math.atan2(fallFly.vy, Math.max(speed, 1)) * 0.8;
+  wheels.forEach((w) => { w.rotation.x -= (speed * dt) / 0.42; });
+  if (fallFly.t >= 0.8 && !fallFly.faded) { fallFly.faded = true; startFade(car, 0.3, () => { car.visible = false; }); } // vanish before respawning behind the edge
+  if (fallFly.t >= 1.05) { fallFly = null; respawnPlayer(); }
+}
 window.setupMultiplayerGrid = setupMultiplayerGrid;
 window.startPlayerFlyOff = startPlayerFlyOff;
 window.mpVictimHit = (dir) => { losePlayerBoost(); startPlayerFlyOff(dir); };
@@ -1214,23 +1446,19 @@ function updateCompetitors(dt) {
       c.laneIdx = bestLane;
     }
 
-    let target = c.baseSpeed; // this rival's fixed tier top speed -- same in every environment
-    const curveDiffC = Math.atan2(Math.sin(trackPoint(c.dist + 40, 0).yaw - trackPoint(c.dist, 0).yaw), Math.cos(trackPoint(c.dist + 40, 0).yaw - trackPoint(c.dist, 0).yaw));
-    target *= 1 - Math.min(0.12, Math.abs(curveDiffC) * 0.5); // ease off only slightly for sharp upcoming curves (was up to -28%: rivals looked slow)
+    let target = c.baseSpeed; // this rival's fixed tier top speed -- same in every environment, and the SAME 62 as the player (no curve ease-off: the old -6..12% curve cut on this ever-curving circuit held rivals at ~56-58 while the player held 62, and follow-the-leader logic cascaded that through the pack - rivals looked slow)
 
     if (c.boostT > 0) { c.boostT -= dt; target *= (c.boostMul || BOOST_MUL[3]); } // same boost multipliers as the player (fallback mid-tier if mul missing)
     // --- Human-like boost: charge from driving (brake/turn/slide/flight, mirroring the player), bank it, spend with intent ---
-    if (c.boostGreed == null) { c.boostGreed = 0.3 + Math.random() * 0.7; c.boostThinkT = Math.random() * 0.3; c.botDriftT = 0; }
+    if (c.boostGreed == null) { c.boostGreed = 0.3 + Math.random() * 0.7; c.boostThinkT = Math.random() * 0.3; }
     {
       const laneDeltaPre = LANE_X[c.laneIdx] - c.lanePos;
       const hardTurn = Math.abs(laneDeltaPre) > 1.5;
       if (c.braking && c.speed > 20) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.08); // braking charges
       if (hardTurn && c.speed > 15) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.1); // turning charges
-      if (c.grounded && c.braking && hardTurn && c.speed > 12) { // slide charging while boxed-in lane-changing behind traffic, exponential like the player's
-        c.botDriftT = (c.botDriftT || 0) + dt;
-        c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * Math.min(2.4, 0.24 * Math.pow(2, c.botDriftT / 1.4)));
-      } else c.botDriftT = 0;
-      if (c.grounded && c.speed > c.baseSpeed * 0.92) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.075); // committed racing pace banks boost steadily
+      if (c.grounded && c.braking && hardTurn && c.speed > 12) // slide charging while boxed-in lane-changing behind traffic: DISTANCE-based like the player's (1 level per 20 units drifted)
+        c.boostCharge = Math.min(5, (c.boostCharge || 0) + (c.speed * dt) / DRIFT_DIST_PER_LEVEL);
+      if (c.grounded && c.speed > c.baseSpeed * 0.92) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.18); // committed racing pace banks boost steadily (rival analogue of the player's exponential accelerator charge - was 0.075/s, rivals burst far too rarely vs the player)
       if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.05); // attacking the car ahead: hunting charges boost
       if (own.gap < 25 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.09); // nose-to-tail fighting: close-quarters hunting charges boost faster (fight for the booster)
     }
@@ -1294,6 +1522,8 @@ function updateCompetitors(dt) {
     if (own.dist !== Infinity && own.gap < 9 && !own.leaderIsPlayer) c.dist = Math.max(prevDistC, Math.min(c.dist, own.dist - 9)); // never rear-end a rival leader (and never snap backwards); player leader: closing in is allowed and resolved as a hit below
     if (c.grounded) {
       c.vy = slopeBackC * Math.max(c.speed, 0) * 1.3; // same launch factor as the player
+      c.flightLevel = flightLevelForSpeed(c.speed); // same 3 flight tiers by launch speed (slow/medium/very high)
+      if (c.vy > FLIGHT_LEVELS[c.flightLevel].vyCap) c.vy = FLIGHT_LEVELS[c.flightLevel].vyCap; // hard flight cap like the player: never above its tier, LV3 max
       c.absY += c.vy * dt;
       const surfC = roadY(c.dist);
       if (c.absY > surfC + 0.02 && c.vy > 0.5) { c.grounded = false; c.airTime = 0; }
@@ -1308,7 +1538,7 @@ function updateCompetitors(dt) {
         const intenC = Math.max(0.55, Math.min(1, Math.abs(laneDelta) / 3)); // straight flights still spin at >=55% (showboat rounds), lane-change flights full rate
         const spinDeltaC = -dirC * intenC * spinRateC * dt;
         c.airSpinAngle = (c.airSpinAngle || 0) + spinDeltaC;
-        c.boostCharge = Math.min(5, (c.boostCharge || 0) + Math.abs(spinDeltaC) / (Math.PI * 2)); // +1 level per full round (direct accumulate; periodic activation spends it later)
+        c.boostCharge = Math.min(5, (c.boostCharge || 0) + Math.abs(spinDeltaC) / SPIN_RAD_PER_LEVEL); // +0.5 level per full round like the player: 10 rounds = LV5 (direct accumulate; periodic activation spends it later)
       }
       const surfC = roadY(c.dist);
       if (c.absY <= surfC) {
@@ -1491,8 +1721,8 @@ function updateAudio() {
   if (musicGain) musicGain.gain.setTargetAtTime(soundLive ? 0.35 : 0, t, 0.1); // same music level in every screen
   engineOsc.frequency.setTargetAtTime(50 + speed * 1.5, t, 0.1);
   engineGain.gain.setTargetAtTime(soundLive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'over') ? 0.045 : 0, t, 0.12);
-  noiseGain.gain.setTargetAtTime(soundLive && boostActive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff') ? 0.1 : 0, t, 0.08);
-  if (windGain) windGain.gain.setTargetAtTime(soundLive && !grounded && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff') ? 0.1 + Math.min(0.12, Math.abs(vy) * 0.008) : 0, t, 0.09);
+  noiseGain.gain.setTargetAtTime(soundLive && boostActive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'fallingoff') ? 0.1 : 0, t, 0.08);
+  if (windGain) windGain.gain.setTargetAtTime(soundLive && !grounded && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'fallingoff') ? 0.1 + Math.min(0.12, Math.abs(vy) * 0.008) : 0, t, 0.09);
   if (passGain) {
     let nearestGap = Infinity;
     competitors.forEach((o) => { if (o.state === 'racing') nearestGap = Math.min(nearestGap, Math.abs(o.dist - playerDist)); });
@@ -1619,8 +1849,8 @@ function resetRace() {
   chunks.forEach((c, i) => { c.baseDist = i * CHUNK_LEN - 80; });
   layoutChunks();
   steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; lookXSmooth = null; lookYSmooth = null; lookZSmooth = null; airCamBlend = 0; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
-  driveLevel = 1; levelTimer = 0; boostEnergy = 0;
-  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0; slideCapped = false; driftHoldTimer = 0;
+  driveLevel = 1; levelTimer = 0;
+  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0; accelHoldTimer = 0;
   carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0;
   const startHeading = trackPoint(0, 0).yaw; // one shared heading for the whole grid (loop tangent at the start line)
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
@@ -1783,9 +2013,9 @@ function finishRace() {
 
 function activateBoost() {
   if (state !== 'playing' || boostActive) return;
-  if (boostCharge <= 0) { flashDeduction('shake'); beep(160, 0.08, 'square', 0.06); return; }
+  if (boostCharge < 1) { flashDeduction('shake'); beep(160, 0.08, 'square', 0.06); return; } // need one WHOLE level banked (fractions alone do not fire)
   const lvl = boostLevel();
-  boostCharge = 0; boostEnergy = 0; slideCapped = false; driftHoldTimer = 0; // entire charge incl. fractional fuel is consumed; slide charging re-arms
+  boostCharge = 0; accelHoldTimer = 0; // entire charge incl. fractional fuel is spent on the burst; accelerator ramp restarts from zero
   boostActive = true;
   boostLevelActive = lvl;
   boostTimeLeft = BOOST_TIME[lvl];
@@ -1919,7 +2149,7 @@ function refreshTouchUi() {
   const el = $('touchControls');
   if (!el) return;
   const portrait = window.innerHeight > window.innerWidth;
-  const driving = state === 'countdown' || state === 'playing' || state === 'respawning' || state === 'flyingoff' || state === 'mpready';
+  const driving = state === 'countdown' || state === 'playing' || state === 'respawning' || state === 'flyingoff' || state === 'fallingoff' || state === 'mpready';
   const show = isTouchMode() && driving && !portrait && !hud.classList.contains('hidden');
   el.classList.toggle('hidden', !show);
   if (touchUiShown && !show) clearTouchControls();
@@ -1961,26 +2191,32 @@ function applyZone(idx) {
   sun.color.setHex(z.sun);
   sunDisc.material.color.setHex(z.sun);
   headlightSpots.forEach((l) => { l.intensity = idx >= 6 ? 55 : 20; }); // headlights available in ALL stage levels (stronger at dusk/night)
+  roadMat.map = roadTextureFor(z.road || 'asphalt'); roadMat.needsUpdate = true; // per-world road surface (dirt village track, city asphalt, sand, snow...)
   hudZone.textContent = z.name;
 }
 
 // ---------- HUD ----------
 let lastGaugeKey = '';
 function updateRocketGauge(force) {
-  const lvl = Math.max(0, Math.min(5, boostCharge));
-  const key = lvl + '|' + (boostActive ? boostLevelActive : 0) + '|' + Math.round(boostEnergy * 100) + '|' + (boostActive ? Math.round((boostTimeLeft || 0) * 20) : 0); // fine steps: meter reacts instantly
+  // ONE live meter: banked charge (0..5, fractions included - so turning/spinning shows
+  // the fill climbing mid-level, not only when a whole level completes) plus, while a
+  // burst is running, the draining active boost ON TOP of any banked charge. Nothing
+  // earned is hidden inside the bar, so the sidebar always shows the true total rising
+  // (directed driving) and falling (spending / off-road drain / hits).
+  const banked = Math.max(0, Math.min(BOOST_MAX, boostCharge));
+  let activeLeft = 0;
+  if (boostActive && boostLevelActive > 0) activeLeft = boostLevelActive * Math.max(0, Math.min(1, (boostTimeLeft || 0) / (BOOST_TIME[boostLevelActive] || 1)));
+  const total = Math.min(BOOST_MAX, banked + activeLeft);
+  const ready = banked >= 1; // one whole level banked = boost can fire
+  const key = Math.round(total * 200) + '|' + (boostActive ? boostLevelActive : Math.round(banked * 10)) + '|' + (boostActive ? 1 : 0) + '|' + (ready ? 1 : 0); // fine steps: meter reacts instantly
   if (!force && key === lastGaugeKey) return;
   lastGaugeKey = key;
-  // Fuel/temperature meter (LV0-LV5): banks fill rise instantly with charge; while boosting the fuel drains with the timer.
-  let total = 0;
-  if (boostActive && boostLevelActive > 0) total = boostLevelActive * Math.max(0, Math.min(1, (boostTimeLeft || 0) / (BOOST_TIME[boostLevelActive] || 1)));
-  else total = Math.min(5, boostCharge + boostEnergy);
   const fillEl = $('boostFill');
-  if (fillEl) fillEl.style.height = (Math.max(0, Math.min(1, total / 5)) * 100).toFixed(1) + '%';
-  $('rocketLevelLabel').textContent = 'LV ' + (boostActive ? boostLevelActive : lvl);
-  $('rocketState').textContent = boostActive ? 'BOOSTING!' : (lvl > 0 ? 'READY' : 'CHARGE BOOST');
+  if (fillEl) fillEl.style.height = (total / BOOST_MAX * 100).toFixed(1) + '%';
+  $('rocketLevelLabel').textContent = boostActive ? 'LV ' + boostLevelActive : 'LV ' + (Math.round(banked * 10) / 10); // LV 2.4-style readout: the part-filled amount is visible, not just whole levels
+  $('rocketState').textContent = boostActive ? 'BOOSTING!' : (ready ? 'READY' : 'CHARGE BOOST');
   $('rocketGauge').classList.toggle('boosting', boostActive);
-  boostBtn.disabled = boostActive || boostCharge <= 0;
+  boostBtn.disabled = boostActive || !ready;
 }
 function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
@@ -2051,16 +2287,14 @@ resize();
 const clock = new THREE.Clock();
 const camTargetFov = { v: 68 };
 
-function addBoostEnergy(amount, cap) {
-  // Slow, steady charging. cap (default 5) limits the TOTAL charge+fraction this source may
-  // reach; if already at/above the cap (e.g. charge from hits) nothing is taken away.
-  const lim = cap == null ? 5 : cap;
-  const current = boostCharge + boostEnergy;
-  if (current >= lim) return;
-  const total = Math.min(lim, current + amount);
-  boostCharge = Math.min(lim, Math.floor(total));
-  boostEnergy = total - boostCharge;
-  if (boostCharge > maxBoostLevel) maxBoostLevel = boostCharge;
+function addBoostCharge(amount) {
+  // The ONLY way directed driving earns boost (accelerating, braking, turning, sliding,
+  // air-spin rounds, hits): adds to the single continuous meter, clamped at BOOST_MAX.
+  // Already full -> earns nothing more; fractions are kept as-is (never rounded/hidden).
+  if (boostCharge >= BOOST_MAX || !(amount > 0)) return;
+  boostCharge = Math.min(BOOST_MAX, boostCharge + amount);
+  const wholeLvl = Math.floor(boostCharge);
+  if (wholeLvl > maxBoostLevel) maxBoostLevel = wholeLvl;
 }
 
 function flashDeduction(cls) {
@@ -2097,18 +2331,24 @@ function updateCar(dt) {
   playerLatVel *= Math.exp(-(grounded ? 3 : 0.8) * dt);
   playerX = Math.max(-(ROAD_HALF + 2.4), Math.min(ROAD_HALF + 2.4, playerX));
 
+  // Mountain hillside cliff (left edge): grounded past the edge line = off the hill, tumble down and respawn behind
+  if (grounded && ZONES[zoneAt(playerDist)].layout === 'mountain' && playerX < -CLIFF_EDGE + 0.3) { startPlayerFall(); return; }
+  // Water ravine: grounded in the river itself (flight fell short) = splash, tumble and respawn before the lip ramp
+  if (grounded && inSplashZone(playerDist)) { startPlayerFall(playerDist - 38); return; }
+
   // Off-road shoulder: past the outer lane edge drains boost power in real time
   isOffroad = Math.abs(playerX) > ROAD_HALF - 0.9;
   if (isOffroad) {
-    let drain = dt; // drain 1 boost level per second: fractional energy first, then whole charges
-    while (drain > 0) {
-      if (boostEnergy > 0) { const d = Math.min(drain, boostEnergy); boostEnergy -= d; drain -= d; }
-      else if (boostCharge > 0) { boostCharge--; totalDeducted++; flashDeduction(); drain -= 1; }
-      else break;
-    }
+    // Drain 1 boost level per second off the same continuous meter - the sidebar fill
+    // falls smoothly the whole time off-road (count a deduction per whole level crossed).
+    const beforeLvl = Math.floor(boostCharge);
+    boostCharge = Math.max(0, boostCharge - dt);
+    const lost = beforeLvl - Math.floor(boostCharge);
+    if (lost > 0) { totalDeducted += lost; flashDeduction(); }
   } else {
     offroadDrainAcc = 0;
   }
+  if ($('offroadWarn').firstChild) $('offroadWarn').firstChild.nodeValue = (ZONES[zoneAt(playerDist)].layout === 'mountain' && playerX < 0) ? '\u26A0 CLIFF EDGE \u2014 TURN BACK OR FALL! \u2022 DEDUCTED: ' : '\u26A0 OFF-ROAD \u22121 LV/s \u2022 DEDUCTED: '; // mountain left shoulder is a cliff edge, warn by name
   $('offroadWarn').classList.toggle('hidden', !isOffroad);
   $('offroadDeducted').textContent = totalDeducted;
 
@@ -2117,26 +2357,20 @@ function updateCar(dt) {
   // Controlled driving charges boost: accelerating, braking, and turning all add energy.
   // README §10: shoulder penalties take priority -- driving charge must not offset the drain while off-road.
   if (!isOffroad) {
-    if (keys.accel) addBoostEnergy(dt * 0.015); // plain accelerating only trickles boost
-    if (isDrifting()) {
-      driftHoldTimer += dt;
-      if (driftHoldTimer >= 0.35) slideCapped = true; // qualifying slide: slide-source charging is capped at LV3 until boost is spent
-    } else driftHoldTimer = 0;
-    const slideCap = slideCapped ? 3 : 5; // sliding can fill to LV3 max until boost is spent; hits/flights/air-drift rounds can still reach LV5
-    if (keys.brake && speed > 20) addBoostEnergy(dt * 0.08, slideCap);
-    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostEnergy(dt * 0.06, slideCap);
-    if (isDrifting()) {
-      const expRate = Math.min(2.4, 0.24 * Math.pow(2, driftHoldTimer / 1.4)); // EXPONENTIAL slide charging: rate doubles every ~1.4s of continuous drift (capped 2.4/s), filling toward the LV2 slide cap in ~3s
-      addBoostEnergy(dt * expRate, slideCap);
-    }
+    if (keys.accel) { // EXPONENTIAL accelerator charging: hold flat-out and the rate doubles every ~0.9s (0.08/s climbing to the 1.6/s cap - was a flat 0.015/s trickle); lifting off resets the ramp
+      accelHoldTimer += dt;
+      addBoostCharge(dt * Math.min(ACCEL_CHARGE_MAX, ACCEL_CHARGE_BASE * Math.pow(2, accelHoldTimer / ACCEL_CHARGE_DOUBLE_S)));
+    } else accelHoldTimer = 0;
+    if (keys.brake && speed > 20) addBoostCharge(dt * 0.15); // braking charges visibly
+    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostCharge(dt * 0.30 * Math.abs(steerSmooth)); // TURNING the car charges in proportion to the turn - the sidebar fill climbs live while you steer
+    if (isDrifting()) addBoostCharge((speed * dt) / DRIFT_DIST_PER_LEVEL); // DISTANCE-based drift charge: +1 level per 20 units drifted (20 units = LV1, 40 = LV2, ... 100 units = LV5 max, clamped at BOOST_MAX)
     if (airDriftingNow) {
       const spinRate = Math.min(17, Math.max(6, speed * 0.27)); // rad/s, scales with flight speed: fast flights ~3 rounds, average ~2, slow ~1
       const spinDelta = -steerSmooth * spinRate * dt; // AIR DRIFT: pure yaw spin (tyres stay down), direction follows steer; forward momentum unchanged
       airSpinAngle += spinDelta;
-      addBoostEnergy(Math.abs(spinDelta) / (Math.PI * 2), 5); // boost grows with rotation: +1 level per full round (cap LV5)
+      addBoostCharge(Math.abs(spinDelta) / SPIN_RAD_PER_LEVEL); // boost grows WITH the rotation, every frame: +0.5 level per full round (10 rounds = LV5), shown on the gauge mid-round, clamped at BOOST_MAX
     }
   }
-  if (boostCharge < 3) slideCapped = false; // spending/losing boost below LV3 re-arms slide charging
 
   // Three-level acceleration: hold the accelerator at the cap to step up a level
   if (keys.accel && driveLevel < 3 && speed >= levelTop(driveLevel) - 3) {
@@ -2178,6 +2412,8 @@ function updateCar(dt) {
   if (grounded) {
     const slopeBackNow = (roadY(playerDist) - roadY(playerDist - 5)) / 5; // BACKWARD slope (surface just travelled): keeps vy positive past a lip/crest so launches trigger reliably (centred sampling flipped negative at the lip and ate the launch)
     vy = slopeBackNow * Math.max(speed, 0) * 1.3; // launch factor: faster car = noticeably higher/longer flight (was bare slope*speed)
+    flightLevel = flightLevelForSpeed(speed); // flight tier by launch speed: slow = LV1, medium = LV2, fast = LV3
+    if (vy > FLIGHT_LEVELS[flightLevel].vyCap) vy = FLIGHT_LEVELS[flightLevel].vyCap; // HARD flight cap: launch vy (hence max rise) can never exceed this tier - LV3 is the highest flight possible
     carAbsY += vy * dt;
     if (carAbsY > surfY + 0.02 && vy > 0.5) {
       grounded = false; airTime = 0; flightTurnAccum = 0; // launched: fresh flight-turn accounting
@@ -2196,9 +2432,9 @@ function updateCar(dt) {
         spinAngle -= Math.round(spinAngle / (Math.PI * 2)) * Math.PI * 2;
         airSpinAngle = 0;
       }
-      if (airTime > 0.25 && flightTurnAccum >= 0.35) { // flight boost ladder (no uphill condition): a flight where you actually TURNED tops you one level above held (cap LV5); a straight flight pays nothing here (air-drift rounds already charged during it)
-        const flightCap = Math.min(5, boostCharge + 1);
-        if (boostCharge + boostEnergy < flightCap) { boostCharge = flightCap; boostEnergy = 0; maxBoostLevel = Math.max(maxBoostLevel, flightCap); updateRocketGauge(true); }
+      if (airTime > 0.25 && flightTurnAccum >= 0.35) { // flight boost ladder (no uphill condition): a flight where you actually TURNED tops you one level above held (cap BOOST_MAX); a straight flight pays nothing here (air-drift rounds already charged during it)
+        const topped = Math.min(BOOST_MAX, Math.floor(boostCharge) + 1); // one whole level above what is held - tops the fraction up, never discards it (e.g. holding 2.4 lands at 3.0)
+        if (topped > boostCharge) { boostCharge = topped; maxBoostLevel = Math.max(maxBoostLevel, topped); updateRocketGauge(true); }
       }
       flightTurnAccum = 0;
       if (airTime > 0.25) landSound();
@@ -2299,8 +2535,8 @@ function updateCamera(dt, t) {
   if (state === 'menu') {
     const a = Math.sin(t * 0.25) * 0.6;
     const tp0 = trackPoint(0, 0);
-    camera.position.set(tp0.x + Math.sin(a) * 9, tp0.y + 3.2, tp0.z + 8.5);
-    camera.lookAt(tp0.x, tp0.y + 1, tp0.z - 2);
+    camera.position.set(tp0.x + Math.sin(a) * 7, tp0.y + 2.6, tp0.z + 7);
+    camera.lookAt(tp0.x, tp0.y + 0.9, tp0.z - 2);
     if (Math.abs(camera.fov - 60) > 0.1) { camera.fov = 60; camera.updateProjectionMatrix(); }
     return;
   }
@@ -2313,7 +2549,7 @@ function updateCamera(dt, t) {
   const cy = roadY(playerDist);
   const airDriftingCam = !grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 12;
   airCamBlend += (((airDriftingCam) ? 1 : 0) - airCamBlend) * dampFactor(5, dt); // eased air-drift framing blend
-  const backDist = 11.5 + camAirBlend * 2.5 + (isDrifting() ? 1.6 : 0) + airCamBlend * 2.4; // chase distance along the track tangent (pulls back sliding/air-drifting)
+  const backDist = 9.2 + camAirBlend * 2.5 + (isDrifting() ? 1.6 : 0) + airCamBlend * 2.4; // chase distance along the track tangent (pulls back sliding/air-drifting) - closer than the old 11.5 so the car is big in frame
   const targetCamX = tpCam.x - tpCam.tx * backDist, targetCamZ = tpCam.z - tpCam.tz * backDist;
   camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(isDrifting() ? 5.5 : 8, dt); // longer lag while sliding = cinematic swing behind the car
   camZSmooth = camZSmooth === null ? targetCamZ : camZSmooth + (targetCamZ - camZSmooth) * dampFactor(isDrifting() ? 5.5 : 8, dt);
@@ -2321,7 +2557,7 @@ function updateCamera(dt, t) {
   // Follow the car into the air: raise the camera with its height while airborne
   const clearance = Math.max(0, carAbsY - cy);
   camAirBlend += (Math.min(1, clearance / 4) - camAirBlend) * dampFactor(5, dt);
-  const targetCamY = cy + 4.9 - (isDrifting() ? 0.55 : 0) + clearance * 0.85 + airCamBlend * 1.1; // camera drops lower while sliding, rises while air-drifting to frame the spin
+  const targetCamY = cy + 3.5 - (isDrifting() ? 0.55 : 0) + clearance * 0.85 + airCamBlend * 1.1; // lower chase height than the old 4.9: less top-down toy view, props tower over the car instead
   camYSmooth = camYSmooth === null ? targetCamY : camYSmooth + (targetCamY - camYSmooth) * dampFactor(5, dt);
   let camY = camYSmooth;
   if (isOffroad && speed > 5) camY += Math.sin(performance.now() * 0.045) * 0.045;
@@ -2335,19 +2571,19 @@ function updateCamera(dt, t) {
     camY += Math.sin(traumaT * 2.3 + 1.3) * 0.4 * sh;
     camRollShake = Math.sin(traumaT * 1.1) * 0.05 * sh;
   }
-  const tpAhead = trackPoint(playerDist + 28, playerX * 0.85 + driftLatVel * 0.2); // look gently into the slide direction
+  const tpAhead = trackPoint(playerDist + 24, playerX * 0.85 + driftLatVel * 0.2); // look gently into the slide direction
   // Smoothed look target (camera-systems: eased look-ahead, no whip/jitter when the target flips);
   // while air-drifting, blend the look point toward the car itself so the spin stays framed.
   const rawLookX = tpAhead.x + (car.position.x - tpAhead.x) * airCamBlend * 0.55;
   const rawLookZ = tpAhead.z + (car.position.z - tpAhead.z) * airCamBlend * 0.55;
-  const rawLookY = cy + 1.6 + clearance * 0.75 + airCamBlend * 0.5;
+  const rawLookY = cy + 1.35 + clearance * 0.75 + airCamBlend * 0.5;
   if (lookXSmooth === null) { lookXSmooth = rawLookX; lookYSmooth = rawLookY; lookZSmooth = rawLookZ; }
   else { const lk = dampFactor(11, dt); lookXSmooth += (rawLookX - lookXSmooth) * lk; lookYSmooth += (rawLookY - lookYSmooth) * lk; lookZSmooth += (rawLookZ - lookZSmooth) * lk; }
   const lookX = lookXSmooth, lookY = lookYSmooth, lookZ = lookZSmooth;
   if (menuBlend < 1) {
     const ma = Math.sin(t * 0.25) * 0.6;
     const tp0b = trackPoint(0, 0);
-    const mx = tp0b.x + Math.sin(ma) * 9, my = tp0b.y + 3.2, mz = tp0b.z + 8.5; // menu showcase pose
+    const mx = tp0b.x + Math.sin(ma) * 7, my = tp0b.y + 2.6, mz = tp0b.z + 7; // menu showcase pose (closer, matching chase framing)
     camera.position.set(mx + (camX - mx) * menuBlend, my + (camY - my) * menuBlend, mz + (camZ - mz) * menuBlend);
     camera.lookAt(tp0b.x + (lookX - tp0b.x) * menuBlend, (tp0b.y + 1) + (lookY - (tp0b.y + 1)) * menuBlend, (tp0b.z - 2) + (lookZ - (tp0b.z - 2)) * menuBlend);
   } else {
@@ -2381,7 +2617,7 @@ function animate() {
   // Cinematic slow motion while airborne (eases in/out)
   if (hitStopT > 0) hitStopT -= dt; // hit-stop counts down in REAL time (not scaled), so the freeze always ends on schedule
   let targetTimeScale = 1;
-  if ((state === 'playing' && !grounded) || state === 'flyingoff' || (window.MP && MP.anyAirborne && MP.anyAirborne())) targetTimeScale = 0.45; // airborne slow-mo (MP: any airborne human slows everyone)
+  if ((state === 'playing' && !grounded) || state === 'flyingoff' || state === 'fallingoff' || (window.MP && MP.anyAirborne && MP.anyAirborne())) targetTimeScale = 0.45; // airborne slow-mo (MP: any airborne human slows everyone)
   else if (state === 'playing' && isDrifting()) targetTimeScale = 0.8; // mild cinematic slow-motion while sliding
   if (hitStopT > 0) targetTimeScale = Math.min(targetTimeScale, 0.22); // impact freeze frame (game-feel medium/large tiers)
   timeScale += (targetTimeScale - timeScale) * dampFactor(6, dt);
@@ -2402,6 +2638,8 @@ function animate() {
     }
   } else if (state === 'flyingoff') {
     updatePlayerFlyOff(dt);
+  } else if (state === 'fallingoff') {
+    updatePlayerFall(dt);
   } else if (state === 'respawning') {
     respawnTimer += dt;
     speed = Math.max(0, speed - 60 * dt);
@@ -2435,9 +2673,10 @@ function animate() {
   updatePlane(dt);
   updateCrowd(dt, t); // roadside crowd cheering (recycles ahead of the player)
   updateDriftSmoke(simDt); // drift smoke puffs follow sim time (slow-mo coherent)
+  waterTex.offset.y -= dt * 0.05; // river flow: scroll the water texture along the ravine
   if (state !== 'paused') updateFaders(simDt); // animations follow the same time scale as physics
   updateCamera(dt, t);
-  if (state === 'playing' || state === 'paused' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'mpready') updateHUD();
+  if (state === 'playing' || state === 'paused' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'fallingoff' || state === 'mpready') updateHUD();
   scheduleMusicTick(); // music lookahead scheduling (audio-clock based, runs in every screen/state)
   updateAudio();
   renderer.render(scene, camera);

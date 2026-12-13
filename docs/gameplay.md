@@ -64,7 +64,7 @@ Your own normal driving speed grows in three drive stages, as fractions of the h
 - Hold accelerate at the top of a stage for a moment to unlock the next stage. Falling well below the previous stage's top speed drops back one stage.
 - Acceleration is quick (36 / 50 / 62 by drive stage; 48 while boosting). Letting go of accelerate **coasts down gently** (16/s) — the car glides, it does not stop dead. Brake slows quickly (90/s) and lights the brake lights.
 - Boost multiplies **each car's own tier top speed**, so a medium rival boosting is still slower than a high car not boosting.
-- Hills matter: downhill builds speed, uphill loses it, bounded by a terrain cap of 130% of the current target (drive-stage or boost speed).
+- The road is nearly flat with very few uphills (4 launch ramps per lap, each followed by a long flat straight to spend boost on); the gentle swell and ramps still nudge speed (downhill builds, uphill loses), bounded by a terrain cap of 130% of the current target (drive-stage or boost speed).
 - Braking + turning (drift) scrubs speed a little more gently than pure braking so the slide lasts.
 
 ## Boost (rocket fuel)
@@ -75,13 +75,13 @@ How you earn it:
 
 | What you do | Boost gained |
 | --- | --- |
-| Hold accelerate | a tiny trickle |
+| Hold accelerate | **exponential**: rate doubles every ~0.9s of continuous hold (0.08/s → 1.6/s cap); lifting off resets the ramp |
 | Brake at speed | a small amount |
 | Turn hard at speed | a small amount |
-| Brake + turn slide (drift) | tops charge up to LV3 (see below) |
+| Brake + turn slide (drift) | charge rate grows the longer you hold one continuous slide (see below); like every source it fills the same meter up to the LV5 limit |
 | Fly through the air | boost while airborne |
 | Land from a flight | tops up **+1 level** above what you hold (cap LV5) — **only if you turned during that flight** (a straight flight pays no ladder boost; no uphill-launch condition anymore) |
-| Air drift (brake+turn in flight) | pure yaw spin, tyres down, straight forward momentum (no lateral steer while spinning); rate scales with speed (min 6, 0.27·speed, max 17 rad/s → fast ≈3 rounds/flight, average ≈2, slow ≈1); boost +1 level per full round (cap LV5) |
+| Air drift (brake+turn in flight) | pure yaw spin, tyres down, straight forward momentum (no lateral steer while spinning); rate scales with speed (min 6, 0.27·speed, max 17 rad/s → fast ≈3 rounds/flight, average ≈2, slow ≈1); boost +0.5 level per full round — 10 rounds total = LV5 (cap LV5) |
 | Hit another car | see *Crashes and hits* |
 
 How you spend it — press SPACE when you have at least LV1:
@@ -94,9 +94,9 @@ How you spend it — press SPACE when you have at least LV1:
 | LV4 | ×1.85 | 6 seconds |
 | LV5 | ×2.05 | 8 seconds |
 
-Using boost spends **all** of it, including the part-filled bit. The **fuel gauge** is a vertical temperature/fuel meter on the right side (scale 0–5 with tick marks): its red-orange fill rises and falls instantly with your charge, and drains from its level to empty over the burst while boosting (the timer bar under the speedometer also counts down).
+Using boost spends **all** of it, including the part-filled bit. Boost is **one continuous meter (0–5, fractions included)**: directed driving (turning, braking, sliding, air-spin rounds) only ever adds to it when it is not already full, and it can never pass LV5. The **fuel gauge** is a vertical temperature/fuel meter on the right side (scale 0–5 with tick marks): its red-orange fill tracks the meter live every frame — rising mid-level while you turn/spin/drift (the LV readout shows tenths, e.g. LV 2.4, so the part-filled amount is always visible, not just whole levels), falling while you spend it, sit off-road, or lose a level to a hit. While a burst is running, the bar shows the draining burst on top of any charge banked during it, so nothing earned is hidden (the timer bar under the speedometer also counts down).
 
-- **Slide boost (exponential fill to LV3):** holding a brake + turn drift for ~0.35s qualifies the slide. The longer you hold one continuous slide, the faster boost charges — the slide rate **doubles roughly every 1.4 seconds** (capped at 2.4/s, on top of the brake/turn trickle), so a strong held slide fills toward the **LV3 cap** in about 3-4 seconds. While that slide-capped charge is unspent, sliding alone does not stack past LV3 — spending boost (or dropping below LV3) re-arms it. Hits, flights, and air-drift rounds can still take you to LV5.
+- **Slide boost (distance-based):** boost is charged by **distance drifted**, on top of the brake/turn charge: 20 units of slide = LV1, 40 = LV2, 60 = LV3, 80 = LV4, 100 units = LV5. There is no per-source cap: sliding, turning, accelerating, flights, air-spin rounds, and hits all feed the one continuous meter, and earning stops only at full (LV5) — no source can ever push past LV5, however much you spin, drift, or accelerate.
 
 **Third-place max boost (BOTS ONLY):** a rival that sits continuously in **3rd position** (exactly two cars ahead of it) for **3 seconds** earns a one-time activated **LV5** boost (the maximum). Leaving 3rd resets its timer, and each rival can earn it only **once per race**. This rule never applies to the human player (single-player or multiplayer) — your boost comes from driving, slides, flights, and hits only.
 
@@ -149,17 +149,17 @@ If you drive past the outer lane onto the shoulder:
 - While you are airborne, the whole race slows smoothly to 0.45× — you, the rivals, physics, collisions, and timers together — then eases back to full speed on landing. The sky, plane, and sounds keep running normally.
 - The camera rises and follows your height in the air.
 - Landing from a flight pays boost by ladder **only if you turned during that flight**: a turned flight tops you one level above what you already hold (cap LV5, any launch — no uphill condition). A straight flight with no steering earns no ladder boost (and there is no passive airborne trickle anymore); air-drift rounds during the flight charge per round on top of this.
-- **Air drift:** hold brake + turn while flying and the car spins horizontally around its vertical axis (tyres down, like a donut) while keeping its forward momentum — it does not travel in a circle. Spin rate scales with flight speed (fast flights ≈3 rounds, average ≈2, slow ≈1), and boost charges with the rotation (+1 level per full round). Land mid-spin and the car unwinds to its heading as it touches down.
-- Rivals jump the same ramps the same way — and air-drift too: a rival that is braking or changing lanes in flight spins a full round (speed-scaled, boost +1 per round), just like you. Real players’ spins also show on your screen via their synced yaw.
+- **Air drift:** hold brake + turn while flying and the car spins horizontally around its vertical axis (tyres down, like a donut) while keeping its forward momentum — it does not travel in a circle. Spin rate scales with flight speed (fast flights ≈3 rounds, average ≈2, slow ≈1), and boost charges with the rotation (+0.5 level per full round, so 10 rounds total fill LV5). Land mid-spin and the car unwinds to its heading as it touches down.
+- Rivals jump the same ramps the same way — and air-drift too: a rival that is braking or changing lanes in flight spins a full round (speed-scaled, boost +0.5 per round), just like you. Real players’ spins also show on your screen via their synced yaw.
 
-- **Rivals boost like humans:** they charge boost from braking, turning, sliding (exponential, like yours), flight and air-drift rounds; each rival has a patience personality (greedy ones bank to LV2+ before spending), spends it to overtake, escape attackers, launch after landing, or push on the final lap, and makes lane decisions on a human reaction cadence instead of instantly. Their top speed is the same 62 as yours.
+- **Rivals boost like humans:** they charge boost from braking, turning, sliding (distance-based, like yours), flight and air-drift rounds; each rival has a patience personality (greedy ones bank to LV2+ before spending), spends it to overtake, escape attackers, launch after landing, or push on the final lap, and makes lane decisions on a human reaction cadence instead of instantly. Their top speed is the same 62 as yours.
 
 ## Steering and camera
 
 - Steering is smoothed and speed-sensitive: quick and light when slow, calmer at high speed, so boost stays controllable. Steering authority drops while airborne and while spinning out from a hit, then recovers smoothly.
 - Movement is continuous — no snapping, teleporting, or sudden camera jumps. The camera sweeps from the menu view into the chase view during the countdown instead of cutting.
 - **Impact/drift juice (game-feel):** trauma-based camera shake (trauma² staging, summed-sine, real-time decay), brief **hit-stop** freezes (60–90 ms at 0.22×) on player hits, red impact flash, FOV kicks on boost activation and drift entry, hard-landing thumps scaled by airtime, and soft **drift smoke puffs** from the rear wheels while sliding.
-- The chase camera sits close behind the car (~11.5 units back, ~5 up), so cars look big and solid. It follows you sideways and into the air with an exponentially-smoothed look target (no whip/jitter when direction flips), shakes on impacts, widens slightly while boosting, swings low and sideways while drifting, and while **air-drifting** it pulls back/up and frames the spinning car itself.
+- The chase camera sits close behind the car (~9.2 units back, ~3.5 up — low and close so the car is big in frame and roadside objects tower over it), so cars look big and solid. It follows you sideways and into the air with an exponentially-smoothed look target (no whip/jitter when direction flips), shakes on impacts, widens slightly while boosting, swings low and sideways while drifting, and while **air-drifting** it pulls back/up and frames the spinning car itself.
 
 ## Finishing, rank, and results
 
@@ -173,18 +173,18 @@ If you drive past the outer lane onto the shoulder:
 
 ## Environments
 
-Pick any of the eight worlds; the pick changes **only** the palette (sky, fog, lighting, ground colours). Speeds, rules, rivals, and features are identical everywhere.
+Pick any of the eight worlds; the pick changes the palette (sky, fog, lighting, ground colours), the **road surface**, and the **roadside arrangement**. Speeds, rules, rivals, and features are identical everywhere (one exception: the Mountain hillside fall, below).
 
-- **Countryside** — blue sky, green fields
-- **Forest** — shaded greens, denser fog
-- **Desert** — warm dusty sky, sandy ground
-- **Mountain** — pale misty blue-grey, rocky ground
-- **Snow** — bright, icy white, clear air with no falling snow
-- **Tropical** — turquoise sky, lush green ground
-- **Sunset City** — warm orange sunset sky and sunlight
-- **Neon Night** — near-black sky, violet glow
+- **Countryside** — blue sky, green fields; **dirt road** (unpaved brown village track with tyre tracks), fences along the road, hay bales in the fields
+- **Forest** — shaded greens, denser fog; **dirt road**, fences and trees
+- **Desert** — warm dusty sky, sandy ground; **sand track** surface
+- **Mountain** — pale misty blue-grey, rocky ground; paved road on a **hillside**: the left side falls away as a cliff slope (orange warning posts on the edge line) — drive off over the edge and the car tumbles down the hill and ghost-respawns on the road behind, like a crash. The right side banks up under the peaks
+- **Snow** — bright, icy white, clear air with no falling snow; **snow-covered road** with icy tyre tracks
+- **Tropical** — turquoise sky, lush green ground; paved road
+- **Sunset City** — warm orange sunset sky and sunlight; **Chicago-style city street**: dark paved road with concrete seams, tall buildings in aligned rows lining both sides, street lamps along the curb
+- **Neon Night** — near-black sky, violet glow; city street at night with neon signs and lit windows
 
-In every environment you will also find: all scenery types (trees, mountains, rocks, cactus, bushes, buildings, neon signs) — weighted toward that world's signature props so the roadside reads clean, and set well back from the road; headlights (softer by day, stronger at dusk/night); cheering people along both edges; clouds and the plane. Scenery is deliberately sparse near the road so the driving view stays clear.
+In every environment you will also find: all scenery types (trees, mountains, rocks, cactus, bushes, buildings, neon signs) — weighted toward that world's signature props; headlights (softer by day, stronger at dusk/night); cheering people along both edges; clouds and the plane. Layout differs per world: city worlds line the road with buildings/lamps close on the sidewalk, village worlds run fences along the dirt track with fields beyond, Mountain puts warning posts on the cliff edge, and the remaining worlds keep scenery sparse and set well back so the driving view stays clear.
 
 ## Cars and AI
 
@@ -216,8 +216,9 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 ### Track maths
 
 - `LAP_DIST = 2000`, `TOTAL_MILES = 10`, presented distance is `dist / 400` miles, race length `TOTAL_DIST = 4000` units (2 laps × 5 miles).
-- `roadY(d)`: lap-local `ld = ((d % 2000) + 2000) % 2000`; elevation `4.2·sin(2a) + 1.2·sin(4a + 0.8) + jumpBump(ld)` where `a = ld/2000·2π`.
-- `jumpBump(ld)`: for each ramp centre `c` in `[320, 560, 800, 1020, 1240, 1460, 1680, 1900]`: rise `7·t^1.6` over `[c−45, c]`, then smoothstep-drop to 0 over `[c, c+10]`; take the max over ramps.
+- `roadY(d)`: lap-local `ld = ((d % 2000) + 2000) % 2000`; elevation `0.9·sin(2a) + 0.35·sin(4a + 0.8) + jumpBump(ld) + downhillBump(ld)` where `a = ld/2000·2π`. The base road is nearly flat (very few uphills — only a gentle swell) so boost can be spent in a straight line on long flat sections.
+- `jumpBump(ld)`: for each ramp centre `c` in `[300, 800, 1300, 1800]` (4 uphills per lap, 500 apart): rise `7·t^1.6` over `[c−45, c]`, then smoothstep-drop to 0 over `[c, c+10]`; take the max over ramps. Each ramp is followed by ~445 units of long flat straight before the next ramp. **Exception:** ramps at 300 and 1300 are **water ravines** — after the crest the road plunges to −12 (river surface at −10.6, animated flow) and climbs back by `c+55`; the road surface is hidden below the water across the span, so there is no bridge: carry speed off the crest and fly across (at 62 you land ~84 past the crest, safely beyond; slow flights land in the river, splash, and respawn before the lip). Rivals fly the same gaps.
+- `downhillBump(ld)`: at `c` in `[500, 1500]`: smoothstep drop of 8 over `[c, c+70]` (pitch ~8° nose-down, gravity feeds speed — boost country), then a gentle rise back over 400 units.
 - `trackPoint(d, lat)`: angle `a = lapFloat(d)/2000·2π`; radius `R(a) = 318 + 48·sin(2a+0.7) + 28·sin(3a+2.1) + 12·sin(5a+4.0)`; centre `(R·sin a, R·cos a)` in XZ, tangent from finite differences at `a±0.01`, right-hand normal `(−tz, tx)`, yaw `atan2(−tx, −tz)`. All object placement goes through this function (or `roadY` for height-only queries).
 - Road: width 25, lanes at lateral offsets `[-10, -5, 0, 5, 10]`; chunks 24 × 40 units, 6 rows of 8-unit steps per chunk, recycled when `baseDist + 40 < playerDist − 120` (then `baseDist += 960`).
 
@@ -231,16 +232,20 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Acceleration | Player 36/50/62 by drive stage, 48 boosting · Rivals 62 up / 48 down |
 | Deceleration | Brake 90/s straight-only · brake+turn (drift entry incl. ramp-up) 14/s · **accel held through a drift floors engagement speed at 20** (arcade sustain) · accel-held above cap 55/s · coast (released) 16/s |
 | Boost tiers | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s · LV4 ×1.85/6s · LV5 ×2.05/8s; activation spends whole + fractional charge |
-| Charge rates (/s) | Accel 0.015 · Brake (speed>20) 0.08 · Turn (speed>15) 0.06 · Slide: EXPONENTIAL — 0.24 base doubling every ~1.4s of continuous drift (rate capped 2.4/s; total slide charging still caps at LV3 until boost is spent) · Flight 0.10 |
-| Slide cap | After ~0.35s continuous drift, slide-source charging (brake+turn+drift) fills only to total LV3 until boost is spent or charge drops below 3 |
+| Charge rates (/s) | Accel EXPONENTIAL — 0.08 base doubling every 0.9s of continuous hold, cap 1.6/s (lift-off resets) · Brake (speed>20) 0.15 · Turn (speed>15) 0.30×\|steer\| · Slide: DISTANCE-based — 1 level per 20 units drifted (100 units = LV5) · Air-spin: +0.5 per full round, credited continuously as the car rotates (10 rounds = LV5) · Hits: +1 (you striker) |
+| Boost limit | Single continuous meter 0–5 (fractions shown live on the gauge, LV readout in tenths); earning adds only when not full and clamps at LV5; no per-source caps |
 | Gravity / slope | vy −= 36·dt · slope accel `slope·14·dt` · terrain cap 130% of current target |
 | Launch | grounded→airborne when above surface by >0.02 with vy > 0.5 (vy from the BACKWARD slope just travelled, so crests/lips launch reliably at any speed; faster = higher launch); per-flight turn accumulator resets at launch |
-| Flight ladder (on landing, airtime > 0.25s AND turned ≥0.35∫|steer|dt in flight) | Top up to min(5, held+1); straight flights pay nothing; no uphill condition |
+| Flight levels (3 tiers by launch speed, hard-capped) | LV1 slow (speed <32): launch vy capped at 7 (~0.7 rise, short hop) · LV2 medium (speed <52): vy capped at 13 (~2.3 rise) · LV3 very high (speed ≥52): vy capped at 20 (~5.6 rise, the maximum flight) — no car (player or rival) can ever fly above its tier, even while boosting |
+| Flight ladder (on landing, airtime > 0.25s AND turned ≥0.35∫|steer|dt in flight) | Top up to min(5, floor(held)+1) — e.g. holding 2.4 lands at 3.0; straight flights pay nothing; no uphill condition |
 | Third-place boost | BOTS ONLY (never the human player); rival exactly 3rd (2 cars ahead) continuously for 3.0s → activated LV5; once per rival per race; leaving 3rd resets timer |
 | Ghost / respawn | Ghost 3s · player respawns 8 units behind hit spot at 60% of 62 · rival respawns 8 behind crash/landing spot, clamped to player [−60, +105], at 55% of its tier top |
 | Hit windows | Overlap: \|Δdist\| < 5, \|Δlane\| < 2.7, both clearances < 2.4, OR airborne with height bands meeting (|ΔabsY| < 1.6) — flying over a car with clearance above it never counts as a hit · approach zone: \|Δdist\| < 10, \|Δlane\| < 3.6, cleared beyond 12 / 4.5 |
-| Shoulder | Off-road when \|lane\| > 11.6; drain 1 level/s (fraction first); speed cap 85% of 62; no charging while off-road |
-| Camera | FOV 68 (73 boosting, 71.5 drifting), near 0.5 far 900; chase ~11.5 back / ~4.9 up along track tangent, pulling back/lowering/swinging wide while drifting; drift slow-motion eases world timescale to 0.8× while sliding (0.45× airborne); countdown sweep = smoothstep over 2.6s from menu pose |
+| Shoulder | Off-road when \|lane\| > 11.6; drain 1 level/s off the continuous meter (fractions drain smoothly, shown live); speed cap 85% of 62; no charging while off-road |
+| Camera | FOV 68 (73 boosting, 71.5 drifting), near 0.5 far 900; chase ~9.2 back / ~3.5 up along track tangent (low and close: car big in frame, props tower), pulling back/lowering/swinging wide while drifting; drift slow-motion eases world timescale to 0.8× while sliding (0.45× airborne); countdown sweep = smoothstep over 2.6s from menu pose |
+| Water ravines | At ramp crests 300 & 1300 (all worlds): road plunges to −12 with a river at −10.6 between the hills, no bridge; fly across on speed (62 lands ~+84 past crest; 40 lands ~+46 on the far wall; ≤30 splashes into the splash zone +16..+39 → tumble + respawn before the lip) |
+| Downhills | At 500 & 1500: drop 8 over 70u (pitch ~8°, gravity +~2.4/s²), gentle 400u rise back; boosting downhill is held by the 130% terrain cap |
+| Tunnels (city worlds) | Lap ranges 620–740 & 1420–1540 (4 chunks each): building rows connect overhead via a roof slab at +9.2 following the curve, with a glowing ceiling light line; headlights matter inside |
 | Pools | Chunks 24×40 (6 props each) · crowd 96 · skid marks 160 (spawn every 0.02s while drifting, recycled 190 behind) · clouds 14 |
 | Plane | First flight ~3s after load, then every 4–11s; crossing speed 26 u/s, random direction, height 34–46 |
 | Slow motion | 0.45× while airborne (SP: local player; MP: any human), eased with dampFactor(6) |

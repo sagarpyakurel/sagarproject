@@ -671,7 +671,7 @@
     if (processedHits.size > 300) processedHits.delete(processedHits.values().next().value);
     window.__mpLastHit = { striker: msg.strikerSeat, victim: msg.victimSeat, at: Math.floor(nowSynced()) };
     if (msg.strikerSeat === mySeat) {
-      boostCharge = Math.min(5, boostCharge + 2);
+      addBoostCharge(2); // +2 levels on the one continuous meter (clamped at BOOST_MAX, fractions kept)
       activateBoost(); // spends all held charge: LV2 or higher (MP striker rule)
       const vst = seatStateForHit(msg.victimSeat);
       playerLatVel = -(vst.lane >= playerX ? 1 : -1) * 2.5;

@@ -131,7 +131,8 @@ body {
 #boostFill {
   position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
   background: linear-gradient(to top, #ff2a2a, #ff8c1a 55%, #ffd75e);
-  transition: height .08s linear;
+  /* no transition: the fill tracks the live meter value every frame (rises while
+     turning/spinning/drifting, falls while spending or draining off-road) */
 }
 .fuel-ticks { display: flex; flex-direction: column; justify-content: space-between; padding: 2px 0; font-size: .62rem; font-weight: 800; color: #ffd75e; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
 #rocketLevelLabel { font-weight: 900; font-style: italic; font-size: clamp(0.95rem, 2vw, 1.25rem); letter-spacing: .05em; }
