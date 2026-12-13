@@ -14,9 +14,7 @@
   const LEAVE_AFTER_MS = 5000;
 
   function genCode() {
-    let s = '';
-    for (let i = 0; i < 6; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
-    return s;
+    return String(Math.floor(Math.random() * 10000)).padStart(4, '0'); // short numeric code, shown big in the lobby (2 digits would cap the whole PeerJS broker at 100 concurrent rooms)
   }
   function nowRaw() { return performance.now(); }
 
@@ -158,12 +156,17 @@
     const full = roomSize > 0 && seats.length >= roomSize;
     const envPick = $('mpEnvPick');
     if (envPick) {
-      if (isCaptain && full && phase === 'lobby') show(envPick); else hide(envPick);
+      if (isCaptain && seats.length >= 2 && phase === 'lobby') show(envPick); else hide(envPick); // captain can pick/start with 2+ seated
     }
     const readyBtn = $('mpReadyBtn');
     if (readyBtn) {
-      readyBtn.disabled = !(allLoadedFlag && (phase === 'readywait' || phase === 'lobby'));
-      readyBtn.textContent = myReady ? 'READY ✓ (tap to undo)' : 'READY';
+      if (isCaptain) {
+        readyBtn.style.display = '';
+        readyBtn.disabled = !(allLoadedFlag && (phase === 'readywait' || phase === 'lobby'));
+        readyBtn.textContent = myReady ? 'STARTING…' : '\u25B6 START RACE'; // captain-only start
+      } else {
+        readyBtn.style.display = 'none'; // guests: no READY tap — captain starts for everyone
+      }
     }
     updateLobbyStatus();
   }
@@ -172,11 +175,11 @@
     let txt = '';
     if (phase === 'creating') txt = 'Creating room…';
     else if (phase === 'joining') txt = 'Connecting to room…';
-    else if (roomSize > 0 && seats.length < roomSize) txt = `Waiting for players… (${seats.length}/${roomSize} joined)`;
+    else if (roomSize > 0 && seats.length < roomSize) txt = (isCaptain && seats.length >= 2 && envIndex < 0) ? `Room has ${seats.length} players — pick a world to start, or wait for more (${seats.length}/${roomSize})…` : `Waiting for players… (${seats.length}/${roomSize} joined)`;
     else if (envIndex < 0) txt = isCaptain ? 'Room full — choose the world!' : 'Waiting for captain to choose the world…';
-    else if (!allLoadedFlag) txt = `Loading ${ZONES[envIndex].name}… (${loadedSet.size}/${roomSize} loaded)`;
-    else if (!myReady) txt = 'World loaded — press READY when prepared.';
-    else txt = `Waiting for others… (${readySet.size}/${roomSize} ready)`;
+    else if (!allLoadedFlag) txt = `Loading ${ZONES[envIndex].name}… (${loadedSet.size}/${seats.length} loaded)`;
+    else if (!myReady) txt = isCaptain ? 'World loaded — press START RACE when ready.' : 'World loaded — waiting for the captain to start…';
+    else txt = 'Starting…';
     setStatus(txt);
   }
   function showLobby(status) {
@@ -188,11 +191,11 @@
   }
   function broadcastLobby() {
     if (!isCaptain) return;
-    allLoadedFlag = loadedSet.size >= roomSize && roomSize > 0;
+    allLoadedFlag = loadedSet.size >= seats.length && seats.length > 0; // active seats: captain may start a not-full room (2+ players)
     const msg = { type: 'lobby', roomSize, roomCode, seats: seatsView(), allLoaded: allLoadedFlag };
     transport.broadcast(msg);
     renderLobby();
-    if (allLoadedFlag && phase === 'loading') { phase = 'readywait'; setStatus('World loaded — press READY when prepared.'); renderLobby(); }
+    if (allLoadedFlag && phase === 'loading') { phase = 'readywait'; setStatus('Everyone loaded!'); renderLobby(); }
   }
 
   // ---------- Room lifecycle ----------
@@ -220,7 +223,7 @@
     wireTransport();
     showLobby('Creating room…');
     let lastErr = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
       roomCode = genCode();
       try { await transport.create('ebr-' + roomCode); lastErr = null; break; }
       catch (e) { lastErr = e; try { transport.destroy(); } catch (err) {} transport = makeTransport(); wireTransport(); }
@@ -330,7 +333,7 @@
         seats.forEach((s) => { registerPeer(s.peerId, s); if (s.ready) readySet.add(s.peerId); if (s.loaded) loadedSet.add(s.peerId); });
         allLoadedFlag = !!msg.allLoaded;
         seats.forEach((s) => { if (s.peerId !== meId() && s.peerId !== captainPeerId) transport.connectTo(s.peerId); });
-        if (allLoadedFlag && phase === 'loading') { phase = 'readywait'; setStatus('World loaded — press READY when prepared.'); }
+        if (allLoadedFlag && phase === 'loading') { phase = 'readywait'; setStatus('Everyone loaded!'); }
         renderLobby();
         break;
       }
@@ -364,7 +367,7 @@
         if (isCaptain) {
           loadedSet.add(peerId);
           broadcastLobby();
-          if (loadedSet.size >= roomSize && phase === 'loading') { phase = 'readywait'; setStatus('Everyone loaded — press READY.'); renderLobby(); }
+          if (loadedSet.size >= seats.length && phase === 'loading') { phase = 'readywait'; setStatus('Everyone loaded!'); renderLobby(); }
         }
         break;
       case 'goAt':
@@ -417,6 +420,9 @@
       case 'leave':
         onPeerLeft(peerId, true);
         break;
+      case 'started':
+        leaveToMenu('That race has already started — create or join another room.');
+        break;
       case 'full':
         leaveToMenu('That room is already full.');
         break;
@@ -429,6 +435,7 @@
     if (isCaptain && msg.seat === undefined) { // initial hello from a joiner at the captain (seat not yet assigned)
       // initial join hello to the captain: assign a seat
       if (seats.some((s) => s.peerId === peerId)) return;
+      if (envIndex >= 0 || phase === 'countdown' || phase === 'racing' || phase === 'finished') { transport.sendTo(peerId, { type: 'started' }); return; } // too late: world locked / race running
       if (seats.length >= roomSize) { transport.sendTo(peerId, { type: 'full' }); return; }
       const seat = lowestFreeSeat();
       if (seat < 0) { transport.sendTo(peerId, { type: 'full' }); return; }
@@ -450,7 +457,7 @@
 
   // ---------- World pick + loading ----------
   function confirmEnv(i) {
-    if (!isCaptain || seats.length < roomSize) return;
+    if (!isCaptain || seats.length < 2) return; // captain may lock a world with 2+ players; room need not be full
     envIndex = i;
     phase = 'loading';
     loadDeadline = nowRaw() + LOAD_TIMEOUT_MS;
@@ -474,7 +481,7 @@
     if (isCaptain) {
       loadedSet.add(meId());
       broadcastLobby();
-      if (loadedSet.size >= roomSize) { phase = 'readywait'; setStatus('Everyone loaded — press READY.'); renderLobby(); }
+      if (loadedSet.size >= seats.length) { phase = 'readywait'; setStatus('Everyone loaded!'); renderLobby(); }
     } else if (captainPeerId) {
       transport.sendTo(captainPeerId, { type: 'loaded' });
     }
@@ -517,7 +524,7 @@
   }
   function maybeStartCountdown() {
     if (!isCaptain || phase !== 'readywait') return;
-    if (readySet.size < roomSize) return;
+    if (!myReady || !allLoadedFlag) return; // captain-only start: guests never ready up separately
     const goAt = nowRaw() + 3000; // captain clock = synced clock for everyone after offset sync
     transport.broadcast({ type: 'goAt', goAt });
     beginCountdown(goAt);

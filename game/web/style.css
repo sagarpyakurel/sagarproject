@@ -281,6 +281,7 @@ body.web-ui #backToPortfolioBtn { display: inline-flex; } /* web (browser/PWA) o
 .mp-size-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem; max-width: 540px; margin: 0 auto; }
 .mp-size-grid .btn { min-width: 0; }
 #mpLobbyStatus { min-height: 1.4em; }
+#mpRoomCode { font-size: clamp(1.9rem, 7vw, 2.8rem); letter-spacing: .22em; color: #ffd75e; font-weight: 900; font-style: italic; text-shadow: 0 2px 12px rgba(255,215,94,.35); }
 
 
 /* ---------- Mobile touch controls & landscape (touch-mode only; desktop untouched) ---------- */

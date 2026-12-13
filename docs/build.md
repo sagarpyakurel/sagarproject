@@ -77,17 +77,17 @@ game itself per environment; regenerate by rendering each world from the same el
 
 ### Step 8 — Multiplayer transport & rooms
 `game/web/multiplayer.js` per [Multiplayer](multiplayer.md): PeerJS transport interface, create/join by
-6-character code (prefix `ebr-`), seat assignment (red/blue/yellow/green/purple/orange), lobby with
-captain badge + promotion, must-fill rooms of 2–6.
+4-digit numeric code (peer id prefix `ebr-`, shown big in the lobby), seat assignment (red/blue/yellow/green/purple/orange), lobby with
+captain badge + promotion, rooms of 2–6 (captain may start with 2+ seated).
 **Gate:** two browser tabs connect, exchange pings, see each other's names/colours in the lobby.
 
-### Phase 9 — World pick, load/ready sync, countdown
-Captain picks from picture cards after room full → `envPick` lock → everyone loads → all-loaded →
-READY (only then enabled) → auto-start synchronized countdown (`goAt`).
-**Gate:** pick Snow on the captain tab; every tab reports loaded in Snow; countdown starts only after the last READY.
+### Phase 9 — World pick, load/start sync, countdown
+Captain picks from picture cards (from 2 players; room need not be full) → `envPick` lock → everyone loads →
+captain's START RACE enabled (guests have no READY tap) → synchronized countdown (`goAt`) for all.
+**Gate:** pick Snow on the captain tab at 2/4 seats; every tab reports loaded in Snow; only the captain can start, and both race.
 
 ### Phase 10 — Race replication & rule parity
-Own-car simulation unchanged; snapshot broadcast 15 Hz; interpolation (100 ms buffer, 250 ms extrapolation);
+Own-car simulation unchanged; snapshot broadcast 15 Hz; interpolation (160 ms buffer, velocity extrapolation capped 150-250 ms);
 captain-arbitrated HIT events; remote fly-off/ghost rendering; global slow-mo on any airborne human;
 no-pause ESC (Resume/Leave); finish/rank/finalize; REPORT standings panel → same-lobby rematch via its buttons.
 **Gate:** two browsers complete a full race with a resolved online hit; third-place award fires in 3P.

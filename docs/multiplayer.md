@@ -6,16 +6,16 @@ This document describes the shipped system — architecture, protocol, and rules
 ## How it works for players
 
 ```text
-Main menu ─► MULTIPLAYER ROOM ─► pick 2/3/4/5/6 players ─► lobby (room code shown)
+Main menu ─► MULTIPLAYER ROOM ─► pick 2/3/4/5/6 players ─► lobby (short 4-digit numeric code, shown big)
 Join:       JOIN ROOM + code ───────────────────────────────────► lobby
-Lobby ─► (room full) Captain picks world ─► everyone loads ─► READY (after load)
+Lobby ─► Captain picks world (from 2 players, room need not be full) ─► everyone loads ─► captain presses START RACE ─► synced countdown (guests never ready up)
       ─► synchronized 3-2-1-GO ─► race (humans only, no AI cars)
       ─► REPORT panel (standings list, patched live to official ranks); MAIN MENU/RESTART returns to the same lobby (captain picks again for a rematch)
 ```
 
 - **Captain** = room creator (Seat 1). Picks the environment **after the room is full**; choice is locked and broadcast. If the captain leaves in the lobby, the longest-present player inherits a copy of the lobby state (they must re-pick only if the world was already locked — see *Disconnects*).
 - **Name editing:** the lobby's **✎ EDIT: <NAME>** button (and the main menu's EDIT NAME) renames the local player before the race; guests send a `name` message to the captain, who updates the seat and rebroadcasts the lobby (`MP.setName`), so every player list, name tag, and the REPORT update live.
-- **READY** appears only after a player has loaded the chosen world. The countdown **auto-starts** the moment everyone is loaded and ready; the captain broadcasts one GO timestamp and every client counts down to the same instant.
+- **Captain-only start:** guests have no READY tap. Once every *seated* player has loaded, the captain's **▶ START RACE** button enables; pressing it broadcasts one GO timestamp and every client counts down to the same instant. The captain may pick the world and start with any 2+ seated players (room need not be full); anyone trying to join after the world locks — loading, countdown, or racing — is turned away (“race already started”).
 - Rooms must be **completely full** to start. A seat freed in the lobby can be re-joined with the same code.
 - Players are identified by seat colour + floating name tag: **1 red · 2 blue · 3 yellow · 4 green · 5 purple · 6 orange** (plate numbers match seats).
 
@@ -71,7 +71,7 @@ All messages are version-tagged and sanity-clamped by receivers; duplicate HIT i
 
 ## Testing performed
 
-- **Two browsers (2P):** create → join → Snow pick → load sync → READY → synced countdown → both drive with replicated positions → captain-arbitrated online hit sends the victim flying off — passes end-to-end over real PeerJS/WebRTC between two Chrome instances.
+- **Two browsers (2P):** create → join → Snow pick → load sync → captain START RACE → synced countdown → both drive with replicated positions → captain-arbitrated online hit sends the victim flying off — passes end-to-end over real PeerJS/WebRTC between two Chrome instances.
 - **Four browsers (4P):** room via size picker → full lobby → Snow → cascade leaves (4→3→2 keep racing, last opponent leaving triggers the P1 auto-win) → back to lobby.
 - **Lobby management:** state counts at every stage, two-step leave + code rejoin, env-lock cancellation when a loaded player leaves, ready-gating (no countdown until *everyone* readies).
 - Remaining before calling internet play “proven”: same tests across two real machines/networks on HTTPS (NAT/TURN behaviour) — see Build step 11.
@@ -119,5 +119,5 @@ Seat 1 `#ff5030` red · Seat 2 `#2f7de1` blue · Seat 3 `#f4d03f` yellow · Seat
 | --- | --- |
 | `game/web/multiplayer.js` | Transport (PeerJS + test factory override), rooms, lobby, clock sync, snapshots/interpolation, captain hit arbitration, disconnect handling, lobby/pause UI wiring |
 | `game/web/game.js` | Simulation hooks: `setupMultiplayerGrid()` (human-only grid, seat colours/plates), local fly-off (`startPlayerFlyOff`), MP guards in AI/collision code, MP slow-mo/finish/map behaviour |
-| `game/web/index.html` | Mode buttons, join panel, lobby panel (player list, world cards, READY), ESC Resume/Leave menu |
+| `game/web/index.html` | Mode buttons, join panel (JOIN MULTIPLAYER ROOM, 4-digit code), lobby panel (big code, player list, world cards, captain START RACE), ESC Resume/Leave menu |
 | `game/web/style.css` | Lobby, size-picker, and panel styling |
