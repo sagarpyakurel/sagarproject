@@ -68,13 +68,13 @@ const keys = { accel: false, brake: false, left: false, right: false };
 let steerSmooth = 0;
 let playerLatVel = 0, yawSpinVel = 0, spinAngle = 0;
 let airSpinAngle = 0; // accumulated yaw from air-drift spins in flight (folded into spinAngle on landing)
+let flightTurnAccum = 0; // integrated |steer| this flight: landing ladder only pays if you actually turned in the air
 let playerLatVelNow = 0; // actual lateral velocity this step (steering + slide), used to decide who steered into whom
 let mpMode = false; // true while a multiplayer race/lobby is active (set by multiplayer.js)
 let mpHumanCount = 0;
 const MP_SEAT_COLORS = [0xff5030, 0x2f7de1, 0xf4d03f, 0x28b463, 0xaf7ac5, 0xf39c12]; // seats: 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange
 let mpFly = null; // local fly-off state when an MP opponent hits you (see startPlayerFlyOff)
 let slideCapped = false, driftHoldTimer = 0; // slide LV3 cap: slide-source charging fills only to LV3 until boost is spent (was LV2 of 3, now LV3 of 5)
-let flightUphill = false; // was this flight launched off an uphill? (flight boost ladder, set at take-off)
 let driftYawSmooth = 0; // smoothed visual slide yaw while brake+turn drifting
 let driftLatVel = 0; // inertia: sideways slide momentum (builds in a drift, decays after release)
 let camXSmooth = null;
@@ -938,7 +938,7 @@ function respawnPlayer() {
   playerX = hitLaneX;
   speed = speedCapacity() * 0.6; vy = 0; grounded = true; airTime = 0;
   carAbsY = roadY(playerDist);
-  steerSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; driftYawSmooth = 0; driftLatVel = 0;
+  steerSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0;
   camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1;
   car.rotation.set(0, 0, 0);
   resetGroupOpacity(car);
@@ -1155,7 +1155,6 @@ function updateCompetitors(dt) {
         c.botDriftT = (c.botDriftT || 0) + dt;
         c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * Math.min(2.4, 0.24 * Math.pow(2, c.botDriftT / 1.4)));
       } else c.botDriftT = 0;
-      if (!c.grounded && c.speed > 10) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.1); // flight trickle (air-drift rounds add on top in the airborne branch)
       if (c.grounded && c.speed > c.baseSpeed * 0.92) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.075); // committed racing pace banks boost steadily
       if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.05); // attacking the car ahead: hunting charges boost
       if (own.gap < 25 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.09); // nose-to-tail fighting: close-quarters hunting charges boost faster (fight for the booster)
@@ -1483,7 +1482,7 @@ function resetRace() {
   layoutChunks();
   steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
   driveLevel = 1; levelTimer = 0; boostEnergy = 0;
-  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; driftYawSmooth = 0; driftLatVel = 0; slideCapped = false; driftHoldTimer = 0;
+  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0; slideCapped = false; driftHoldTimer = 0;
   carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0; flightUphill = false;
   const startHeading = trackPoint(0, 0).yaw; // one shared heading for the whole grid (loop tangent at the start line)
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
@@ -1992,7 +1991,6 @@ function updateCar(dt) {
       const expRate = Math.min(2.4, 0.24 * Math.pow(2, driftHoldTimer / 1.4)); // EXPONENTIAL slide charging: rate doubles every ~1.4s of continuous drift (capped 2.4/s), filling toward the LV2 slide cap in ~3s
       addBoostEnergy(dt * expRate, slideCap);
     }
-    if (!grounded && speed > 10) addBoostEnergy(dt * 0.1); // flight itself charges boost slowly
     if (airDriftingNow) {
       const spinRate = Math.min(17, Math.max(6, speed * 0.27)); // rad/s, scales with flight speed: fast flights ~3 rounds, average ~2, slow ~1
       const spinDelta = -steerSmooth * spinRate * dt; // AIR DRIFT: pure yaw spin (tyres stay down), direction follows steer; forward momentum unchanged
@@ -2043,12 +2041,13 @@ function updateCar(dt) {
     vy = slopeNow * Math.max(speed, 0);
     carAbsY += vy * dt;
     if (carAbsY > surfY + 0.02 && vy > 0.5) {
-      grounded = false; airTime = 0; flightUphill = slopeNow > 0.015; // launched off a crest — remember if this flight took off uphill
+      grounded = false; airTime = 0; flightTurnAccum = 0; // launched: fresh flight-turn accounting
     } else {
       carAbsY = surfY;
     }
   } else {
     airTime += dt;
+    flightTurnAccum += Math.abs(steerSmooth) * dt; // turning effort this flight (gates the landing ladder)
     vy -= 36 * dt;
     carAbsY += vy * dt;
     if (carAbsY <= surfY) {
@@ -2058,11 +2057,11 @@ function updateCar(dt) {
         spinAngle -= Math.round(spinAngle / (Math.PI * 2)) * Math.PI * 2;
         airSpinAngle = 0;
       }
-      if (airTime > 0.25) { // flight boost ladder: one flight tops you to LV1; if you already hold LV1 the next tops to LV2; LV3 only from LV2 + an uphill flight; otherwise LV1 power only
-        const flightCap = boostCharge >= 4 ? (flightUphill ? 5 : 4) : boostCharge + 1; // ladder 1-5: a flight tops you one level above held (min LV1); LV5 only from LV4 + uphill launch
+      if (airTime > 0.25 && flightTurnAccum >= 0.35) { // flight boost ladder (no uphill condition): a flight where you actually TURNED tops you one level above held (cap LV5); a straight flight pays nothing here (air-drift rounds already charged during it)
+        const flightCap = Math.min(5, boostCharge + 1);
         if (boostCharge + boostEnergy < flightCap) { boostCharge = flightCap; boostEnergy = 0; maxBoostLevel = Math.max(maxBoostLevel, flightCap); updateRocketGauge(true); }
       }
-      flightUphill = false;
+      flightTurnAccum = 0;
       if (airTime > 0.25) landSound();
       airTime = 0; vy = 0;
     }
