@@ -232,7 +232,7 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | High tier top speed | 62 (all environments, all human cars in multiplayer) |
 | Drive stages | 60% / 80% / 100% of 62 = 37.2 / 49.6 / 62; unlock: hold top speed ~0.7s; drop a stage below previous cap − 14 |
 | Acceleration | Player 36/50/62 by drive stage, 48 boosting · Rivals 62 up / 48 down |
-| Deceleration | Brake 90/s · brake+drift scrub 14/s · accel-held above cap 55/s · coast (released) 16/s |
+| Deceleration | Brake 90/s straight-only · brake+turn (drift entry incl. ramp-up) 14/s · **accel held through a drift floors engagement speed at 20** (arcade sustain) · accel-held above cap 55/s · coast (released) 16/s |
 | Boost tiers | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s; activation spends whole + fractional charge |
 | Charge rates (/s) | Accel 0.015 · Brake (speed>20) 0.08 · Turn (speed>15) 0.06 · Slide: EXPONENTIAL — 0.24 base doubling every ~1.4s of continuous drift (rate capped 2.4/s; total slide charging still caps at LV2 until boost is spent) · Flight 0.10 |
 | Slide cap | After ~0.35s continuous drift, slide-source charging (brake+turn+drift) fills only to total LV2 until boost is spent or charge drops below 2 |

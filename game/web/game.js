@@ -1897,7 +1897,7 @@ function flashDeduction(cls) {
   el.classList.add(c);
 }
 
-function isDrifting() { return grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 12; } // brake + side turn slide (README §9)
+function isDrifting() { return grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 8; } // brake + side turn slide (README §9); engages easier than before (was >12)
 
 function updateCar(dt) {
   if (landTimer > 0) landTimer -= dt;
@@ -1994,7 +1994,7 @@ function updateCar(dt) {
   // releasing the accelerator coasts down naturally at 16/s instead of stopping dead (README §9)
   let rate;
   if (speed < target) rate = boostActive ? 48 : LEVEL_RATES[driveLevel]; // same acceleration in every environment
-  else rate = keys.brake ? (isDrifting() ? 14 : 90) : (keys.accel ? 55 : 16); // brake+slide scrubs only a little speed (the slide holds); plain braking stays responsive
+  else rate = keys.brake ? ((isDrifting() || steerTarget !== 0) ? 14 : 90) : (keys.accel ? 55 : 16); // brake+turn scrubs gently from the first moment (no 90/s speed crash while steering ramps up); plain straight braking stays responsive
   if (speed < target) speed = Math.min(target, speed + rate * dt);
   else speed = Math.max(target, speed - rate * dt);
 
@@ -2005,6 +2005,7 @@ function updateCar(dt) {
     const speedCap = (boostActive ? levelTop(3) * BOOST_MUL[boostLevelActive] : levelTop(driveLevel)) * 1.3;
     speed = Math.max(0, Math.min(speedCap, speed));
   }
+  if (isDrifting() && keys.accel && speed < 20) speed = 20; // arcade drift sustain: holding accel through the slide floors engagement speed instead of dying to a stop
 
   playerDist += speed * dt;
 
