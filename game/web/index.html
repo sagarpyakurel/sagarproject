@@ -140,30 +140,13 @@
       </div>
     </div>
 
-    <!-- Multiplayer room size picker (3-6 players) -->
-    <div id="mpSizePick" class="overlay hidden">
-      <div class="menu-card small">
-        <h2>MULTIPLAYER ROOM</h2>
-        <p class="how-note">How many players?</p>
-        <div class="mp-size-grid">
-          <button class="btn btn-primary" type="button" data-mpsize="2">2 PLAYERS</button>
-          <button class="btn btn-primary" type="button" data-mpsize="3">3 PLAYERS</button>
-          <button class="btn btn-primary" type="button" data-mpsize="4">4 PLAYERS</button>
-          <button class="btn btn-primary" type="button" data-mpsize="5">5 PLAYERS</button>
-          <button class="btn btn-primary" type="button" data-mpsize="6">6 PLAYERS</button>
-        </div>
-        <div class="menu-btns">
-          <button id="mpSizeBackBtn" class="btn btn-secondary" type="button">BACK</button>
-        </div>
-      </div>
-    </div>
-
     <!-- Multiplayer lobby -->
     <div id="mpLobby" class="overlay hidden">
       <div class="menu-card small">
         <h2>MULTIPLAYER LOBBY</h2>
         <p class="how-note">ROOM CODE <strong id="mpRoomCode">------</strong>
           <button id="mpCopyCodeBtn" class="btn btn-secondary" type="button" style="min-width:0;padding:4px 14px">COPY</button></p>
+        <p id="mpJoinTimer" class="how-note"></p>
         <ul id="mpPlayerList"></ul>
         <div id="mpEnvPick" class="hidden">
           <p class="how-note" id="mpEnvPickLabel">CAPTAIN: CHOOSE THE WORLD</p>
@@ -199,7 +182,7 @@
         <div class="racer-row"><p id="menuRacer" class="best-score"></p><button id="editNameBtn" class="mini-btn" type="button">&#9998; EDIT</button></div>
         <div class="menu-btns main-menu-btns">
           <button id="startBtn" class="btn btn-primary btn-start" type="button">&#9654; START GAME</button>
-          <button id="mpMultiBtn" class="btn btn-primary btn-mp" type="button">MULTIPLAYER ROOM</button>
+          <button id="mpMultiBtn" class="btn btn-primary btn-mp" type="button">CREATE MULTIPLAYER ROOM</button>
           <button id="mpJoinBtn" class="btn btn-secondary btn-join" type="button">JOIN MULTIPLAYER ROOM</button>
           <button id="howBtn" class="btn btn-secondary" type="button">HOW TO PLAY</button>
           <button id="soundBtn" class="btn btn-secondary" type="button">&#128266; SOUND: ON</button>

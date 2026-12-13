@@ -12,6 +12,8 @@
   const INTERP_DELAY = 0.16; // seconds of snapshot buffering for remote cars (was 0.1: buffer starved too often, forcing extrapolation snaps)
   const LOAD_TIMEOUT_MS = 20000;
   const LEAVE_AFTER_MS = 5000;
+  const MAX_PLAYERS = 6; // internal seat cap (no size picker: room opens instantly, anyone with the code may join until the window closes)
+  const JOIN_WINDOW_MS = 100000; // 100 seconds to join a created room; captain may start any time with 2+ seated
 
   function genCode() {
     return String(Math.floor(Math.random() * 10000)).padStart(4, '0'); // short numeric code, shown big in the lobby (2 digits would cap the whole PeerJS broker at 100 concurrent rooms)
@@ -91,6 +93,7 @@
   let envIndex = -1;
   let clockOffset = 0;
   let pongCount = 0;
+  let joinDeadline = 0; // captain-clock ms when the 100s join window closes (0 = none)
   let pingTimer = null;
   let stateTimer = 0;
   let hitSeq = 0;
@@ -125,7 +128,7 @@
   // ---------- UI helpers ----------
   function show(el) { if (el) el.classList.remove('hidden'); }
   function hide(el) { if (el) el.classList.add('hidden'); }
-  function hideAllMpPanels() { hide($('mpLobby')); hide($('mpJoin')); hide($('mpSizePick')); hide($('mpPauseMenu')); hide($('mainMenu')); hide($('howTo')); hide($('levelSelect')); hide($('endMenu')); hide($('pauseMenu')); }
+  function hideAllMpPanels() { hide($('mpLobby')); hide($('mpJoin')); hide($('mpPauseMenu')); hide($('mainMenu')); hide($('howTo')); hide($('levelSelect')); hide($('endMenu')); hide($('pauseMenu')); }
   function setStatus(txt) { const el = $('mpLobbyStatus'); if (el) el.textContent = txt; }
   function menuError(txt) { const el = $('mpMenuError'); if (el) el.textContent = txt || ''; const ej = $('mpJoinError'); if (ej && phase !== 'racing') ej.textContent = txt || ''; }
 
@@ -182,6 +185,16 @@
     else txt = 'Starting…';
     setStatus(txt);
   }
+  function updateJoinTimer() {
+    const el = $('mpJoinTimer');
+    if (!el) return;
+    const openPhase = phase === 'lobby' || phase === 'creating' || phase === 'joining';
+    if (!joinDeadline || !openPhase) { el.textContent = ''; return; }
+    const remain = Math.ceil((joinDeadline - nowSynced()) / 1000);
+    el.textContent = remain > 0
+      ? `\u23F1 JOIN OPEN \u2014 ${remain}s left (captain can start with 2+ players)`
+      : '⏱ JOIN WINDOW CLOSED — captain can still start with players inside';
+  }
   function showLobby(status) {
     hideAllMpPanels();
     $('hud').classList.add('hidden');
@@ -192,7 +205,7 @@
   function broadcastLobby() {
     if (!isCaptain) return;
     allLoadedFlag = loadedSet.size >= seats.length && seats.length > 0; // active seats: captain may start a not-full room (2+ players)
-    const msg = { type: 'lobby', roomSize, roomCode, seats: seatsView(), allLoaded: allLoadedFlag };
+    const msg = { type: 'lobby', roomSize, roomCode, seats: seatsView(), allLoaded: allLoadedFlag, joinDeadline };
     transport.broadcast(msg);
     renderLobby();
     if (allLoadedFlag && phase === 'loading') { phase = 'readywait'; setStatus('Everyone loaded!'); renderLobby(); }
@@ -204,7 +217,7 @@
     if (transport) { try { transport.destroy(); } catch (e) {} transport = null; }
     peers.clear(); readySet.clear(); loadedSet.clear();
     seats = []; mySeat = -1; isCaptain = false; captainPeerId = '';
-    myReady = false; allLoadedFlag = false; envIndex = -1; finishSent = false; finalSent = false;
+    myReady = false; allLoadedFlag = false; envIndex = -1; finishSent = false; finalSent = false; joinDeadline = 0;
     processedHits.clear(); hitSeq = 0;
   }
   function startPingLoop() {
@@ -217,8 +230,7 @@
   async function createRoom(size) {
     if (typeof Peer === 'undefined') { menuError('Multiplayer library failed to load — check your connection and refresh.'); return; }
     cleanupTransport();
-    size = Math.max(2, Math.min(6, size | 0));
-    phase = 'creating'; roomSize = size; isCaptain = true; mySeat = 0; clockOffset = 0; pongCount = 0;
+    phase = 'creating'; roomSize = MAX_PLAYERS; isCaptain = true; mySeat = 0; clockOffset = 0; pongCount = 0; joinDeadline = 0;
     transport = makeTransport();
     wireTransport();
     showLobby('Creating room…');
@@ -233,6 +245,7 @@
     seats = [{ seat: 0, peerId: meId(), name: myName() }];
     registerPeer(meId(), { seat: 0, name: myName() });
     phase = 'lobby';
+    joinDeadline = nowRaw() + JOIN_WINDOW_MS; // 100s open-join window starts now
     startPingLoop();
     setStatus(`Share code ${roomCode} — waiting for players (${seats.length}/${roomSize})…`);
     renderLobby();
@@ -318,7 +331,7 @@
     switch (msg.type) {
       case 'hello': onHello(peerId, msg); break;
       case 'welcome': {
-        mySeat = msg.seat; roomSize = msg.roomSize || roomSize; captainPeerId = msg.captainId || captainPeerId;
+        mySeat = msg.seat; roomSize = msg.roomSize || roomSize; captainPeerId = msg.captainId || captainPeerId; joinDeadline = msg.joinDeadline || 0;
         seats = (msg.seats || []).map((s) => ({ seat: s.seat, peerId: s.peerId, name: s.name, ready: !!s.ready, loaded: !!s.loaded }));
         seats.forEach((s) => registerPeer(s.peerId, s));
         seats.forEach((s) => { if (s.peerId !== meId() && s.peerId !== captainPeerId) transport.connectTo(s.peerId); });
@@ -331,7 +344,7 @@
         seats = (msg.seats || []).map((s) => ({ seat: s.seat, peerId: s.peerId, name: s.name, left: !!s.left, ready: !!s.ready, loaded: !!s.loaded }));
         readySet.clear(); loadedSet.clear(); // captain's lobby snapshot is authoritative: rebuild, never accumulate stale flags
         seats.forEach((s) => { registerPeer(s.peerId, s); if (s.ready) readySet.add(s.peerId); if (s.loaded) loadedSet.add(s.peerId); });
-        allLoadedFlag = !!msg.allLoaded;
+        allLoadedFlag = !!msg.allLoaded; if (msg.joinDeadline) joinDeadline = msg.joinDeadline;
         seats.forEach((s) => { if (s.peerId !== meId() && s.peerId !== captainPeerId) transport.connectTo(s.peerId); });
         if (allLoadedFlag && phase === 'loading') { phase = 'readywait'; setStatus('Everyone loaded!'); }
         renderLobby();
@@ -420,6 +433,9 @@
       case 'leave':
         onPeerLeft(peerId, true);
         break;
+      case 'closed':
+        leaveToMenu('Join window closed (100 seconds) — ask the captain for a new room.');
+        break;
       case 'started':
         leaveToMenu('That race has already started — create or join another room.');
         break;
@@ -436,6 +452,7 @@
       // initial join hello to the captain: assign a seat
       if (seats.some((s) => s.peerId === peerId)) return;
       if (envIndex >= 0 || phase === 'countdown' || phase === 'racing' || phase === 'finished') { transport.sendTo(peerId, { type: 'started' }); return; } // too late: world locked / race running
+      if (joinDeadline && nowRaw() > joinDeadline) { transport.sendTo(peerId, { type: 'closed' }); return; } // 100s join window elapsed (even with the code)
       if (seats.length >= roomSize) { transport.sendTo(peerId, { type: 'full' }); return; }
       const seat = lowestFreeSeat();
       if (seat < 0) { transport.sendTo(peerId, { type: 'full' }); return; }
@@ -925,9 +942,8 @@
   function bindUi() {
     buildEnvGrid();
     const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
-    on('mpMultiBtn', () => { hide($('mainMenu')); show($('mpSizePick')); });
-    on('mpSizeBackBtn', () => { hide($('mpSizePick')); show($('mainMenu')); });
-    document.querySelectorAll('[data-mpsize]').forEach((b) => b.addEventListener('click', () => createRoom(parseInt(b.dataset.mpsize, 10))));
+    setInterval(updateJoinTimer, 250);
+    on('mpMultiBtn', () => createRoom(MAX_PLAYERS)); // CREATE MULTIPLAYER ROOM: instant room, no size picker; 100s join window
     on('mpJoinBtn', () => { hide($('mainMenu')); show($('mpJoin')); const inp = $('mpCodeInput'); if (inp) inp.focus(); });
     on('mpJoinBackBtn', () => { hide($('mpJoin')); show($('mainMenu')); });
     on('mpJoinGoBtn', () => joinRoom($('mpCodeInput') ? $('mpCodeInput').value : ''));

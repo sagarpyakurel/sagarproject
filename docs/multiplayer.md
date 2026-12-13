@@ -6,7 +6,7 @@ This document describes the shipped system — architecture, protocol, and rules
 ## How it works for players
 
 ```text
-Main menu ─► MULTIPLAYER ROOM ─► pick 2/3/4/5/6 players ─► lobby (short 4-digit numeric code, shown big)
+Main menu ─► CREATE MULTIPLAYER ROOM ─► lobby instantly (no size picker; internal cap 6 seats, short 4-digit numeric code shown big, 100-second join window counting down in the lobby)
 Join:       JOIN ROOM + code ───────────────────────────────────► lobby
 Lobby ─► Captain picks world (from 2 players, room need not be full) ─► everyone loads ─► captain presses START RACE ─► synced countdown (guests never ready up)
       ─► synchronized 3-2-1-GO ─► race (humans only, no AI cars)
@@ -15,6 +15,7 @@ Lobby ─► Captain picks world (from 2 players, room need not be full) ─► 
 
 - **Captain** = room creator (Seat 1). Picks the environment **after the room is full**; choice is locked and broadcast. If the captain leaves in the lobby, the longest-present player inherits a copy of the lobby state (they must re-pick only if the world was already locked — see *Disconnects*).
 - **Name editing:** the lobby's **✎ EDIT: <NAME>** button (and the main menu's EDIT NAME) renames the local player before the race; guests send a `name` message to the captain, who updates the seat and rebroadcasts the lobby (`MP.setName`), so every player list, name tag, and the REPORT update live.
+- **Join window (100 s):** from creation, the lobby counts down the open-join window (synced captain deadline, shown as “⏱ JOIN OPEN — Ns left”). Anyone with the code may join until it closes; after that (or once the world locks / race starts) new joiners are turned away (“join window closed” / “race already started”), even with a valid code. The captain may start any time with 2+ seated players, including after the window closes. If the captain leaves, the longest-present player is promoted and inherits the deadline, world-pick rights, and the START RACE button.
 - **Captain-only start:** guests have no READY tap. Once every *seated* player has loaded, the captain's **▶ START RACE** button enables; pressing it broadcasts one GO timestamp and every client counts down to the same instant. The captain may pick the world and start with any 2+ seated players (room need not be full); anyone trying to join after the world locks — loading, countdown, or racing — is turned away (“race already started”).
 - Rooms must be **completely full** to start. A seat freed in the lobby can be re-joined with the same code.
 - Players are identified by seat colour + floating name tag: **1 red · 2 blue · 3 yellow · 4 green · 5 purple · 6 orange** (plate numbers match seats).
@@ -71,7 +72,7 @@ All messages are version-tagged and sanity-clamped by receivers; duplicate HIT i
 
 ## Testing performed
 
-- **Two browsers (2P):** create → join → Snow pick → load sync → captain START RACE → synced countdown → both drive with replicated positions → captain-arbitrated online hit sends the victim flying off — passes end-to-end over real PeerJS/WebRTC between two Chrome instances.
+- **Two browsers (2P):** create → join → Snow pick → load sync → captain START RACE → synced countdown → both drive with replicated positions → captain-arbitrated online hit sends the victim flying off — passes end-to-end over real PeerJS/WebRTC between two Chrome instances. Also verified: instant create (no size picker) with the 100s join timer ticking on both clients, and captain promotion shifting the START RACE button to the new captain.
 - **Four browsers (4P):** room via size picker → full lobby → Snow → cascade leaves (4→3→2 keep racing, last opponent leaving triggers the P1 auto-win) → back to lobby.
 - **Lobby management:** state counts at every stage, two-step leave + code rejoin, env-lock cancellation when a loaded player leaves, ready-gating (no countdown until *everyone* readies).
 - Remaining before calling internet play “proven”: same tests across two real machines/networks on HTTPS (NAT/TURN behaviour) — see Build step 11.
