@@ -234,7 +234,7 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Charge rates (/s) | Accel 0.015 · Brake (speed>20) 0.08 · Turn (speed>15) 0.06 · Slide: EXPONENTIAL — 0.24 base doubling every ~1.4s of continuous drift (rate capped 2.4/s; total slide charging still caps at LV3 until boost is spent) · Flight 0.10 |
 | Slide cap | After ~0.35s continuous drift, slide-source charging (brake+turn+drift) fills only to total LV3 until boost is spent or charge drops below 3 |
 | Gravity / slope | vy −= 36·dt · slope accel `slope·14·dt` · terrain cap 130% of current target |
-| Launch | grounded→airborne when above surface by >0.02 with vy > 0.5; per-flight turn accumulator resets at launch |
+| Launch | grounded→airborne when above surface by >0.02 with vy > 0.5 (vy from the BACKWARD slope just travelled, so crests/lips launch reliably at any speed; faster = higher launch); per-flight turn accumulator resets at launch |
 | Flight ladder (on landing, airtime > 0.25s AND turned ≥0.35∫|steer|dt in flight) | Top up to min(5, held+1); straight flights pay nothing; no uphill condition |
 | Third-place boost | BOTS ONLY (never the human player); rival exactly 3rd (2 cars ahead) continuously for 3.0s → activated LV5; once per rival per race; leaving 3rd resets timer |
 | Ghost / respawn | Ghost 3s · player respawns 8 units behind hit spot at 60% of 62 · rival respawns 8 behind crash/landing spot, clamped to player [−60, +105], at 55% of its tier top |

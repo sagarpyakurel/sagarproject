@@ -1293,7 +1293,7 @@ function updateCompetitors(dt) {
     c.dist += c.speed * dt;
     if (own.dist !== Infinity && own.gap < 9 && !own.leaderIsPlayer) c.dist = Math.max(prevDistC, Math.min(c.dist, own.dist - 9)); // never rear-end a rival leader (and never snap backwards); player leader: closing in is allowed and resolved as a hit below
     if (c.grounded) {
-      c.vy = slopeBackC * Math.max(c.speed, 0);
+      c.vy = slopeBackC * Math.max(c.speed, 0) * 1.3; // same launch factor as the player
       c.absY += c.vy * dt;
       const surfC = roadY(c.dist);
       if (c.absY > surfC + 0.02 && c.vy > 0.5) { c.grounded = false; c.airTime = 0; }
@@ -2113,7 +2113,8 @@ function updateCar(dt) {
   const edgeBlend = Math.max(0, Math.min(1, (Math.abs(playerX) - (ROAD_HALF - 1)) / 1.6));
   const surfY = roadY(playerDist) - 0.18 * edgeBlend;
   if (grounded) {
-    vy = slopeNow * Math.max(speed, 0);
+    const slopeBackNow = (roadY(playerDist) - roadY(playerDist - 5)) / 5; // BACKWARD slope (surface just travelled): keeps vy positive past a lip/crest so launches trigger reliably (centred sampling flipped negative at the lip and ate the launch)
+    vy = slopeBackNow * Math.max(speed, 0) * 1.3; // launch factor: faster car = noticeably higher/longer flight (was bare slope*speed)
     carAbsY += vy * dt;
     if (carAbsY > surfY + 0.02 && vy > 0.5) {
       grounded = false; airTime = 0; flightTurnAccum = 0; // launched: fresh flight-turn accounting
