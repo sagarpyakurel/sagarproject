@@ -943,7 +943,8 @@
     buildEnvGrid();
     const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', fn); };
     setInterval(updateJoinTimer, 250);
-    on('mpMultiBtn', () => createRoom(MAX_PLAYERS)); // CREATE MULTIPLAYER ROOM: instant room, no size picker; 100s join window
+    on('mpMultiBtn', () => { const w = $('mpWrap'); if (w) w.classList.toggle('open'); }); // tap (phones) toggles CREATE/JOIN GROUP; desktop reveals on hover
+    on('mpCreateBtn', () => createRoom(MAX_PLAYERS)); // CREATE GROUP: instant room, no size picker; 100s join window
     on('mpJoinBtn', () => { hide($('mainMenu')); show($('mpJoin')); const inp = $('mpCodeInput'); if (inp) inp.focus(); });
     on('mpJoinBackBtn', () => { hide($('mpJoin')); show($('mainMenu')); });
     on('mpJoinGoBtn', () => joinRoom($('mpCodeInput') ? $('mpCodeInput').value : ''));

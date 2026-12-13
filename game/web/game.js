@@ -1724,7 +1724,7 @@ bindTouchControl('touchRight', 'right');
 bindTouchControl('touchBrake', 'brake');
 bindTouchControl('touchAccel', 'accel');
 // Multiplayer entry taps are qualifying gestures too (lock once, from the first one)
-['mpMultiBtn', 'mpJoinBtn', 'mpJoinGoBtn', 'mpReadyBtn'].forEach((id) => { const el = $(id); if (el) el.addEventListener('click', tryLandscapeLock); });
+['mpMultiBtn', 'mpCreateBtn', 'mpJoinBtn', 'mpJoinGoBtn', 'mpReadyBtn'].forEach((id) => { const el = $(id); if (el) el.addEventListener('click', tryLandscapeLock); });
 wrap.addEventListener('pointerdown', () => { if (!isTouchMode()) return; if (!audioCtx) initAudio(); else if (audioCtx.state === 'suspended' && state !== 'paused') audioCtx.resume(); });
 
 let touchUiShown = false;
