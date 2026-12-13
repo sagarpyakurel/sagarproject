@@ -147,8 +147,16 @@ function seededRand(seed) {
 }
 
 // ---------- Three.js setup ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// Adaptive resolution (perf plan Phase 1): phones cap at 1.5x (retina 2x = 4x pixels, thermal throttle city),
+// desktop up to 2x; the animate loop dynamically steps the ratio down/up to hold frame budget.
+const coarsePointer0 = window.matchMedia('(pointer: coarse)').matches;
+const dynPRMax = coarsePointer0 ? 1.5 : Math.min(window.devicePixelRatio || 1, 2);
+const dynPRMin = coarsePointer0 ? 0.75 : 1;
+let dynPR = dynPRMax;
+renderer.setPixelRatio(dynPR);
+let frameMsAcc = 0, frameMsCount = 0;
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); // distant road/ground shimmer fix
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('scene').appendChild(renderer.domElement);
@@ -163,7 +171,9 @@ const hemi = new THREE.HemisphereLight(ZONES[0].hemiSky, ZONES[0].hemiGnd, 0.95)
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1.15);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
+const shadowSize = window.matchMedia('(pointer: coarse)').matches ? 512 : 1024; // mobile: half the shadow cost, soft PCF hides it
+sun.shadow.mapSize.set(shadowSize, shadowSize);
+sun.shadow.normalBias = 0.03; // shadow acne / crawl reduction at glancing angles
 sun.shadow.camera.left = -45; sun.shadow.camera.right = 45;
 sun.shadow.camera.top = 45; sun.shadow.camera.bottom = -45;
 sun.shadow.camera.far = 220;
@@ -180,7 +190,7 @@ function makeRoadTexture() {
   g.fillStyle = '#f5f5f5'; g.fillRect(8, 0, 8, 256); g.fillRect(496, 0, 8, 256); // edges
   g.fillStyle = '#ffd75e';
   for (let i = 1; i < 5; i++) g.fillRect(i * 102.4 - 3, 0, 6, 110); // dashes at every lane boundary (4 boundaries for 5 lanes)
-  const tex = new THREE.CanvasTexture(c);
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = maxAniso;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -204,7 +214,7 @@ function makeNoiseTexture() {
     g.ellipse(Math.random() * 256, Math.random() * 256, 12 + Math.random() * 26, 6 + Math.random() * 12, Math.random() * 3, 0, 7);
     g.fill();
   }
-  const tex = new THREE.CanvasTexture(c);
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = maxAniso;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -228,8 +238,8 @@ function makeBuildingTextures() {
       if (lit) { eg.fillStyle = '#ffca7a'; eg.fillRect(x * cw + 3, y * ch + 4, cw - 6, ch - 8); }
     }
   }
-  const map = new THREE.CanvasTexture(mapC); map.colorSpace = THREE.SRGBColorSpace;
-  const emissiveMap = new THREE.CanvasTexture(emC); emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  const map = new THREE.CanvasTexture(mapC); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = maxAniso;
+  const emissiveMap = new THREE.CanvasTexture(emC); emissiveMap.colorSpace = THREE.SRGBColorSpace; emissiveMap.anisotropy = maxAniso;
   return { map, emissiveMap };
 }
 const buildingTex = makeBuildingTextures();
@@ -373,7 +383,7 @@ layoutChunks();
   const c = document.createElement('canvas'); c.width = 256; c.height = 32;
   const ctx = c.getContext('2d');
   for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { ctx.fillStyle = (x + y) % 2 ? '#111' : '#fff'; ctx.fillRect(x * 16, y * 16, 16, 16); }
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = maxAniso; tex.colorSpace = THREE.SRGBColorSpace;
   const banner = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 3, 1.6, 0.5), new THREE.MeshStandardMaterial({ map: tex }));
   banner.position.y = 7.4; g.add(banner);
   const tpFin = trackPoint(TOTAL_DIST, 0);
@@ -505,45 +515,66 @@ function updatePlane(dt) {
   }
 }
 
-// ---------- Roadside crowd (cheering people hooting for the racers) ----------
+// ---------- Roadside crowd (cheering people, INSTANCED: 3 draw calls instead of 288) ----------
 const crowdPeople = [];
-const CROWD_SHIRTS = [0xe63946, 0x2f7de1, 0xf4d03f, 0x28b463, 0xf39c12, 0xaf7ac5, 0xf8f9f9, 0x00b8d4].map((col) => std(col, { roughness: 0.9 }));
-const CROWD_SKINS = [0xf2c79b, 0xc68850, 0x8d5524].map((col) => std(col, { roughness: 0.85 }));
+const CROWD_SHIRT_HEX = [0xe63946, 0x2f7de1, 0xf4d03f, 0x28b463, 0xf39c12, 0xaf7ac5, 0xf8f9f9, 0x00b8d4];
+const CROWD_SKIN_HEX = [0xf2c79b, 0xc68850, 0x8d5524];
 const crowdBodyGeo = new THREE.CapsuleGeometry(0.3, 0.85, 3, 8); // torso+legs silhouette
 const crowdHeadGeo = new THREE.SphereGeometry(0.24, 10, 8);
 const crowdArmGeo = new THREE.BoxGeometry(1.0, 0.13, 0.13); // both arms raised as one cheering bar
+const CROWD_COUNT = 96;
+const crowdBodyIM = new THREE.InstancedMesh(crowdBodyGeo, std(0xffffff, { roughness: 0.9 }), CROWD_COUNT);
+const crowdHeadIM = new THREE.InstancedMesh(crowdHeadGeo, std(0xffffff, { roughness: 0.85 }), CROWD_COUNT);
+const crowdArmIM = new THREE.InstancedMesh(crowdArmGeo, std(0xffffff, { roughness: 0.9 }), CROWD_COUNT);
+[crowdBodyIM, crowdHeadIM, crowdArmIM].forEach((im) => {
+  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  im.frustumCulled = false; // instances span the whole circuit; per-instance culling would need manual bounds
+  scene.add(im);
+});
+const _crowdM = new THREE.Matrix4(), _crowdM2 = new THREE.Matrix4(), _crowdRotZ = new THREE.Matrix4();
+const _crowdQ = new THREE.Quaternion(), _crowdE = new THREE.Euler(), _crowdV = new THREE.Vector3(), _crowdOne = new THREE.Vector3(1, 1, 1);
+const _offBody = new THREE.Matrix4().makeTranslation(0, 0.78, 0);
+const _offHead = new THREE.Matrix4().makeTranslation(0, 1.72, 0);
+const _offArm = new THREE.Matrix4().makeTranslation(0, 1.98, 0);
 function placePerson(p, dist, side, off) {
   p.dist = dist; p.side = side; p.off = off;
   p.baseY = roadY(dist) - 0.15;
   const tpPerson = trackPoint(dist, side * (ROAD_HALF + off));
+  p.x = tpPerson.x; p.z = tpPerson.z;
   p.baseYaw = tpPerson.yaw + Math.PI; // face back along the track toward approaching cars (arm bar reads to drivers)
-  p.group.position.set(tpPerson.x, p.baseY, tpPerson.z);
-  p.group.rotation.set(0, p.baseYaw + Math.sin(p.phase) * 0.14, 0);
 }
 (function buildCrowd() {
-  for (let i = 0; i < 96; i++) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(crowdBodyGeo, CROWD_SHIRTS[i % CROWD_SHIRTS.length]);
-    body.position.y = 0.78; g.add(body);
-    const head = new THREE.Mesh(crowdHeadGeo, CROWD_SKINS[i % CROWD_SKINS.length]);
-    head.position.y = 1.72; g.add(head);
-    const arm = new THREE.Mesh(crowdArmGeo, CROWD_SHIRTS[(i + 3) % CROWD_SHIRTS.length]);
-    arm.position.y = 1.98; g.add(arm);
-    scene.add(g);
-    const person = { group: g, arm, dist: 0, side: 1, off: 2, baseY: 0, phase: Math.random() * Math.PI * 2 };
+  const colTmp = new THREE.Color();
+  for (let i = 0; i < CROWD_COUNT; i++) {
+    crowdBodyIM.setColorAt(i, colTmp.setHex(CROWD_SHIRT_HEX[i % CROWD_SHIRT_HEX.length]));
+    crowdArmIM.setColorAt(i, colTmp.setHex(CROWD_SHIRT_HEX[(i + 3) % CROWD_SHIRT_HEX.length]));
+    crowdHeadIM.setColorAt(i, colTmp.setHex(CROWD_SKIN_HEX[i % CROWD_SKIN_HEX.length]));
+    const person = { dist: 0, side: 1, off: 2, baseY: 0, x: 0, z: 0, baseYaw: 0, phase: Math.random() * Math.PI * 2 };
     placePerson(person, -20 + i * 8 + Math.random() * 4, i % 2 ? 1 : -1, 1.3 + Math.random() * 2.4);
     crowdPeople.push(person);
   }
+  if (crowdBodyIM.instanceColor) crowdBodyIM.instanceColor.needsUpdate = true;
+  if (crowdArmIM.instanceColor) crowdArmIM.instanceColor.needsUpdate = true;
+  if (crowdHeadIM.instanceColor) crowdHeadIM.instanceColor.needsUpdate = true;
 })();
 function updateCrowd(dt, t) {
-  crowdPeople.forEach((p) => {
+  for (let i = 0; i < crowdPeople.length; i++) {
+    const p = crowdPeople[i];
     if (p.dist < playerDist - 35) { // recycle ahead so the crowd is endless along the race
       placePerson(p, playerDist + 300 + Math.random() * 140, Math.random() < 0.5 ? -1 : 1, 1.3 + Math.random() * 2.4);
     }
-    p.group.position.y = p.baseY + Math.abs(Math.sin(t * 5.5 + p.phase)) * 0.16; // bouncing/cheering
-    p.group.rotation.y = (p.baseYaw || 0) + Math.sin(t * 5.5 + p.phase) * 0.14;
-    p.arm.rotation.z = Math.sin(t * 9 + p.phase) * 0.45; // waving raised arms
-  });
+    const bounce = Math.abs(Math.sin(t * 5.5 + p.phase)) * 0.16; // bouncing/cheering
+    const yaw = (p.baseYaw || 0) + Math.sin(t * 5.5 + p.phase) * 0.14;
+    _crowdQ.setFromEuler(_crowdE.set(0, yaw, 0));
+    _crowdM.compose(_crowdV.set(p.x, p.baseY + bounce, p.z), _crowdQ, _crowdOne);
+    crowdBodyIM.setMatrixAt(i, _crowdM2.copy(_crowdM).multiply(_offBody));
+    crowdHeadIM.setMatrixAt(i, _crowdM2.copy(_crowdM).multiply(_offHead));
+    _crowdRotZ.makeRotationZ(Math.sin(t * 9 + p.phase) * 0.45); // waving raised arms
+    crowdArmIM.setMatrixAt(i, _crowdM2.copy(_crowdM).multiply(_offArm).multiply(_crowdRotZ));
+  }
+  crowdBodyIM.instanceMatrix.needsUpdate = true;
+  crowdHeadIM.instanceMatrix.needsUpdate = true;
+  crowdArmIM.instanceMatrix.needsUpdate = true;
 }
 
 // ---------- Car ----------
@@ -602,7 +633,7 @@ function plateTexture(label) {
   g.strokeStyle = '#14181f'; g.lineWidth = 6; g.strokeRect(9, 9, 110, 62);
   g.fillStyle = '#14181f'; g.font = '900 50px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(label, 64, 44);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new THREE.CanvasTexture(c); tex.anisotropy = maxAniso; tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); // steady numbers at distance (no mip-level shimmer)
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   plateTexCache[label] = tex;
@@ -2204,14 +2235,22 @@ function updateCamera(dt, t) {
     camera.updateProjectionMatrix();
   }
   // Keep the shadow light centred on the action
-  sun.position.set(camX + 35, cy + 55, camZ + 25);
-  sun.target.position.set(tpAhead.x, cy, tpAhead.z);
+  const sunTexel = (sun.shadow.camera.right - sun.shadow.camera.left) / Math.max(1, sun.shadow.mapSize.x);
+  const snapSunV = (v) => Math.round(v / sunTexel) * sunTexel; // texel-snapped shadow centre: kills shadow crawl/shimmer while following
+  sun.target.position.set(snapSunV(tpAhead.x), cy, snapSunV(tpAhead.z));
+  sun.position.set(snapSunV(tpAhead.x) + 35, cy + 55, snapSunV(tpAhead.z) + 25);
   sun.target.updateMatrixWorld();
 }
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+  frameMsAcc += dt * 1000; frameMsCount++; // dynamic resolution: hold the frame budget by stepping pixel ratio
+  if (frameMsCount >= 30) {
+    const avgMs = frameMsAcc / frameMsCount; frameMsAcc = 0; frameMsCount = 0;
+    if (avgMs > 20 && dynPR > dynPRMin) { dynPR = Math.max(dynPRMin, dynPR - 0.15); renderer.setPixelRatio(dynPR); renderer.setSize(wrap.clientWidth, wrap.clientHeight, false); }
+    else if (avgMs < 11 && dynPR < dynPRMax) { dynPR = Math.min(dynPRMax, dynPR + 0.1); renderer.setPixelRatio(dynPR); renderer.setSize(wrap.clientWidth, wrap.clientHeight, false); }
+  }
   const t = clock.elapsedTime;
   // Cinematic slow motion while airborne (eases in/out)
   let targetTimeScale = 1;

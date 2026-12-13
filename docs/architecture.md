@@ -76,7 +76,10 @@ docs/build.md               Rebuild prompt + build order (start here to rebuild)
 - **Frame-rate-independent smoothing:** every ease (steering, camera, pitch/roll, FOV, fades, countdown sweep, slow-motion timescale) uses `dampFactor(rate, dt) = 1 − e^(−rate·dt)` — identical feel at 30 or 144 fps.
 - **Pooled everything:** 24 recycled road chunks (seeded generation, no popping in fog), 9 rival car meshes, ~96 crowd people, 160 skid marks, cloned-material pools for fades/ghosting that always restore originals. Near-zero allocation during play.
 - **Depth budget:** camera near/far tightened to 0.5/900 and plates are opaque + polygon-offset — kills z-fighting shimmer everywhere, not just plates.
-- **Renderer caps:** pixel ratio ≤ 2, single 1024px shadow map following the camera.
+- **Adaptive resolution:** pixel ratio starts capped (1.5 phones / 2 desktop) and steps down/up automatically to hold the frame budget (dynamic resolution scaling in the animate loop).
+- **Instanced crowd:** 96 cheering people are 3 `InstancedMesh` draw calls (bodies/heads/arms with per-instance colours) instead of 288 meshes.
+- **Shadow stability:** texel-snapped shadow-camera centre (kills crawl/shimmer while following), PCFSoft, normalBias, 512px map on touch devices / 1024px desktop.
+- **Texture anisotropy** (up to 8×) on canvas colour textures — distant road/lane markings stop sparkling.
 
 ## Testing approach
 
