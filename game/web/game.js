@@ -850,7 +850,7 @@ for (let i = 0; i < 9; i++) {
     number: i + 2,
     skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: i < 5 ? 1 : i < 8 ? 0.85 : 0.7, thirdTimer: 0, thirdBoostUsed: false, // rivals 2-6 high, 7-9 medium, 10 medium-low (player is the 6th high car)
     state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: speedCapacity() * (i < 5 ? 1 : i < 8 ? 0.85 : 0.7), targetSpeed: 50,
-    boostT: 0, boostCharge: 0, boostMul: 0, nextBoostIn: 3 + Math.random() * 5, braking: false, hitCd: 0,
+    boostT: 0, boostCharge: 0, boostMul: 0, nextBoostIn: 3 + Math.random() * 5, braking: false, hitCd: 0, airSpinAngle: 0,
     crashT: 0, flyT: 0, latVel: 0, yaw: 0, yawVel: 0, vy: 0, absY: 0, grounded: true, airTime: 0,
     finished: false, finishRank: 0, leader: null, gap: Infinity, countedPass: false, ghostT: 0, respawnAt: 0, landTimer: 0, approachStriker: null, prevLanePos: null
   });
@@ -917,6 +917,7 @@ function flyOffCompetitor(c, dir) {
   c.latVel = dir * (11 + Math.random() * 4); // away from the player, off the road
   c.yawVel = dir * (2 + Math.random() * 1.5);
   c.yaw = c.group.rotation.y;
+  c.airSpinAngle = 0; // tumble spin (c.yaw) takes over from here
   c.braking = true;
   c.approachStriker = null;
 }
@@ -1073,7 +1074,7 @@ function respawnCompetitor(c) {
     if (blocked) continue;
     c.state = 'racing'; c.finished = false; c.dist = dist; c.laneIdx = lane; c.lanePos = x;
     c.speed = (c.baseSpeed || speedCapacity()) * 0.55; c.boostT = 0; c.boostMul = 0; c.nextBoostIn = 1.5 + Math.random() * 2.5; c.hitCd = 0; c.braking = false; // stored boostCharge survives: hit rivals do not lose it (README §5)
-    c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.respawnAt = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;
+    c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.respawnAt = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null; c.airSpinAngle = 0;
     resetGroupOpacity(c.group); refreshCarMats(c);
     if (c.glowMat) c.glowMat.opacity = 0;
     c.tailMat.emissiveIntensity = 1.3;
@@ -1197,8 +1198,19 @@ function updateCompetitors(dt) {
       c.airTime += dt;
       c.vy -= 36 * dt;
       c.absY += c.vy * dt;
+      if (c.speed > 12 && (c.braking || Math.abs(laneDelta) > 1.2)) { // AIR DRIFT for bots: braking / lane-changing in flight spins a full round (tyres down, momentum unchanged), speed-scaled like the player
+        const spinRateC = Math.min(17, Math.max(6, c.speed * 0.27));
+        const dirC = laneDelta !== 0 ? Math.sign(laneDelta) : (c.latVel >= 0 ? 1 : -1);
+        const intenC = Math.max(0.45, Math.min(1, Math.abs(laneDelta) / 3));
+        const spinDeltaC = -dirC * intenC * spinRateC * dt;
+        c.airSpinAngle = (c.airSpinAngle || 0) + spinDeltaC;
+        c.boostCharge = Math.min(3, (c.boostCharge || 0) + Math.abs(spinDeltaC) / (Math.PI * 2)); // +1 level per full round (direct accumulate; periodic activation spends it later)
+      }
       const surfC = roadY(c.dist);
-      if (c.absY <= surfC) { c.absY = surfC; c.grounded = true; c.landTimer = 0.3; c.vy = 0; c.airTime = 0; }
+      if (c.absY <= surfC) {
+        c.absY = surfC; c.grounded = true; c.landTimer = 0.3; c.vy = 0; c.airTime = 0;
+        if (c.airSpinAngle) { c.yaw = (c.yaw || 0) + c.airSpinAngle; c.yaw -= Math.round(c.yaw / (Math.PI * 2)) * Math.PI * 2; c.airSpinAngle = 0; } // fold spin into yaw settle on landing
+      }
     }
     const tpRace = trackPoint(c.dist, c.lanePos);
     const dy = (roadY(c.dist + 4) - roadY(c.dist - 4)) / 8;
@@ -1207,7 +1219,7 @@ function updateCompetitors(dt) {
     const latVelVisC = dt > 0 && c._posePrevLane != null ? (c.lanePos - c._posePrevLane) / dt : 0;
     c._posePrevLane = c.lanePos;
     const yawVisC = -Math.max(-0.38, Math.min(0.38, Math.atan2(latVelVisC, Math.max(c.speed, 12)))) * 0.85; // nose follows velocity in lane changes
-    c.group.rotation.y = tpRace.yaw + c.yaw + yawVisC;
+    c.group.rotation.y = tpRace.yaw + c.yaw + yawVisC + (c.airSpinAngle || 0); // + air-drift spin while flying
     const wheelSteerC = Math.max(-1, Math.min(1, latVelVisC / 14)) * 0.45;
     if (c.wheels[0]) { c.wheels[0].rotation.y = wheelSteerC; c.wheels[1].rotation.y = wheelSteerC; }
     const targetPitchC = c.grounded ? -Math.atan(dy) : Math.atan2(c.vy, Math.max(c.speed, 1)) * 0.8;
@@ -1461,7 +1473,7 @@ function resetRace() {
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.boostT = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;  
     c.nextBoostIn = 1.5 + Math.random() * 2.5; c.hitCd = 0; c.braking = false; c.countedPass = false; c.ghostT = 0; c.respawnAt = 0;
     c.aggression = c.baseAggression || 1; // per-driver personality, identical in every environment
-    c.speed = 0; c.baseSpeed = speedCapacity() * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; // fixed tiers in every environment: 62 high / 52.7 medium / 43.4 medium-low
+    c.speed = 0; c.baseSpeed = speedCapacity() * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; // fixed tiers in every environment: 62 high / 52.7 medium / 43.4 medium-low
     resetGroupOpacity(c.group);
     refreshCarMats(c);
     if (c.glowMat) c.glowMat.opacity = 0;

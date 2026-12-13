@@ -156,7 +156,7 @@ If you drive past the outer lane onto the shoulder:
 - The camera rises and follows your height in the air.
 - Landing from a flight pays boost by ladder: first flight tops you to LV1, a following flight with LV1 held tops you to LV2, and LV3 requires holding LV2 and launching the flight uphill — otherwise flights only ever give LV1 power.
 - **Air drift:** hold brake + turn while flying and the car spins horizontally around its vertical axis (tyres down, like a donut) while keeping its forward momentum — it does not travel in a circle. Spin rate scales with flight speed (fast flights ≈3 rounds, average ≈2, slow ≈1), and boost charges with the rotation (+1 level per full round). Land mid-spin and the car unwinds to its heading as it touches down.
-- Rivals jump the same ramps the same way.
+- Rivals jump the same ramps the same way — and air-drift too: a rival that is braking or changing lanes in flight spins a full round (speed-scaled, boost +1 per round), just like you. Real players’ spins also show on your screen via their synced yaw.
 
 ## Steering and camera
 
