@@ -13,7 +13,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#05070f" />
-  <title>Extreme Boost Racing – 10 Miles</title>
+  <!-- SEO: brand first in the title, keywords after; description ~155 chars; Open Graph for link previews -->
+  <title>Extreme Boost Racing – 3D Arcade Car Racing Game</title>
+  <meta name="description" content="Extreme Boost Racing is a fast 3D arcade car racing game you play in the browser: drift, spin, boost and jump across 8 worlds and 5 difficulty levels." />
+  <meta name="keywords" content="extreme boost racing, 3D racing game, arcade racing game, browser racing game, car game, drift game, boost racing" />
+  <meta name="author" content="Sagar Pyakurel" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Extreme Boost Racing – 3D Arcade Car Racing Game" />
+  <meta property="og:description" content="Drift, spin, boost and jump across 8 worlds and 5 levels in this fast 3D arcade racer you play right in the browser." />
+  <meta property="og:image" content="icons/icon-512.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Extreme Boost Racing – 3D Arcade Car Racing Game" />
+  <meta name="twitter:description" content="Drift, spin, boost and jump across 8 worlds and 5 levels in this fast 3D arcade racer you play right in the browser." />
   <link rel="stylesheet" href="style.css" />
     <!-- Umami Analytics -->
     <script defer src="https://cloud.umami.is/script.js" data-website-id="80c90581-0c65-4e5a-8389-7a9d1180db99"></script>
@@ -102,11 +113,22 @@
       </div>
     </div>
 
+    <!-- Difficulty map (single player): 5 levels on a zigzag road; every level contains all worlds -->
+    <div id="difficultySelect" class="overlay hidden">
+      <div class="menu-card small diff-map-card">
+        <h2>CHOOSE YOUR LEVEL</h2>
+        <p class="how-note diff-map-note">Every level contains all 8 worlds &mdash; pick your challenge, then your world.</p>
+        <div class="diff-map" id="diffMap"><!-- level nodes rendered by game.js from the DIFFICULTIES table --></div>
+        <div class="menu-btns">
+          <button id="diffBackBtn" class="btn btn-secondary" type="button">&#9664; BACK</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Level select (after racer name) -->
     <div id="levelSelect" class="overlay hidden">
       <div class="menu-card small">
-        <div class="world-credit">Designed, Developed &amp; Deployed by Sagar Pyakurel</div>
-        <h2>SELECT YOUR WORLD</h2>
+        <h2 id="worldSelectTitle">SELECT YOUR WORLD</h2>
         <div class="level-grid">
           <button class="level-btn" type="button" data-level="1"><img class="world-thumb" src="images/worlds/countryside.jpg" alt="Countryside world preview" loading="eager"><span class="lvl-name">Countryside</span></button>
           <button class="level-btn" type="button" data-level="2"><img class="world-thumb" src="images/worlds/forest.jpg" alt="Forest world preview" loading="eager"><span class="lvl-name">Forest</span></button>
@@ -117,7 +139,7 @@
           <button class="level-btn" type="button" data-level="7"><img class="world-thumb" src="images/worlds/sunset-city.jpg" alt="Sunset City world preview" loading="eager"><span class="lvl-name">Sunset City</span></button>
           <button class="level-btn" type="button" data-level="8"><img class="world-thumb" src="images/worlds/neon-night.jpg" alt="Neon Night world preview" loading="eager"><span class="lvl-name">Neon Night</span></button>
         </div>
-        <div class="menu-btns">
+        <div class="menu-btns horizontal">
           <button id="levelBackBtn" class="btn btn-secondary" type="button">&#9664; BACK</button>
           <button id="levelContinueBtn" class="btn btn-primary" type="button">CONTINUE &#9654;</button>
         </div>
@@ -131,9 +153,9 @@
         <p class="how-note">Enter the 4-digit code shown big in your captain's lobby.</p>
         <input id="mpCodeInput" class="name-input" maxlength="4" inputmode="numeric" placeholder="CODE" autocomplete="off" style="text-align:center;font-size:1.5rem;letter-spacing:.35em">
         <p id="mpJoinError" class="how-note" style="color:#ff8a7a"></p>
-        <div class="menu-btns">
-          <button id="mpJoinGoBtn" class="btn btn-primary" type="button">JOIN</button>
-          <button id="mpJoinBackBtn" class="btn btn-secondary" type="button">BACK</button>
+        <div class="menu-btns horizontal">
+          <button id="mpJoinBackBtn" class="btn btn-secondary" type="button">&#9664; BACK</button>
+          <button id="mpJoinGoBtn" class="btn btn-primary" type="button">JOIN &#9654;</button>
         </div>
       </div>
     </div>
@@ -164,9 +186,9 @@
       <div class="menu-card small">
         <h2>RACE IS LIVE</h2>
         <p class="how-note">Multiplayer races don't pause — resume, or leave the room.</p>
-        <div class="menu-btns">
-          <button id="mpResumeBtn" class="btn btn-primary" type="button">RESUME</button>
+        <div class="menu-btns horizontal">
           <button id="mpQuitBtn" class="btn btn-secondary" type="button">LEAVE ROOM</button>
+          <button id="mpResumeBtn" class="btn btn-primary" type="button">RESUME</button>
         </div>
       </div>
     </div>
@@ -176,7 +198,7 @@
       <a id="backToPortfolioBtn" href="../../index.html">&#9664; MY PORTFOLIO</a>
       <div class="menu-card">
         <h1 class="game-title">EXTREME BOOST<br />RACING</h1>
-        <p class="game-subtitle">10 MILES &bull; 2 LAPS &bull; 8 WORLDS &bull; ONE EPIC DRIVE</p>
+        <p class="game-subtitle">3D ARCADE CAR RACING &bull; 8 WORLDS &bull; 5 LEVELS &bull; 20 MILES</p>
         <div class="racer-row"><p id="menuRacer" class="best-score"></p><button id="editNameBtn" class="mini-btn" type="button">&#9998; EDIT</button></div>
         <div class="menu-btns main-menu-btns">
           <button id="startBtn" class="btn btn-primary btn-start" type="button">SINGLE PLAYER</button>
@@ -207,7 +229,7 @@
           <li><strong>ON PHONE</strong> — rotate to landscape, hold the on-screen &larr; &rarr;, BRAKE, ACCEL &amp; BOOST buttons</li>
           <li><strong>ESC</strong> — pause</li>
         </ul>
-        <p class="how-note">Race 9 rivals from a standing start — overtake them for position and bonus points, and grab rocket fuel to boost. Stay off the shoulder — off-road drains your boost!</p>
+        <p class="how-note">Race 6 rivals from a standing start — overtake them for position and bonus points, and grab rocket fuel to boost. Stay off the shoulder — off-road drains your boost!</p>
         <button id="howCloseBtn" class="btn btn-primary" type="button">BACK</button>
       </div>
     </div>
@@ -241,9 +263,9 @@
       <div class="menu-card small">
         <h2 id="endTitle">REPORT</h2>
         <ul id="reportStandings"></ul>
-        <div class="menu-btns">
-          <button id="restartBtnE" class="btn btn-primary" type="button">RESTART</button>
+        <div class="menu-btns horizontal">
           <button id="menuBtnE" class="btn btn-secondary" type="button">MAIN MENU</button>
+          <button id="restartBtnE" class="btn btn-primary" type="button">RESTART</button>
         </div>
       </div>
     </div>
@@ -254,9 +276,9 @@
         <h2>EDIT RACER NAME</h2>
         <p class="how-note">This name shows in the lobby/player list, above your car in multiplayer, and in the REPORT.</p>
         <input id="nameEditInput" class="name-input" type="text" maxlength="14" placeholder="e.g. Sagar" autocomplete="off" />
-        <div class="menu-btns">
-          <button id="nameEditSaveBtn" class="btn btn-primary" type="button">SAVE</button>
+        <div class="menu-btns horizontal">
           <button id="nameEditCancelBtn" class="btn btn-secondary" type="button">CANCEL</button>
+          <button id="nameEditSaveBtn" class="btn btn-primary" type="button">SAVE</button>
         </div>
       </div>
     </div>

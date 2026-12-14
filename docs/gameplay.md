@@ -1,6 +1,6 @@
-# Extreme Boost Racing – 10 Miles (2 Laps)
+# Extreme Boost Racing – 20 Miles (2 Laps of 10)
 
-A simple 3D browser racing game. You race 9 rival cars over 20 miles (2 laps of 10 miles each on a circular circuit), earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and finish by rank — there is no score.
+A simple 3D browser racing game. You race 6 rival cars over 20 miles (2 laps of 10 miles each on a circular circuit), earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and finish by rank — there is no score.
 
 Everything is made in code — road, cars, people, sounds. There are no downloaded game files and nothing to install. You only need an internet connection once, for the Three.js library.
 
@@ -47,13 +47,13 @@ Three different things must not be confused:
 
 1. Type your racer name. It is saved and shown on screen. You can change it any time before racing with **✎ EDIT NAME** on the main menu (the lobby has its own ✎ EDIT button too) — the new name is saved and used in the HUD, lobby, name tags, and REPORT.
 2. The mode menu comes next (SINGLE PLAYER / MULTIPLAYER). For single-player: SINGLE PLAYER opens environment select — pick a world, then CONTINUE (BACK returns to the mode menu, discarding the change) to race.
-3. The camera sweeps smoothly from the menu view to behind your car during the 3-2-1-GO countdown. All 10 cars wait stationary, straight and parallel on the start line.
+3. The camera sweeps smoothly from the menu view to behind your car during the 3-2-1-GO countdown. All 7 cars wait stationary, straight and parallel on the start line.
 4. Drive 2 laps (20 miles total) back to the finish gantry on the start/finish line. Crashes never end the race — a hit car flies off, vanishes, and reappears ghosted (see *Crashes and hits*).
 5. At the finish the **REPORT** panel appears: the full standings list only (1st – name, 2nd – name, …, you highlighted) with RESTART / MAIN MENU buttons — it stays until you tap one (see *Finishing*).
 
 ## Speeds are the same everywhere
 
-Speeds do **not** depend on the environment. Your drive-stage top speed is 62 in every world; all 9 rivals cruise at **68** (faster than your drive top so they never look slow, far below your boost ~127) with no slow tiers among themselves. Cars differ in driving decisions (when they charge and spend boost, lane choices, reactions).
+Speeds do **not** depend on the environment. In SINGLE PLAYER the chosen **LEVEL (1-5)** scales both sides (see *Levels*): your drive-stage top speed is 58/60/62/64/66 for levels 1-5 and rivals cruise at 48/54/62/64/70. Multiplayer is always neutral (everyone 62). Boosting goes far beyond all of these. Cars differ in driving decisions (when they charge and spend boost, lane choices, reactions).
 
 Your own normal driving speed grows in three drive stages, as fractions of the high top speed (62):
 
@@ -111,7 +111,7 @@ The car that started the contact is the striker. The game decides this when the 
 | --- | --- | --- |
 | You drive into a rival, on the ground **or** in the air | +1 boost charge | **Flies tumbling off the road** (~0.8s airborne), vanishes, then reappears ghosted just behind where it lands |
 | A rival hits you (for example rear-ending a slow you) | Boost activated at LV2 or higher | You lose **1** boost level, disappear, and reappear ghosted just behind the hit |
-| Rivals hit each other | +1 boost charge, activated | Keeps its boost charge, separating jolt, keeps racing — never disappears |
+| Rivals hit each other | +1 boost charge, activated | Keeps its boost charge, separating jolt, keeps racing — never disappears. **Parity rule:** an odd-numbered rival can only hit another odd one, even only even, and only during an occasional reckless "wild" spell (re-rolled every 2–4.5s, ~30% chance) — so bot-bot hits happen sometimes, never constantly |
 
 Good to know:
 
@@ -176,7 +176,7 @@ If you drive past the outer lane onto the shoulder:
 
 ## Environments
 
-Pick any of the eight worlds; the pick changes the palette (sky, fog, lighting, ground colours), the **road surface**, and the **roadside arrangement**. Speeds, rules, rivals, and features are identical everywhere (one exception: the Mountain hillside fall, below).
+Pick any of the eight worlds (after picking a level in single player); the pick changes the palette (sky, fog, lighting, ground colours), the **road surface**, and the **roadside arrangement**. Speeds, rules, rivals, and features are identical everywhere (one exception: the Mountain hillside fall, below).
 
 - **Countryside** — blue sky, green fields; **dirt road** (unpaved brown village track with tyre tracks), **wooden houses**, fences along the road, hay bales in the fields
 - **Forest** — shaded greens, denser fog; **dirt road** through **dense, oversized trees** (lots of big trees, few fences), occasional wooden cabin
@@ -191,11 +191,25 @@ Each world has its **own scenery pool** — villages get wooden houses (never to
 
 In every environment you will also find: all scenery types (trees, mountains, rocks, cactus, bushes, buildings, neon signs) — weighted toward that world's signature props; headlights (softer by day, stronger at dusk/night); cheering people along both edges; clouds and the plane. Layout differs per world: city worlds line the road with buildings/lamps close on the sidewalk, village worlds run fences along the dirt track with fields beyond, Mountain puts warning posts on the cliff edge, and the remaining worlds keep scenery sparse and set well back so the driving view stays clear.
 
+## Levels (single player)
+
+SINGLE PLAYER opens a **zigzag level map** (levels 1-5, all open). A level sets the difficulty, then the world grid lets you race any of the 8 worlds inside it. Both cars start slow at level 1 and climb together, reaching **ULTRA BOOST at level 5** (top speed and boost power both cranked):
+
+| Level | Name | Player top / charge | Bot top / accel / charge | Boost power | Feel |
+| --- | --- | --- | --- | --- | --- |
+| 1 | ROOKIE | 52 / ×0.90 | 46 / 40 / ×0.35 | ×0.85 | both cars slow |
+| 2 | AMATEUR | 56 / ×1.00 | 52 / 48 / ×0.60 | ×0.95 | a little faster for both |
+| 3 | RACER | 62 / ×1.10 | 62 / 55 / ×1.00 | ×1.00 | full pace, bots boost like you |
+| 4 | PRO | 68 / ×1.20 | 69 / 62 / ×1.00 | ×1.10 | fast for both, boost hits hard |
+| 5 | ELITE | 74 / ×1.30 | 76 / 70 / ×1.25 | ×1.25 | ULTRA BOOST, everything maxed |
+
+Multiplayer never applies the level: every human is neutral (top 62).
+
 ## Cars and AI
 
-- Exactly 10 racing cars: you (red, plate “1”) plus 9 numbered rivals (plates 2–10) in distinct colours and body variants, all modelled large and clear. There is no other traffic.
+- Exactly 7 racing cars: you (red, plate “1”) plus 6 numbered rivals (plates 2–7) in distinct colours and body variants, all modelled large and clear. There is no other traffic.
 - All rivals share the same cruise top speed (**68**, vs your 62 drive top; boost still dominates) — no slow tiers (see *Speeds are the same everywhere*).
-- Grid start: two straight rows across all 5 lanes (front row of 5 rivals, back row of 4 with you at back-centre), every car aligned straight and parallel on the start line, stationary for the 3-2-1-GO countdown — the same grid in every environment.
+- Grid start: two straight rows across all 5 lanes (front row of 5 rivals, one behind-left, with you at back-centre), every car aligned straight and parallel on the start line, stationary for the 3-2-1-GO countdown. **3 random rivals start with rocket fuel banked (LV2–3.5)** in every level, so the field never reads as plain bots from the first second.
 - Every rival gains speed quickly (acceleration 80/s, no curve slowdown — rivals hold their full 68 cruise everywhere) so rivals keep pace with you instead of trailing off. Rivals change lanes intelligently on a human reaction cadence (scoring lanes by the **two** cars ahead and never merging into an occupied lane), follow traffic without rear-ending a rival leader, overtake, air-drift in flights, and **fight for boost like racers**: they charge from braking, turning, sliding, committed pace, flight, and close-quarters hunting, then spend at the first real opportunity (overtake, escape, landing launch, final-lap push, burning banked boost up to LV5 on clear road) — plus boosts gained from hits. Each driver has its own aggression; cruise top speed is 68 for every rival.
 - Rivals use the same jump physics as you, and show brake lights when braking.
 
@@ -233,7 +247,7 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Thing | Value |
 | --- | --- |
 | Miles | 20 (2 laps × 10 mi × 400 units/mi = 8,000 units) |
-| High tier top speed | Player drive top 62 (all environments); rival cruise 68 (all environments) |
+| High tier top speed | Per level (SP): player drive top 58/60/62/64/66, rival cruise 48/54/62/64/70 for levels 1-5 · Multiplayer neutral 62 |
 | Drive stages | 60% / 80% / 100% of 62 = 37.2 / 49.6 / 62; unlock: hold top speed ~0.7s; drop a stage below previous cap − 14 |
 | Acceleration | Player 36/50/62 by drive stage, 48 boosting · Rivals 62 up / 48 down |
 | Deceleration | Brake 90/s straight-only · brake+turn (drift entry incl. ramp-up) 14/s · **accel held through a drift floors engagement speed at 20** (arcade sustain) · accel-held above cap 55/s · coast (released) 16/s |

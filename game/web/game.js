@@ -13,8 +13,28 @@ const LANE_X = [-10, -5, 0, 5, 10]; // 5 wide racing lanes (5 units apart) -- ro
 const CHUNK_LEN = 40;
 const CHUNK_COUNT = 24;
 const LEVEL_RATES = [0, 36, 50, 62];       // acceleration rate per speed level (snappy but still progressive)
-function speedCapacity() { return 62; } // player drive-stage top speed, same in EVERY environment
-const RIVAL_TOP_SPEED = 68; // rivals cruise faster than the player's drive top (62) so they never look slow; the player's boost (up to ~127) still outruns them
+// ---------- Level (difficulty) system ----------
+// SINGLE PLAYER picks LEVEL 1-5, then a world (all 8 worlds exist inside every level). The level scales BOTH sides,
+// but the relationship follows the owner's spec: L1 bots clearly weaker ... L3 equal speed with slightly slower bot
+// acceleration and bot boost like ours ... L4 equal strength ... L5 bots a little faster than the player.
+// Multiplayer ignores difficulty entirely (humans, neutral 62).
+const DIFFICULTIES = [
+  // both sides start slow at L1 and climb together; L5 is ULTRA BOOST (top speed + boost power cranked)
+  { name: 'ROOKIE', desc: 'Both cars slow - learn the road',     playerTop: 52, playerCharge: 0.90, boostScale: 0.85, botTop: 46, botAccel: 40, botCharge: 0.35, botAggro: 0.55 },
+  { name: 'AMATEUR', desc: 'A little faster for both',           playerTop: 56, playerCharge: 1.00, boostScale: 0.95, botTop: 52, botAccel: 48, botCharge: 0.60, botAggro: 0.80 },
+  { name: 'RACER', desc: 'Full pace - bots boost like you',       playerTop: 62, playerCharge: 1.10, boostScale: 1.00, botTop: 62, botAccel: 55, botCharge: 1.00, botAggro: 1.00 },
+  { name: 'PRO', desc: 'Fast for both - boost hits hard',         playerTop: 68, playerCharge: 1.20, boostScale: 1.10, botTop: 69, botAccel: 62, botCharge: 1.00, botAggro: 1.15 },
+  { name: 'ELITE', desc: 'ULTRA BOOST - everything maxed',        playerTop: 74, playerCharge: 1.30, boostScale: 1.25, botTop: 76, botAccel: 70, botCharge: 1.25, botAggro: 1.30 }
+];
+function boostMulAt(lvl) { return BOOST_MUL[lvl] * (mpMode ? 1 : diffCfg().boostScale); } // boost power scales with the level too (L5 = ultra boost)
+function diffCfg() { return DIFFICULTIES[Math.max(0, Math.min(4, difficulty - 1))]; }
+function speedCapacity() { return mpMode ? 62 : diffCfg().playerTop; } // player drive top: scales with the level in SP; multiplayer stays neutral 62
+function botChargeMul() { return mpMode ? 1 : diffCfg().botCharge; } // rivals charge boost slower at low levels, faster at high ones
+function addBotCharge(c, amount, cap) { // rival charge with the level multiplier folded in
+  const lim = cap == null ? BOOST_MAX : cap;
+  if ((c.boostCharge || 0) >= lim || !(amount > 0)) return;
+  c.boostCharge = Math.min(lim, (c.boostCharge || 0) + amount * botChargeMul());
+}
 const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // player drive stages: 60% / 80% / 100% of the fixed 62 top speed
 function levelTop(dl) { return speedCapacity() * (LEVEL_FRACTIONS[dl] || 1); }
 const BOOST_MUL = [0, 1.25, 1.45, 1.65, 1.85, 2.05];   // boost multipliers for levels 1..5 (controllable, not extreme)
@@ -78,6 +98,8 @@ const safeStore = {
 let soundOn = safeStore.get(SOUND_KEY) !== 'off';
 let racerName = safeStore.get(NAME_KEY) || '';
 let gameLevel = Math.min(8, Math.max(1, parseInt(safeStore.get(LEVEL_KEY) || '1', 10) || 1));
+const DIFFICULTY_KEY = 'extremeBoostRacingDifficulty';
+let difficulty = Math.min(5, Math.max(1, parseInt(safeStore.get(DIFFICULTY_KEY) || '3', 10) || 3)); // default 3: today's balance
 const keys = { accel: false, brake: false, left: false, right: false };
 let steerSmooth = 0;
 let playerLatVel = 0, yawSpinVel = 0, spinAngle = 0;
@@ -1556,36 +1578,38 @@ const COMP_VARIANTS = [
   { len: 1.03, wid: 1.0, hei: 0.94, spoiler: true, stripe: 0x00d4ff, wheel: 1.08, glow: true },
   { len: 0.97, wid: 1.04, hei: 1.02, spoiler: true, stripe: 0xffffff, wheel: 1.0, glow: true }
 ];
+const BOT_COUNT = 6; // 6 rival bot cars (owner choice: 6 reads better than 9) - everything else follows this constant
 const competitors = [];
-for (let i = 0; i < 9; i++) {
+for (let i = 0; i < BOT_COUNT; i++) {
   const parts = buildCarMesh(COMPETITOR_COLORS[i], false, COMP_VARIANTS[i], String(i + 2));
   parts.group.visible = false;
   scene.add(parts.group);
   competitors.push({
     group: parts.group, wheels: parts.wheels, bodyMat: parts.bodyMat, tailMat: parts.tailMat, glowMat: parts.glowMat, plateMesh: parts.plate, mpHuman: false, mpSeat: -1, mpTag: null,
     number: i + 2,
-    skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: 1, thirdTimer: 0, thirdBoostUsed: false, // ALL rivals share RIVAL_TOP_SPEED (68): no slow tiers among rivals; player drive top is 62, boost far exceeds both
-    state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: RIVAL_TOP_SPEED, targetSpeed: 50,
+    skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: 1, thirdTimer: 0, thirdBoostUsed: false, // all rivals share one per-level top speed (no slow tiers among rivals)
+    state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: DIFFICULTIES[2].botTop, targetSpeed: 50, // placeholder at load; resetRace sets the per-level value
     boostT: 0, boostCharge: 0, boostMul: 0, nextBoostIn: 3 + Math.random() * 5, braking: false, hitCd: 0, airSpinAngle: 0,
     crashT: 0, flyT: 0, latVel: 0, yaw: 0, yawVel: 0, vy: 0, absY: 0, grounded: true, airTime: 0,
-    finished: false, finishRank: 0, leader: null, gap: Infinity, countedPass: false, ghostT: 0, respawnAt: 0, landTimer: 0, approachStriker: null, prevLanePos: null
+    finished: false, finishRank: 0, leader: null, gap: Infinity, countedPass: false, ghostT: 0, respawnAt: 0, landTimer: 0, approachStriker: null, prevLanePos: null,
+    wild: false, wildT: 0 // occasional reckless spell that allows a same-parity bot-bot hit
   });
 }
 
 function vehAheadInfo(c, laneXPos) {
-  let bestGap = Infinity, bestSpeed = 0, bestDist = Infinity, secondGap = Infinity, bestIsPlayer = false; // two cars immediately ahead
-  const consider = (dist, x, spd, isPlayer) => {
+  let bestGap = Infinity, bestSpeed = 0, bestDist = Infinity, secondGap = Infinity, bestIsPlayer = false, bestLeader = null; // two cars immediately ahead
+  const consider = (dist, x, spd, isPlayer, carObj) => {
     if (dist <= c.dist) return;
     if (Math.abs(x - laneXPos) > 2.6) return;
     const g = dist - c.dist;
-    if (g < bestGap) { secondGap = bestGap; bestGap = g; bestSpeed = spd; bestDist = dist; bestIsPlayer = !!isPlayer; }
+    if (g < bestGap) { secondGap = bestGap; bestGap = g; bestSpeed = spd; bestDist = dist; bestIsPlayer = !!isPlayer; bestLeader = carObj; }
     else if (g < secondGap) secondGap = g;
   };
   competitors.forEach((o) => {
-    if (o !== c && !o.ghostT && (o.state === 'racing' || o.state === 'crashed')) consider(o.dist, o.lanePos, o.speed, false);
+    if (o !== c && !o.ghostT && (o.state === 'racing' || o.state === 'crashed')) consider(o.dist, o.lanePos, o.speed, false, o);
   });
-  if (playerDist > c.dist && !playerGhost.ghostT) consider(playerDist, playerX, speed, true);
-  return { gap: bestGap, speed: bestSpeed, dist: bestDist, gap2: secondGap, leaderIsPlayer: bestIsPlayer };
+  if (playerDist > c.dist && !playerGhost.ghostT) consider(playerDist, playerX, speed, true, null);
+  return { gap: bestGap, speed: bestSpeed, dist: bestDist, gap2: secondGap, leaderIsPlayer: bestIsPlayer, leader: bestLeader };
 }
 
 // ---------- Hit rules (README §5) ----------
@@ -1610,7 +1634,7 @@ function activateCompetitorBoost(c) {
   const lvl = Math.max(1, Math.min(5, Math.floor(c.boostCharge || 0))); // FLOOR: bot charge is fractional now (driving trickle/air-drift) - a fractional index made BOOST_TIME[lvl] undefined and NaN-poisoned the car
   c.boostCharge = 0; // like the player: activating spends the whole charge
   c.boostT = BOOST_TIME[lvl];
-  c.boostMul = BOOST_MUL[lvl]; // same boost multipliers as the player
+  c.boostMul = boostMulAt(lvl); // same level-scaled boost multipliers as the player
   c.speed = Math.min((c.speed || 0) + 10, (c.baseSpeed || speedCapacity()) * c.boostMul); // visible surge kick // boost multiplies this car's own tier top speed
 }
 function gainBoostCompetitor(c, amount) {
@@ -1699,7 +1723,7 @@ function setupMultiplayerGrid(seats) {
     c.mpHuman = true; c.mpSeat = s.seat;
     c.state = 'racing'; c.finished = false; c.dist = distForSeat(s.seat);
     c.laneIdx = laneForSeat(s.seat); c.lanePos = LANE_X[c.laneIdx];
-    c.speed = 0; c.baseSpeed = RIVAL_TOP_SPEED; c.tierFactor = 1;
+    c.speed = 0; c.baseSpeed = speedCapacity(); c.tierFactor = 1; // MP: neutral 62, same as every human
     c.boostCharge = 0; c.boostT = 0; c.boostMul = 0; c.hitCd = 0; c.thirdTimer = 0; c.thirdBoostUsed = false;
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0;
     c.approachStriker = null; c.prevLanePos = c.lanePos; c.countedPass = false;
@@ -1899,14 +1923,14 @@ function updateCompetitors(dt) {
       const laneDeltaPre = LANE_X[c.laneIdx] - c.lanePos;
       const hardTurn = Math.abs(laneDeltaPre) > 1.5;
       const capC = DRIVING_CHARGE_CAP; // same 2.5 driving cap as the player
-      if (c.braking && c.speed > 20) c.boostCharge = Math.min(capC, (c.boostCharge || 0) + dt * 0.08); // braking charges
-      if (hardTurn && c.speed > 15) c.boostCharge = Math.min(capC, (c.boostCharge || 0) + dt * 0.1); // turning charges
+      if (c.braking && c.speed > 20) addBotCharge(c, dt * 0.08, capC); // braking charges (x level multiplier)
+      if (hardTurn && c.speed > 15) addBotCharge(c, dt * 0.1, capC); // turning charges
       if (c.grounded && c.braking && hardTurn && c.speed > 12) // slide charging while boxed-in lane-changing behind traffic: DISTANCE-based like the player's
-        c.boostCharge = Math.min(capC, (c.boostCharge || 0) + (c.speed * dt) / DRIFT_DIST_PER_LEVEL);
+        addBotCharge(c, (c.speed * dt) / DRIFT_DIST_PER_LEVEL, capC);
       // (no pace/accelerator charging - owner rule: accelerating never increases boost)
       { const tsC = tunnelSurfacesAt(c.dist, ZONES[zoneAt(c.dist)]); if (c.grounded && tsC) { const lvlC = (tsC.roof != null && c.absY >= tsC.roof - 0.5) ? 2 : (tsC.mid != null && c.absY >= tsC.mid - 0.5 ? 1 : 0); if (lvlC === 2) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * ROOF_BOOST_RATE); else if (lvlC === 1) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * MID_BOOST_RATE); } } // deck bonuses are a location reward, not acceleration (can exceed 2.5)
-      if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(capC, (c.boostCharge || 0) + dt * 0.05); // attacking the car ahead: hunting charges boost
-      if (own.gap < 25 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(capC, (c.boostCharge || 0) + dt * 0.09); // nose-to-tail fighting: close-quarters hunting charges boost faster
+      if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) addBotCharge(c, dt * 0.05, capC); // attacking the car ahead: hunting charges boost
+      if (own.gap < 25 && c.speed > c.baseSpeed * 0.85) addBotCharge(c, dt * 0.09, capC); // nose-to-tail fighting: close-quarters hunting charges boost faster
     }
     c.boostThinkT -= dt; // spend decisions on a staggered human cadence
     if (c.boostThinkT <= 0) {
@@ -1937,7 +1961,7 @@ function updateCompetitors(dt) {
         c.thirdTimer += dt;
         if (c.thirdTimer >= 3) {
           c.thirdBoostUsed = true; c.thirdTimer = 0;
-          c.boostCharge = 0; c.boostT = BOOST_TIME[5]; c.boostMul = BOOST_MUL[5]; // third-place bots earn the MAX boost (LV5)
+          c.boostCharge = 0; c.boostT = BOOST_TIME[5]; c.boostMul = boostMulAt(5); // third-place bots earn the MAX boost (LV5)
           c.speed = Math.min(c.speed + 6, c.baseSpeed * c.boostMul);
         }
       } else if (rnk !== 3) c.thirdTimer = 0;
@@ -1946,7 +1970,7 @@ function updateCompetitors(dt) {
     if (own.gap < 11 && !own.leaderIsPlayer) target = Math.min(target, own.speed); // only match speed at actual tailgating range (the old <16/<9 caps cascaded one slow moment through the whole pack)
     if (own.gap < 6 && !own.leaderIsPlayer) target = Math.min(target, own.speed * 0.92); // (when the leader is the PLAYER, this rival may close in and hit it from behind if boxed in -- README §5.3)
     c.braking = target < c.speed - 2 || own.gap < 9;
-    const rateC = target > c.speed ? 80 : 48; // rivals gain speed fast (they read as slow next to the player otherwise), firm braking
+    const rateC = target > c.speed ? diffCfg().botAccel : 48; // per-level rival acceleration (L3 slightly slower than the player, L5 faster), firm braking
     c.speed = target > c.speed ? Math.min(target, c.speed + rateC * dt) : Math.max(target, c.speed - rateC * dt);
     c.tailMat.emissiveIntensity = c.braking ? 4.2 : 1.3;
 
@@ -1966,7 +1990,13 @@ function updateCompetitors(dt) {
     }
     const prevDistC = c.dist;
     c.dist += c.speed * dt;
-    if (own.dist !== Infinity && own.gap < 9 && !own.leaderIsPlayer) c.dist = Math.max(prevDistC, Math.min(c.dist, own.dist - 9)); // never rear-end a rival leader (and never snap backwards); player leader: closing in is allowed and resolved as a hit below
+    // Parity rule: odd bots collide with odd, even with even (see the bot-bot hit block). During an occasional
+    // "wild" spell a bot may tailgate a SAME-PARITY leader into contact; otherwise it never rear-ends a rival.
+    c.wildT = (c.wildT || 0) - dt;
+    if (c.wildT <= 0) { c.wildT = 2 + Math.random() * 2.5; c.wild = Math.random() < 0.3; } // re-rolled every 2-4.5s: hits happen sometimes, not constantly
+    const leaderC = own.leader;
+    const ramSameParity = !!(leaderC && c.wild && (leaderC.number % 2) === (c.number % 2));
+    if (own.dist !== Infinity && own.gap < 9 && !own.leaderIsPlayer && !ramSameParity) c.dist = Math.max(prevDistC, Math.min(c.dist, own.dist - 9)); // never rear-end a rival leader (and never snap backwards); player leader: closing in is allowed and resolved as a hit below
     for (const f of fuels) { // rivals grab road fuel too (instant full meter, consumed unless already full; height-checked like the player)
       if (!f.taken && (c.boostCharge || 0) < 5 && Math.abs(c.dist - (Math.floor(c.dist / LAP_DIST) * LAP_DIST + f.dist)) < 3.0 && Math.abs(c.lanePos - f.laneX) < 2.9 && (c.absY - roadY(f.dist)) < 4.0) { f.taken = true; f.group.visible = false; f.respawnT = FUEL_RESPAWN_S; c.boostCharge = Math.min(5, (c.boostCharge || 0) + FUEL_PER_CAN); break; }
     }
@@ -1989,7 +2019,7 @@ function updateCompetitors(dt) {
         const intenC = Math.max(0.55, Math.min(1, Math.abs(laneDelta) / 3)); // straight flights still spin at >=55% (showboat rounds), lane-change flights full rate
         const spinDeltaC = -dirC * intenC * spinRateC * dt;
         c.airSpinAngle = (c.airSpinAngle || 0) + spinDeltaC;
-        c.boostCharge = Math.min(5, (c.boostCharge || 0) + Math.abs(spinDeltaC) / SPIN_RAD_PER_LEVEL); // same as the player: +5/6 level per full round, 6 rounds = LV5 (direct accumulate; periodic activation spends it later)
+        addBotCharge(c, Math.abs(spinDeltaC) / SPIN_RAD_PER_LEVEL); // same as the player: +5/6 level per full round, 6 rounds = LV5 (x level multiplier)
       }
       const surfC = Math.max(surfAtC(c.dist), surfAtC(c.dist + 2.2), surfAtC(c.dist - 2.2)); // axle-sampled surface for landings (roof included, descending only)
       if (c.absY <= surfC && c.vy <= 0) {
@@ -2031,6 +2061,8 @@ function updateCompetitors(dt) {
   for (let i = 0; i < competitors.length; i++) {
     for (let j = i + 1; j < competitors.length; j++) {
       const a = competitors[i], b = competitors[j];
+      if ((a.number % 2) !== (b.number % 2)) continue; // PARITY RULE: odd bots hit odd bots, even hit even - never odd-vs-even
+      if (!a.wild && !b.wild) continue; // exceptional case only: a hit needs one of them in a reckless spell ("sometime", not every frame)
       if (a.state !== 'racing' || b.state !== 'racing' || a.ghostT > 0 || b.ghostT > 0) continue;
       if (a.hitCd > 0 || b.hitCd > 0) continue; // one transfer per hit, while they separate
       if ((a.absY - roadY(a.dist)) > 2.4 || (b.absY - roadY(b.dist)) > 2.4) continue; // flying over each other
@@ -2453,8 +2485,8 @@ function resetRace() {
     c.state = 'racing'; c.finished = false; c.finishRank = 0; c.crashT = 0;
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.boostT = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;  
     c.nextBoostIn = 1.5 + Math.random() * 2.5; c.hitCd = 0; c.braking = false; c.countedPass = false; c.ghostT = 0; c.respawnAt = 0;
-    c.aggression = c.baseAggression || 1; // per-driver personality, identical in every environment
-    c.speed = 0; c.baseSpeed = RIVAL_TOP_SPEED * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; // rivals cruise at RIVAL_TOP_SPEED (68) in every environment - faster than the player's 62 drive top, slower than a boost
+    c.aggression = (c.baseAggression || 1) * (mpMode ? 1 : diffCfg().botAggro); // per-driver personality x level aggression
+    c.speed = 0; c.baseSpeed = diffCfg().botTop * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; // rivals cruise at the level's bot top speed (L1 48 ... L5 70) - see DIFFICULTIES
     resetGroupOpacity(c.group);
     refreshCarMats(c);
     if (c.glowMat) c.glowMat.opacity = 0;
@@ -2467,13 +2499,18 @@ function resetRace() {
     if (c.mpTag) { c.mpTag.removeFromParent(); c.mpTag = null; }
     c.group.visible = true;
   });
-  const gridSlots = [[12, 0], [12, 1], [12, 2], [12, 3], [12, 4], [22, 0], [22, 1], [22, 3], [22, 4]]; // two straight, spaced-out rows across the 5 wide lanes (player fills back-centre) -- same grid in every environment
+  const gridSlots = [[12, 0], [12, 1], [12, 2], [12, 3], [12, 4], [22, 1]]; // 6 rivals: front row across all 5 lanes, one behind-left (player fills back-centre) -- one entry per bot, same grid in every environment
   competitors.forEach((c, i) => {
     c.dist = gridSlots[i][0]; c.laneIdx = gridSlots[i][1]; c.lanePos = LANE_X[c.laneIdx];
     c.absY = roadY(c.dist);
     const tpCPos = trackPoint(c.dist, c.lanePos); c.group.position.set(tpCPos.x, c.absY, tpCPos.z);
     c.group.rotation.set(0, startHeading, 0); // every rival straight and parallel on the start line
   });
+  if (!mpMode) { // 3 random rivals start with rocket fuel banked (every level) so the field doesn't read as plain bots from the first second
+    const shuffled = competitors.slice();
+    for (let k = shuffled.length - 1; k > 0; k--) { const r = Math.floor(Math.random() * (k + 1)); [shuffled[k], shuffled[r]] = [shuffled[r], shuffled[k]]; }
+    shuffled.slice(0, 3).forEach((c) => { c.boostCharge = 2 + Math.random() * 1.5; }); // LV2-3.5 banked: they spend it early via their normal boost logic
+  }
   speedLines.classList.remove('active');
   boostTimerWrap.classList.remove('on');
   boostBtn.disabled = false;
@@ -2662,7 +2699,11 @@ window.addEventListener('keydown', (e) => {
   else if (c === 'Escape' || c === 'KeyP') {
     if (state === 'playing') pauseRace(); else if (state === 'paused') resumeRace();
   } else if (c === 'Enter') {
-    if (state === 'menu') { if (!$('levelSelect').classList.contains('hidden')) { pendingRaceStart = true; $('levelContinueBtn').click(); } else openWorldSelect(true); }
+    if (state === 'menu') {
+      if (!$('levelSelect').classList.contains('hidden')) { pendingRaceStart = true; $('levelContinueBtn').click(); }
+      else if (!$('difficultySelect').classList.contains('hidden')) { openWorldSelect(true); }
+      else openDifficultyMap();
+    }
     else if (state === 'over') startRace();
   }
 });
@@ -2687,7 +2728,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { keys.accel = keys.brake = keys.left = keys.right = false; if (state === 'playing') pauseRace(); }
 });
 
-$('startBtn').addEventListener('click', () => openWorldSelect(true)); // mode menu first: START opens world selection, CONTINUE races
+$('startBtn').addEventListener('click', () => openDifficultyMap()); // SINGLE PLAYER -> LEVEL map (1-5) -> world grid -> race
 $('howBtn').addEventListener('click', () => { initAudio(); showPanel(howTo); });
 $('howCloseBtn').addEventListener('click', () => hidePanel(howTo));
 $('soundBtn').addEventListener('click', () => { initAudio(); toggleSound(); });
@@ -2854,17 +2895,17 @@ function ordinal(n) {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-// Live horizontal race map (right side): coloured dots for all 10 cars, updated every HUD frame
+// Live horizontal race map (right side): coloured dots for every car on the track, updated every HUD frame
 const raceMarkers = [];
 (function buildRaceMap() {
   const track = $('raceMapTrack');
   if (!track) return;
-  COMPETITOR_COLORS.forEach((col, i) => {
+  competitors.forEach((c, i) => { // follows the REAL competitor count (was COMPETITOR_COLORS.length = 9: indexed past the array once bots were reduced)
     const el = document.createElement('div');
     el.className = 'race-map-dot';
-    el.style.background = '#' + col.toString(16).padStart(6, '0');
+    el.style.background = '#' + COMPETITOR_COLORS[i % COMPETITOR_COLORS.length].toString(16).padStart(6, '0');
     track.appendChild(el);
-    raceMarkers.push({ el, distFn: () => competitors[i].dist });
+    raceMarkers.push({ el, distFn: () => c.dist });
   });
   const me = document.createElement('div');
   me.className = 'race-map-dot player';
@@ -2999,16 +3040,18 @@ function updateCar(dt) {
   // README §10: shoulder penalties take priority -- driving charge must not offset the drain while off-road.
   if (!isOffroad) {
     // Accelerating does NOT charge boost (owner rule). Driving sources below share the 2.5 cap.
-    if (keys.brake && speed > 20) addBoostCharge(dt * 0.15, DRIVING_CHARGE_CAP); // braking charges
-    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostCharge(dt * 0.30 * Math.abs(steerSmooth), DRIVING_CHARGE_CAP); // turning charges in proportion to the turn
-    if (isDrifting()) addBoostCharge((speed * dt) / DRIFT_DIST_PER_LEVEL, DRIVING_CHARGE_CAP); // drift: +1 level per 20 units drifted, never past 2.5
+    const pcMul = mpMode ? 1 : diffCfg().playerCharge; // player charge scales with the level (MP neutral)
+    const addDrive = (a, cap) => addBoostCharge(a * pcMul, cap);
+    if (keys.brake && speed > 20) addDrive(dt * 0.15, DRIVING_CHARGE_CAP); // braking charges
+    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addDrive(dt * 0.30 * Math.abs(steerSmooth), DRIVING_CHARGE_CAP); // turning charges in proportion to the turn
+    if (isDrifting()) addDrive((speed * dt) / DRIFT_DIST_PER_LEVEL, DRIVING_CHARGE_CAP); // drift: +1 level per 20 units drifted, never past 2.5
     if (elevLevelNow === 2) addBoostCharge(dt * ROOF_BOOST_RATE); // EXTRA boost on the tunnel ROOF (top floor pays most)
     else if (elevLevelNow === 1) addBoostCharge(dt * MID_BOOST_RATE); // mid glass ledge pays too (second floor)
     if (airDriftingNow) {
       const spinRate = Math.min(17, Math.max(6, speed * 0.27)); // rad/s, scales with flight speed: fast flights ~3 rounds, average ~2, slow ~1
       const spinDelta = -steerSmooth * spinRate * dt; // AIR DRIFT: pure yaw spin (tyres stay down), direction follows steer; forward momentum unchanged
       airSpinAngle += spinDelta;
-      addBoostCharge(Math.abs(spinDelta) / SPIN_RAD_PER_LEVEL, SPIN_CHARGE_CAP); // +5/6 level per full round: 6 rounds = LV5 (full)
+      addDrive(Math.abs(spinDelta) / SPIN_RAD_PER_LEVEL, SPIN_CHARGE_CAP); // +5/6 level per full round: 6 rounds = LV5 (full)
     }
   }
 
@@ -3023,7 +3066,7 @@ function updateCar(dt) {
 
   let target;
   if (keys.brake) target = 0;
-  else if (boostActive) target = levelTop(3) * BOOST_MUL[boostLevelActive];
+  else if (boostActive) target = levelTop(3) * boostMulAt(boostLevelActive);
   else if (keys.accel) target = levelTop(driveLevel);
   else target = 0; // foot off the accelerator: natural coast-down (below), not an immediate stop
   if (isOffroad && !keys.brake) target = Math.min(target, speedCapacity() * 0.85); // noticeable shoulder slow-down at every level
@@ -3041,7 +3084,7 @@ function updateCar(dt) {
   if (grounded) {
     // Gravity along the slope: downhills gain speed automatically, uphills lose it
     speed -= slopeNow * 14 * dt;
-    const speedCap = (boostActive ? levelTop(3) * BOOST_MUL[boostLevelActive] : levelTop(driveLevel)) * 1.3;
+    const speedCap = (boostActive ? levelTop(3) * boostMulAt(boostLevelActive) : levelTop(driveLevel)) * 1.3;
     speed = Math.max(0, Math.min(speedCap, speed));
   }
   if (isDrifting() && keys.accel && speed < 20) speed = 20; // arcade drift sustain: holding accel through the slide floors engagement speed instead of dying to a stop
@@ -3336,21 +3379,50 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-// ---------- World select (opened from the mode menu; BACK returns there) ----------
+// ---------- Difficulty map (SINGLE PLAYER entry): 5 levels on a zigzag map, then the world grid ----------
+function refreshDifficultyMap() {
+  const map = $('diffMap');
+  if (map && !map.childElementCount) { // render the 5 level nodes from the real table (labels can never drift from the balance)
+    map.innerHTML = DIFFICULTIES.map((cfg, i) => {
+      const n = i + 1;
+      const pips = [1, 2, 3, 4, 5].map((k) => '<span class="' + (k <= n ? 'on' : '') + '"></span>').join('');
+      return '<button class="diff-node" type="button" data-difficulty="' + n + '">' +
+        '<span class="diff-badge">LV ' + n + '</span>' +
+        '<b>' + cfg.name + '</b>' +
+        '<i>' + cfg.desc + '</i>' +
+        '<span class="diff-pips" aria-hidden="true">' + pips + '</span>' +
+        '</button>';
+    }).join('');
+    map.querySelectorAll('.diff-node').forEach((b) => {
+      b.addEventListener('click', () => { selectDifficulty(parseInt(b.dataset.difficulty, 10)); openWorldSelect(true); }); // every level contains all worlds
+    });
+  }
+  document.querySelectorAll('.diff-node').forEach((b) => b.classList.toggle('selected', parseInt(b.dataset.difficulty, 10) === difficulty));
+  const title = $('worldSelectTitle');
+  if (title) title.textContent = 'SELECT YOUR WORLD \u00b7 LEVEL ' + difficulty;
+}
+function openDifficultyMap() {
+  hidePanel(mainMenu);
+  showPanel($('difficultySelect'));
+  refreshDifficultyMap();
+}
+function selectDifficulty(n) {
+  difficulty = Math.min(5, Math.max(1, n));
+  safeStore.set(DIFFICULTY_KEY, String(difficulty));
+  refreshDifficultyMap();
+}
+// (level-node click listeners are attached when refreshDifficultyMap renders them)
+$('diffBackBtn').addEventListener('click', () => { hidePanel($('difficultySelect')); showPanel(mainMenu); });
+
+// ---------- World select (opened from the level map; BACK returns there) ----------
 function openWorldSelect(forRace) {
   levelBeforeSelect = gameLevel;
   pendingRaceStart = !!forRace;
-  hidePanel(mainMenu);
+  hidePanel(mainMenu); hidePanel($('difficultySelect'));
   showPanel($('levelSelect'));
 }
 function refreshMenuLevel() {
-  const card = document.querySelector('#levelSelect .menu-card');
-  if (card) {
-    const slug = ZONES[gameLevel - 1].name.toLowerCase().replace(/ /g, '-');
-    card.style.backgroundImage = `linear-gradient(rgba(8,12,24,.62), rgba(8,12,24,.78)), url("images/worlds/${slug}.jpg")`;
-    card.style.backgroundSize = 'cover';
-    card.style.backgroundPosition = 'center';
-  }
+  // No per-world photo background: every page shares the same glass card (the world thumbnails carry the imagery).
   document.querySelectorAll('.level-btn').forEach((b) => {
     b.classList.toggle('selected', parseInt(b.dataset.level, 10) === gameLevel);
   });
@@ -3378,7 +3450,8 @@ $('levelBackBtn').addEventListener('click', () => {
   applyZone(zoneIndex);
   pendingRaceStart = false;
   hidePanel($('levelSelect'));
-  showPanel(mainMenu);
+  showPanel($('difficultySelect')); // parent screen of the world grid is the level map
+  refreshDifficultyMap();
 });
 
 // ---------- Racer name (first visit) ----------
@@ -3444,9 +3517,10 @@ if (racerName) {
 }
 refreshRacerLabels();
 refreshMenuLevel();
+refreshDifficultyMap();
 zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
 updateHUD();
-{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v59 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
+{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v65 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
 animate();

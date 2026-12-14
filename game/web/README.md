@@ -1,6 +1,6 @@
-# Extreme Boost Racing – 10 Miles (2 Laps)
+# Extreme Boost Racing – 20 Miles (2 Laps of 10)
 
-A simple 3D browser racing game in Three.js — 10 cars, 5 wide lanes, a closed circular circuit raced for 2 laps (20 miles total, 10 per lap), boost earned by driving well and hitting cars, no score — rank only.
+A simple 3D browser racing game in Three.js — 7 cars (you + 6 rivals), 5 wide lanes, a closed circular circuit raced for 2 laps (20 miles total, 10 per lap), boost earned by driving well and hitting cars, no score — rank only.
 
 > **Full documentation lives in [`../../docs/`](../../docs/README.md)** — this file is only the game-folder landing page.
 > Gameplay rules: [Gameplay](../../docs/gameplay.md) · Online multiplayer: [Multiplayer](../../docs/multiplayer.md) · Tech/deploy: [Architecture](../../docs/architecture.md)
