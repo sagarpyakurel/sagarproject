@@ -20,7 +20,7 @@ I’m a **DevOps / Cloud Engineer** — this site presents my experience, projec
 
 **[▶ Play now](game/web/index.html)** — no download, runs in the browser.
 
-I built this game with the help of the **OpenCode assistant** — and within just **2 days** I was able to take it from an idea to a **final deployment packed with features**: a hand-built Three.js racer (all cars, roads, worlds, and sounds generated in code) with 10 cars, 5 lanes, a 2-lap/10-mile circular circuit, 8 environments with identical speeds, boost charging with tiers, drifting, ramp jumps, hit-and-fly-off collisions, a rank-only REPORT finish (no score), online multiplayer for 2–6 players, phone touch controls, a PWA install, and an iOS app build.
+I built this game with the help of the **OpenCode assistant** — and within just **2 days** I was able to take it from an idea to a **final deployment packed with features**: a hand-built Three.js racer (all cars, roads, worlds, and sounds generated in code) with 10 cars, 5 lanes, a 2-lap/10-mile circular circuit, 8 environments with identical speeds, boost charging with tiers, drifting, ramp jumps, hit-and-fly-off collisions, a rank-only REPORT finish (no score), online multiplayer for 2–6 players, phone touch controls, a PWA install,.
 
 <p align="center"><img src="images/game/countryside-racing.jpg" alt="Racing in Countryside at speed LV3" width="100%"></p>
 <p align="center"><img src="images/game/desert-racing.jpg" alt="Racing through the desert" width="49%"> <img src="images/game/neon-night-racing.jpg" alt="Night racing in Neon Night" width="49%"></p>
@@ -50,10 +50,10 @@ python3 -m http.server 8000   # then open / and /game/web/
 
 ```text
 index.html            Portfolio        game/web/   Web game (+ PWA)
-assets/ · images/     Portfolio files  game/ios/   iOS app (Capacitor)
+assets/ · images/     Portfolio files
 admin/                Analytics shortcuts
 ```
 
-Docs: [Gameplay](docs/gameplay.md) · [Multiplayer](docs/multiplayer.md) · [Portfolio](docs/portfolio.md) · [Architecture](docs/architecture.md) · [Build](docs/build.md) · [Mobile](docs/mobileview.md) · [iOS App](docs/ios-app.md)
+Docs: [Gameplay](docs/gameplay.md) · [Multiplayer](docs/multiplayer.md) · [Portfolio](docs/portfolio.md) · [Architecture](docs/architecture.md) · [Build](docs/build.md) · [Mobile](docs/mobileview.md)
 
 **Contact:** [LinkedIn](https://www.linkedin.com/in/sagarpyakurel/) · pyakurelsagarofficial@gmail.com · [GitHub](https://github.com/sagarpyakurel/sagarproject)

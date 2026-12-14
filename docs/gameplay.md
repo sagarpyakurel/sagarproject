@@ -53,7 +53,7 @@ Three different things must not be confused:
 
 ## Speeds are the same everywhere
 
-Speeds do **not** depend on the environment. In SINGLE PLAYER the chosen **LEVEL (1-5)** scales both sides (see *Levels*): your drive-stage top speed is 58/60/62/64/66 for levels 1-5 and rivals cruise at 48/54/62/64/70. Multiplayer is always neutral (everyone 62). Boosting goes far beyond all of these. Cars differ in driving decisions (when they charge and spend boost, lane choices, reactions).
+Speeds do **not** depend on the environment. In SINGLE PLAYER the chosen **LEVEL (1-5)** sets your top speed (190/210/230 displayed) and the rivals' (152/203/220 displayed) - see *Levels*. Multiplayer is always neutral (everyone 62). Boosting goes far beyond all of these. Cars differ in driving decisions (when they charge and spend boost, lane choices, reactions).
 
 Your own normal driving speed grows in three drive stages, as fractions of the high top speed (62):
 
@@ -193,15 +193,27 @@ In every environment you will also find: all scenery types (trees, mountains, ro
 
 ## Levels (single player)
 
-SINGLE PLAYER opens a **zigzag level map** (levels 1-5, all open). A level sets the difficulty, then the world grid lets you race any of the 8 worlds inside it. Both cars start slow at level 1 and climb together, reaching **ULTRA BOOST at level 5** (top speed and boost power both cranked):
+SINGLE PLAYER opens a **zigzag level map** (levels 1-3, all open). A level sets the difficulty, then the world grid lets you race any of the 8 worlds inside it. The **owner's table** drives everything (speeds are the HUD's displayed numbers; the internal unit is displayed / 2.4):
 
-| Level | Name | Player top / charge | Bot top / accel / charge | Boost power | Feel |
-| --- | --- | --- | --- | --- | --- |
-| 1 | ROOKIE | 52 / ×0.90 | 46 / 40 / ×0.35 | ×0.85 | both cars slow |
-| 2 | AMATEUR | 56 / ×1.00 | 52 / 48 / ×0.60 | ×0.95 | a little faster for both |
-| 3 | RACER | 62 / ×1.10 | 62 / 55 / ×1.00 | ×1.00 | full pace, bots boost like you |
-| 4 | PRO | 68 / ×1.20 | 69 / 62 / ×1.00 | ×1.10 | fast for both, boost hits hard |
-| 5 | ELITE | 74 / ×1.30 | 76 / 70 / ×1.25 | ×1.25 | ULTRA BOOST, everything maxed |
+| Parameter | Level 1 (RACER) | Level 2 (PRO) | Level 3 (ELITE) |
+| --- | --- | --- | --- |
+| Player max speed | 190 | 210 | 230 |
+| Bot max speed | 152 | 203 | 220 |
+| Bot acceleration | 60% | 80% | 95% |
+| Bot braking skill | 55% | 80% | 95% |
+| AI intelligence | 3 | 4 | 5 |
+| Overtaking ability | 45% | 75% | 95% |
+| Collision avoidance | 60% | 85% | 100% |
+| Reaction delay | 0.7s | 0.4s | 0.2s |
+
+How each parameter drives the rivals:
+
+- **Bot acceleration / braking skill** are percentages of YOUR own acceleration and straight-line braking.
+- **AI intelligence (1-5)** controls how many lanes a bot evaluates (1-2 → only one side, 3+ → two lanes each side), whether it checks for a car alongside before merging (2+), whether it weighs the second car ahead (4+), and how much it misjudges lane choices (noise shrinks as intelligence rises).
+- **Overtaking ability** is the chance it actually attempts a pass when boxed in (0% = never).
+- **Collision avoidance** is the chance, re-rolled every reaction window, that it brakes for a car ahead or refuses a reckless merge.
+- **Reaction delay** is its decision cadence (lane changes and boost choices).
+- Boost keeps the SAME power at every level; the old per-level speed/boost scaling rules and the 15-mile / 6-mile booster bonuses are gone.
 
 Multiplayer never applies the level: every human is neutral (top 62).
 
@@ -209,7 +221,7 @@ Multiplayer never applies the level: every human is neutral (top 62).
 
 - Exactly 7 racing cars: you (red, plate “1”) plus 6 numbered rivals (plates 2–7) in distinct colours and body variants, all modelled large and clear. There is no other traffic.
 - All rivals share the same cruise top speed (**68**, vs your 62 drive top; boost still dominates) — no slow tiers (see *Speeds are the same everywhere*).
-- Grid start: two straight rows across all 5 lanes (front row of 5 rivals, one behind-left, with you at back-centre), every car aligned straight and parallel on the start line, stationary for the 3-2-1-GO countdown. **3 random rivals start with rocket fuel banked (LV2–3.5)** in every level, so the field never reads as plain bots from the first second.
+- Grid start: two straight rows across all 5 lanes (front row of 5 rivals, one behind-left, with you at back-centre), every car aligned straight and parallel on the start line, stationary for the 3-2-1-GO countdown.
 - Every rival gains speed quickly (acceleration 80/s, no curve slowdown — rivals hold their full 68 cruise everywhere) so rivals keep pace with you instead of trailing off. Rivals change lanes intelligently on a human reaction cadence (scoring lanes by the **two** cars ahead and never merging into an occupied lane), follow traffic without rear-ending a rival leader, overtake, air-drift in flights, and **fight for boost like racers**: they charge from braking, turning, sliding, committed pace, flight, and close-quarters hunting, then spend at the first real opportunity (overtake, escape, landing launch, final-lap push, burning banked boost up to LV5 on clear road) — plus boosts gained from hits. Each driver has its own aggression; cruise top speed is 68 for every rival.
 - Rivals use the same jump physics as you, and show brake lights when braking.
 
@@ -247,7 +259,7 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Thing | Value |
 | --- | --- |
 | Miles | 20 (2 laps × 10 mi × 400 units/mi = 8,000 units) |
-| High tier top speed | Per level (SP): player drive top 58/60/62/64/66, rival cruise 48/54/62/64/70 for levels 1-5 · Multiplayer neutral 62 |
+| High tier top speed | Per level (SP): player 190/210/230 displayed, rivals 152/203/220 displayed · Multiplayer neutral 62 internal |
 | Drive stages | 60% / 80% / 100% of 62 = 37.2 / 49.6 / 62; unlock: hold top speed ~0.7s; drop a stage below previous cap − 14 |
 | Acceleration | Player 36/50/62 by drive stage, 48 boosting · Rivals 62 up / 48 down |
 | Deceleration | Brake 90/s straight-only · brake+turn (drift entry incl. ramp-up) 14/s · **accel held through a drift floors engagement speed at 20** (arcade sustain) · accel-held above cap 55/s · coast (released) 16/s |

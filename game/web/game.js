@@ -18,22 +18,24 @@ const LEVEL_RATES = [0, 36, 50, 62];       // acceleration rate per speed level 
 // but the relationship follows the owner's spec: L1 bots clearly weaker ... L3 equal speed with slightly slower bot
 // acceleration and bot boost like ours ... L4 equal strength ... L5 bots a little faster than the player.
 // Multiplayer ignores difficulty entirely (humans, neutral 62).
+const DISPLAY_SPEED = 2.4; // the HUD shows speed x 2.4 - the owner's speed table is written in DISPLAYED numbers, so internal top = table / 2.4
 const DIFFICULTIES = [
-  // both sides start slow at L1 and climb together; L5 is ULTRA BOOST (top speed + boost power cranked)
-  { name: 'ROOKIE', desc: 'Both cars slow - learn the road',     playerTop: 52, playerCharge: 0.90, boostScale: 0.85, botTop: 46, botAccel: 40, botCharge: 0.35, botAggro: 0.55 },
-  { name: 'AMATEUR', desc: 'A little faster for both',           playerTop: 56, playerCharge: 1.00, boostScale: 0.95, botTop: 52, botAccel: 48, botCharge: 0.60, botAggro: 0.80 },
-  { name: 'RACER', desc: 'Full pace - bots boost like you',       playerTop: 62, playerCharge: 1.10, boostScale: 1.00, botTop: 62, botAccel: 55, botCharge: 1.00, botAggro: 1.00 },
-  { name: 'PRO', desc: 'Fast for both - boost hits hard',         playerTop: 68, playerCharge: 1.20, boostScale: 1.10, botTop: 69, botAccel: 62, botCharge: 1.00, botAggro: 1.15 },
-  { name: 'ELITE', desc: 'ULTRA BOOST - everything maxed',        playerTop: 74, playerCharge: 1.30, boostScale: 1.25, botTop: 76, botAccel: 70, botCharge: 1.25, botAggro: 1.30 }
+  // OWNER'S TABLE (replaces every earlier speed/boost level rule). Speeds are displayed numbers.
+  // botAccel / botBrake are fractions of the player's own acceleration / braking.
+  // ai = intelligence 1-5 (lanes evaluated, merge checks, lane-judgement noise, look-ahead)
+  // overtake = chance to attempt a pass when blocked, avoid = chance to brake / not merge recklessly,
+  // react = reaction delay in seconds (decision cadence).
+  { name: 'RACER', desc: 'Fair fight', playerTop: 190, botTop: 152, botAccel: 0.60, botBrake: 0.55, ai: 3, overtake: 0.45, avoid: 0.60, react: 0.7 },
+  { name: 'PRO', desc: 'Bots get serious', playerTop: 210, botTop: 203, botAccel: 0.80, botBrake: 0.80, ai: 4, overtake: 0.75, avoid: 0.85, react: 0.4 },
+  { name: 'ELITE', desc: 'Elite rivals', playerTop: 230, botTop: 220, botAccel: 0.95, botBrake: 0.95, ai: 5, overtake: 0.95, avoid: 1.00, react: 0.2 }
 ];
-function boostMulAt(lvl) { return BOOST_MUL[lvl] * (mpMode ? 1 : diffCfg().boostScale); } // boost power scales with the level too (L5 = ultra boost)
-function diffCfg() { return DIFFICULTIES[Math.max(0, Math.min(4, difficulty - 1))]; }
-function speedCapacity() { return mpMode ? 62 : diffCfg().playerTop; } // player drive top: scales with the level in SP; multiplayer stays neutral 62
-function botChargeMul() { return mpMode ? 1 : diffCfg().botCharge; } // rivals charge boost slower at low levels, faster at high ones
-function addBotCharge(c, amount, cap) { // rival charge with the level multiplier folded in
+function diffCfg() { return DIFFICULTIES[Math.max(0, Math.min(DIFFICULTIES.length - 1, difficulty - 1))]; }
+function speedCapacity() { return mpMode ? 62 : diffCfg().playerTop / DISPLAY_SPEED; } // player drive top from the table (displayed numbers -> internal); multiplayer stays neutral 62
+function botTopSpeed() { return mpMode ? 62 : diffCfg().botTop / DISPLAY_SPEED; } // rival cruise top from the table
+function addBotCharge(c, amount, cap) { // rival charge (same rules as the player, clamped)
   const lim = cap == null ? BOOST_MAX : cap;
   if ((c.boostCharge || 0) >= lim || !(amount > 0)) return;
-  c.boostCharge = Math.min(lim, (c.boostCharge || 0) + amount * botChargeMul());
+  c.boostCharge = Math.min(lim, (c.boostCharge || 0) + amount);
 }
 const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // player drive stages: 60% / 80% / 100% of the fixed 62 top speed
 function levelTop(dl) { return speedCapacity() * (LEVEL_FRACTIONS[dl] || 1); }
@@ -99,7 +101,7 @@ let soundOn = safeStore.get(SOUND_KEY) !== 'off';
 let racerName = safeStore.get(NAME_KEY) || '';
 let gameLevel = Math.min(8, Math.max(1, parseInt(safeStore.get(LEVEL_KEY) || '1', 10) || 1));
 const DIFFICULTY_KEY = 'extremeBoostRacingDifficulty';
-let difficulty = Math.min(5, Math.max(1, parseInt(safeStore.get(DIFFICULTY_KEY) || '3', 10) || 3)); // default 3: today's balance
+let difficulty = Math.min(DIFFICULTIES.length, Math.max(1, parseInt(safeStore.get(DIFFICULTY_KEY) || '1', 10) || 1)); // default 1 (RACER); older stored values clamp into range
 const keys = { accel: false, brake: false, left: false, right: false };
 let steerSmooth = 0;
 let playerLatVel = 0, yawSpinVel = 0, spinAngle = 0;
@@ -170,14 +172,14 @@ const TUNNEL_ROOF_H = 11; // roof surface height above the base road line (launc
 const ROOF_BOOST_RATE = 1.5; // extra boost charge per second while driving ON a tunnel roof (reward for taking the roof line)
 const MID_ROOF_H = 5.5; // mid-level glass ledge height above the base line (second floor of the two-level tunnel)
 const MID_BOOST_RATE = 0.9; // boost charge/s while driving on the MID glass ledge (roof pays ROOF_BOOST_RATE, this pays a bit less)
-function tunnelSurfacesAt(d, zone) { // elevated glass decks at distance d: { mid, roof } heights or nulls (spans match covered chunks: range ±20; mid starts 15 past the portal crest so ramp approaches never clip it)
+function tunnelSurfacesAt(d, zone, lat) { // elevated glass decks at distance d: { mid, roof } heights or nulls (spans match covered chunks: range ±20; mid starts 15 past the portal crest so ramp approaches never clip it). lat = lateral offset: the MID ledge is only 13 wide, so it exists only near the centre - at the side you must not float on invisible glass
   if (!zone) return null;
   const ranges = zone.layout === 'city' ? TUNNEL_RANGES : (zone.layout === 'mountain' ? MOUNTAIN_TUNNEL_RANGES : null);
   if (!ranges) return null;
   const ld = lapFloat(d);
   for (const [a, b] of ranges) {
     const roof = (ld >= a - 20 && ld <= b + 20) ? roadBaseY(d) + TUNNEL_ROOF_H : null;
-    const mid = (ld >= a + 15 && ld <= b + 20) ? roadBaseY(d) + MID_ROOF_H : null;
+    const mid = (ld >= a + 15 && ld <= b + 20 && Math.abs(lat || 0) <= 6.5) ? roadBaseY(d) + MID_ROOF_H : null; // mid ledge width 13 (±6.5), matching the visible glass
     if (roof != null || mid != null) return { mid, roof };
   }
   return null;
@@ -1588,7 +1590,7 @@ for (let i = 0; i < BOT_COUNT; i++) {
     group: parts.group, wheels: parts.wheels, bodyMat: parts.bodyMat, tailMat: parts.tailMat, glowMat: parts.glowMat, plateMesh: parts.plate, mpHuman: false, mpSeat: -1, mpTag: null,
     number: i + 2,
     skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: 1, thirdTimer: 0, thirdBoostUsed: false, // all rivals share one per-level top speed (no slow tiers among rivals)
-    state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: DIFFICULTIES[2].botTop, targetSpeed: 50, // placeholder at load; resetRace sets the per-level value
+    state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: DIFFICULTIES[2].botTop / DISPLAY_SPEED, targetSpeed: 50, // placeholder at load; resetRace sets the per-level value
     boostT: 0, boostCharge: 0, boostMul: 0, nextBoostIn: 3 + Math.random() * 5, braking: false, hitCd: 0, airSpinAngle: 0,
     crashT: 0, flyT: 0, latVel: 0, yaw: 0, yawVel: 0, vy: 0, absY: 0, grounded: true, airTime: 0,
     finished: false, finishRank: 0, leader: null, gap: Infinity, countedPass: false, ghostT: 0, respawnAt: 0, landTimer: 0, approachStriker: null, prevLanePos: null,
@@ -1634,7 +1636,7 @@ function activateCompetitorBoost(c) {
   const lvl = Math.max(1, Math.min(5, Math.floor(c.boostCharge || 0))); // FLOOR: bot charge is fractional now (driving trickle/air-drift) - a fractional index made BOOST_TIME[lvl] undefined and NaN-poisoned the car
   c.boostCharge = 0; // like the player: activating spends the whole charge
   c.boostT = BOOST_TIME[lvl];
-  c.boostMul = boostMulAt(lvl); // same level-scaled boost multipliers as the player
+  c.boostMul = BOOST_MUL[lvl]; // same boost multipliers as the player
   c.speed = Math.min((c.speed || 0) + 10, (c.baseSpeed || speedCapacity()) * c.boostMul); // visible surge kick // boost multiplies this car's own tier top speed
 }
 function gainBoostCompetitor(c, amount) {
@@ -1895,23 +1897,49 @@ function updateCompetitors(dt) {
 
     if (c.state !== 'racing') return;
 
-    // --- AI: pick a lane with room, then drive it smoothly (on a human reaction cadence, not every frame) ---
+    // FINISHED rivals roll out just past the line and STOP - the circuit loops, so without this
+    // the same car kept coming round again after completing its 2 laps.
+    if (c.finished) {
+      c.speed = Math.max(0, c.speed - 60 * dt);
+      c.dist = Math.min(TOTAL_DIST + 6, c.dist + c.speed * dt);
+      c.grounded = true; c.vy = 0; c.boostT = 0;
+      c.absY = roadY(c.dist);
+      const tpFinC = trackPoint(c.dist, c.lanePos);
+      c.group.position.set(tpFinC.x, c.absY, tpFinC.z);
+      c.group.rotation.set(0, tpFinC.yaw, 0);
+      c.wheels.forEach((w) => { w.rotation.x -= (c.speed * dt) / 0.42; });
+      c.tailMat.emissiveIntensity = c.speed > 1 ? 4.2 : 1.3;
+      return;
+    }
+
+    // --- AI from the owner's level table: reaction delay sets the decision cadence, intelligence sets how
+    // well it judges lanes, overtaking ability whether it tries a pass, collision avoidance whether it brakes. ---
+    const cfg = diffCfg();
     const own = vehAheadInfo(c, c.lanePos);
-    c.laneThinkT = c.laneThinkT == null ? Math.random() * 0.3 : c.laneThinkT - dt;
-    if (c.laneThinkT <= 0 && own.gap < 30 && !(own.leaderIsPlayer && speed < speedCapacity() * 0.65)) { // boxed in behind a slow player: hold the line and rear-end it (README §5.3); otherwise lane-change to overtake
-      c.laneThinkT = 0.22 + Math.random() * 0.18;
-      let bestLane = c.laneIdx, bestGap = own.gap - Math.max(0, 18 - (own.gap2 || Infinity)) * 0.5; // lane score weighs BOTH cars ahead
-      [-1, 1, -2, 2].forEach((off) => {
-        const nl = c.laneIdx + off;
-        if (nl < 0 || nl >= LANE_X.length) return;
-        // Never merge into an occupied lane (car alongside, not just ahead)
-        const sideBlocked = competitors.some((o) => o !== c && o.state !== 'idle' && Math.abs(o.dist - c.dist) < 12 && Math.abs(o.lanePos - LANE_X[nl]) < 2.8)
-          || (Math.abs(playerDist - c.dist) < 12 && Math.abs(playerX - LANE_X[nl]) < 2.8);
-        if (sideBlocked) return;
-        const infoN = vehAheadInfo(c, LANE_X[nl]); const g = infoN.gap - Math.max(0, 18 - (infoN.gap2 || Infinity)) * 0.5;
-        if (g > bestGap + (Math.abs(off) * 3) / c.aggression) { bestGap = g; bestLane = nl; }
-      });
-      c.laneIdx = bestLane;
+    c.laneThinkT = c.laneThinkT == null ? Math.random() * cfg.react : c.laneThinkT - dt;
+    if (c.laneThinkT <= 0) {
+      c.laneThinkT = cfg.react * (0.75 + Math.random() * 0.5); // reaction delay (1.5s at L1 ... 0.2s at L5)
+      c.avoidNow = Math.random() < cfg.avoid; // collision-avoidance roll for this reaction window
+      const boxedIn = own.gap < 30 && !(own.leaderIsPlayer && speed < speedCapacity() * 0.65); // (behind a slow player: hold the line, README §5.3)
+      if (boxedIn && Math.random() < cfg.overtake) { // overtaking ability: 0% never attempts, 95% almost always
+        let bestLane = c.laneIdx;
+        let bestGap = own.gap - (cfg.ai >= 4 ? Math.max(0, 18 - (own.gap2 || Infinity)) * 0.5 : 0); // only smart bots weigh the 2nd car ahead
+        const offs = cfg.ai >= 3 ? [-1, 1, -2, 2] : [-1, 1]; // intelligence: how many lanes it even considers
+        const noise = (5 - cfg.ai) * 4; // dumb bots misjudge lanes by up to +-4 ... 0
+        offs.forEach((off) => {
+          const nl = c.laneIdx + off;
+          if (nl < 0 || nl >= LANE_X.length) return;
+          if (cfg.ai >= 2) { // only smarter bots check for a car alongside (dumb ones merge into it)
+            const sideBlocked = competitors.some((o) => o !== c && o.state !== 'idle' && Math.abs(o.dist - c.dist) < 12 && Math.abs(o.lanePos - LANE_X[nl]) < 2.8)
+              || (Math.abs(playerDist - c.dist) < 12 && Math.abs(playerX - LANE_X[nl]) < 2.8);
+            if (sideBlocked) return;
+          }
+          const infoN = vehAheadInfo(c, LANE_X[nl]);
+          const g = infoN.gap - Math.max(0, 18 - (infoN.gap2 || Infinity)) * 0.5 + (Math.random() - 0.5) * noise;
+          if (g > bestGap + (Math.abs(off) * 3) / c.aggression) { bestGap = g; bestLane = nl; }
+        });
+        c.laneIdx = bestLane;
+      }
     }
 
     let target = c.baseSpeed; // this rival's fixed tier top speed -- same in every environment, and the SAME 62 as the player (no curve ease-off: the old -6..12% curve cut on this ever-curving circuit held rivals at ~56-58 while the player held 62, and follow-the-leader logic cascaded that through the pack - rivals looked slow)
@@ -1928,13 +1956,13 @@ function updateCompetitors(dt) {
       if (c.grounded && c.braking && hardTurn && c.speed > 12) // slide charging while boxed-in lane-changing behind traffic: DISTANCE-based like the player's
         addBotCharge(c, (c.speed * dt) / DRIFT_DIST_PER_LEVEL, capC);
       // (no pace/accelerator charging - owner rule: accelerating never increases boost)
-      { const tsC = tunnelSurfacesAt(c.dist, ZONES[zoneAt(c.dist)]); if (c.grounded && tsC) { const lvlC = (tsC.roof != null && c.absY >= tsC.roof - 0.5) ? 2 : (tsC.mid != null && c.absY >= tsC.mid - 0.5 ? 1 : 0); if (lvlC === 2) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * ROOF_BOOST_RATE); else if (lvlC === 1) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * MID_BOOST_RATE); } } // deck bonuses are a location reward, not acceleration (can exceed 2.5)
+      { const tsC = tunnelSurfacesAt(c.dist, ZONES[zoneAt(c.dist)], c.lanePos); if (c.grounded && tsC) { const lvlC = (tsC.roof != null && c.absY >= tsC.roof - 0.5) ? 2 : (tsC.mid != null && c.absY >= tsC.mid - 0.5 ? 1 : 0); if (lvlC === 2) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * ROOF_BOOST_RATE); else if (lvlC === 1) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * MID_BOOST_RATE); } } // deck bonuses are a location reward, not acceleration (can exceed 2.5)
       if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) addBotCharge(c, dt * 0.05, capC); // attacking the car ahead: hunting charges boost
       if (own.gap < 25 && c.speed > c.baseSpeed * 0.85) addBotCharge(c, dt * 0.09, capC); // nose-to-tail fighting: close-quarters hunting charges boost faster
     }
     c.boostThinkT -= dt; // spend decisions on a staggered human cadence
     if (c.boostThinkT <= 0) {
-      c.boostThinkT = 0.2 + Math.random() * 0.15;
+      c.boostThinkT = 0.1 + cfg.react * 0.25 + Math.random() * 0.1; // slower reactions = slower boost choices
       const chargeC = c.boostCharge || 0;
       if (c.boostT <= 0 && chargeC >= 1 && c.grounded) { // humans bank boost in the air and spend it on touchdown
         const clearAhead = own.gap > 10;
@@ -1961,16 +1989,20 @@ function updateCompetitors(dt) {
         c.thirdTimer += dt;
         if (c.thirdTimer >= 3) {
           c.thirdBoostUsed = true; c.thirdTimer = 0;
-          c.boostCharge = 0; c.boostT = BOOST_TIME[5]; c.boostMul = boostMulAt(5); // third-place bots earn the MAX boost (LV5)
+          c.boostCharge = 0; c.boostT = BOOST_TIME[5]; c.boostMul = BOOST_MUL[5]; // third-place bots earn the MAX boost (LV5)
           c.speed = Math.min(c.speed + 6, c.baseSpeed * c.boostMul);
         }
       } else if (rnk !== 3) c.thirdTimer = 0;
     }
 
-    if (own.gap < 11 && !own.leaderIsPlayer) target = Math.min(target, own.speed); // only match speed at actual tailgating range (the old <16/<9 caps cascaded one slow moment through the whole pack)
-    if (own.gap < 6 && !own.leaderIsPlayer) target = Math.min(target, own.speed * 0.92); // (when the leader is the PLAYER, this rival may close in and hit it from behind if boxed in -- README §5.3)
-    c.braking = target < c.speed - 2 || own.gap < 9;
-    const rateC = target > c.speed ? diffCfg().botAccel : 48; // per-level rival acceleration (L3 slightly slower than the player, L5 faster), firm braking
+    // Braking skill: better bots spot trouble earlier and slow down harder; sloppy ones barely react.
+    const brakeGap = 4 + cfg.botBrake * 12; // 6.4 units at L1 ... 15.4 at L5
+    if (own.gap < brakeGap && !own.leaderIsPlayer) {
+      if (c.avoidNow) target = Math.min(target, own.speed * (0.5 + 0.45 * cfg.botBrake)); // avoids the car ahead
+      else target = Math.min(target, own.speed * 0.97); // failed the avoidance roll: keeps pushing into it
+    }
+    c.braking = target < c.speed - 2;
+    const rateC = target > c.speed ? cfg.botAccel * LEVEL_RATES[3] : Math.max(20, cfg.botBrake * 90); // accel = % of YOUR max accel, brake = % of your 90/s straight braking
     c.speed = target > c.speed ? Math.min(target, c.speed + rateC * dt) : Math.max(target, c.speed - rateC * dt);
     c.tailMat.emissiveIntensity = c.braking ? 4.2 : 1.3;
 
@@ -1982,8 +2014,9 @@ function updateCompetitors(dt) {
 
     // Same jump physics as the player: launch off crests, fly, land, slope gravity
     if (c.landTimer > 0) c.landTimer -= dt;
-    const surfAtC = (d) => { const ts = tunnelSurfacesAt(d, ZONES[zoneAt(d)]); let best = roadY(d); if (ts) { if (ts.mid != null && c.absY >= ts.mid - 0.5) best = Math.max(best, ts.mid); if (ts.roof != null && c.absY >= ts.roof - 0.5) best = Math.max(best, ts.roof); } return best; }; // highest glass deck at/below the car (mid ledge or roof), axle-sampled below
-    const slopeBackC = (surfAtC(c.dist + 3) - surfAtC(c.dist - 6)) / 9; // slope of the driven surface (road/deck), wider baseline like the player: smoother rival speed on crests, no micro-hops on decks
+    const surfAtC = (d) => { const ts = tunnelSurfacesAt(d, ZONES[zoneAt(d)], c.lanePos); let best = roadY(d); if (ts) { if (ts.mid != null && c.absY >= ts.mid - 0.5) best = Math.max(best, ts.mid); if (ts.roof != null && c.absY >= ts.roof - 0.5) best = Math.max(best, ts.roof); } return best; }; // highest glass deck at/below the car (mid ledge or roof), axle-sampled below
+    const sCF = surfAtC(c.dist + 3), sCB = surfAtC(c.dist - 6);
+    const slopeBackC = Math.abs(sCF - sCB) > 1.5 ? 0 : (sCF - sCB) / 9; // slope of the driven surface (road/deck); a deck edge is not a launch slope (same guard as the player: no one-frame snap from the tunnel roof)
     if (c.grounded) {
       const capC = c.baseSpeed * (c.boostT > 0 ? (c.boostMul || BOOST_MUL[3]) : 1) * 1.3; // fallback mid-tier mul if unset
       c.speed = Math.max(0, Math.min(capC, c.speed - slopeBackC * 14 * dt));
@@ -2005,7 +2038,7 @@ function updateCompetitors(dt) {
       c.flightLevel = flightLevelForSpeed(c.speed); // same 3 flight tiers by launch speed (slow/medium/very high)
       if (c.vy > FLIGHT_LEVELS[c.flightLevel].vyCap) c.vy = FLIGHT_LEVELS[c.flightLevel].vyCap; // hard flight cap like the player: never above its tier, LV3 max
       c.absY += c.vy * dt;
-      const surfC = Math.max(surfAtC(c.dist), surfAtC(c.dist + 2.2), surfAtC(c.dist - 2.2)); // axle-sampled surface: body bridges crests/valleys, never digs in (tunnel roof included via surfAtC)
+      const surfC = Math.max(surfAtC(c.dist), surfAtC(c.dist + 2.2), surfAtC(c.dist - 2.2), surfAtC(c.dist + 3.8), surfAtC(c.dist - 3.8)); // axle + body-extreme samples: bridges crests/valleys and clears the full body length (tunnel roof included via surfAtC)
       if (c.absY > surfC + 0.02 && c.vy > 0.5) { c.grounded = false; c.airTime = 0; }
       else if (surfC < c.absY - 0.5) { c.grounded = false; c.airTime = 0; c.vy = Math.min(c.vy, 0); } // drove off the roof's far edge: fall, don't snap down
       else c.absY = surfC;
@@ -2021,7 +2054,7 @@ function updateCompetitors(dt) {
         c.airSpinAngle = (c.airSpinAngle || 0) + spinDeltaC;
         addBotCharge(c, Math.abs(spinDeltaC) / SPIN_RAD_PER_LEVEL); // same as the player: +5/6 level per full round, 6 rounds = LV5 (x level multiplier)
       }
-      const surfC = Math.max(surfAtC(c.dist), surfAtC(c.dist + 2.2), surfAtC(c.dist - 2.2)); // axle-sampled surface for landings (roof included, descending only)
+      const surfC = Math.max(surfAtC(c.dist), surfAtC(c.dist + 2.2), surfAtC(c.dist - 2.2), surfAtC(c.dist + 3.8), surfAtC(c.dist - 3.8)); // axle + body-extreme surface for landings (roof included, descending only)
       if (c.absY <= surfC && c.vy <= 0) {
         c.absY = surfC; c.grounded = true; c.landTimer = 0.3; c.vy = 0; c.airTime = 0;
         if (c.airSpinAngle) { c.yaw = (c.yaw || 0) + c.airSpinAngle; c.yaw -= Math.round(c.yaw / (Math.PI * 2)) * Math.PI * 2; c.airSpinAngle = 0; } // fold spin into yaw settle on landing
@@ -2485,8 +2518,8 @@ function resetRace() {
     c.state = 'racing'; c.finished = false; c.finishRank = 0; c.crashT = 0;
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.boostT = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;  
     c.nextBoostIn = 1.5 + Math.random() * 2.5; c.hitCd = 0; c.braking = false; c.countedPass = false; c.ghostT = 0; c.respawnAt = 0;
-    c.aggression = (c.baseAggression || 1) * (mpMode ? 1 : diffCfg().botAggro); // per-driver personality x level aggression
-    c.speed = 0; c.baseSpeed = diffCfg().botTop * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; // rivals cruise at the level's bot top speed (L1 48 ... L5 70) - see DIFFICULTIES
+    c.aggression = c.baseAggression || 1; // per-driver personality (the level table drives skill, not aggression)
+    c.speed = 0; c.baseSpeed = botTopSpeed() * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; c.avoidNow = true; c.laneThinkT = null; // rivals cruise at the level's bot top speed (85 ... 220 displayed) - see DIFFICULTIES
     resetGroupOpacity(c.group);
     refreshCarMats(c);
     if (c.glowMat) c.glowMat.opacity = 0;
@@ -2506,11 +2539,6 @@ function resetRace() {
     const tpCPos = trackPoint(c.dist, c.lanePos); c.group.position.set(tpCPos.x, c.absY, tpCPos.z);
     c.group.rotation.set(0, startHeading, 0); // every rival straight and parallel on the start line
   });
-  if (!mpMode) { // 3 random rivals start with rocket fuel banked (every level) so the field doesn't read as plain bots from the first second
-    const shuffled = competitors.slice();
-    for (let k = shuffled.length - 1; k > 0; k--) { const r = Math.floor(Math.random() * (k + 1)); [shuffled[k], shuffled[r]] = [shuffled[r], shuffled[k]]; }
-    shuffled.slice(0, 3).forEach((c) => { c.boostCharge = 2 + Math.random() * 1.5; }); // LV2-3.5 banked: they spend it early via their normal boost logic
-  }
   speedLines.classList.remove('active');
   boostTimerWrap.classList.remove('on');
   boostBtn.disabled = false;
@@ -3004,7 +3032,7 @@ function updateCar(dt) {
   playerX = Math.max(-(ROAD_HALF + 2.4), Math.min(ROAD_HALF + 2.4, playerX));
 
   // Tunnel deck state (this frame): 2 = roof deck, 1 = mid glass ledge, 0 = road. Elevated decks are exempt from cliff/splash/off-road rules and earn bonus boost.
-  const surfNow = tunnelSurfacesAt(playerDist, ZONES[zoneAt(playerDist)]);
+  const surfNow = tunnelSurfacesAt(playerDist, ZONES[zoneAt(playerDist)], playerX);
   const elevLevelNow = grounded && surfNow ? (surfNow.roof != null && carAbsY >= surfNow.roof - 0.5 ? 2 : (surfNow.mid != null && carAbsY >= surfNow.mid - 0.5 ? 1 : 0)) : 0;
   const onRoofNow = elevLevelNow > 0;
 
@@ -3040,18 +3068,16 @@ function updateCar(dt) {
   // README §10: shoulder penalties take priority -- driving charge must not offset the drain while off-road.
   if (!isOffroad) {
     // Accelerating does NOT charge boost (owner rule). Driving sources below share the 2.5 cap.
-    const pcMul = mpMode ? 1 : diffCfg().playerCharge; // player charge scales with the level (MP neutral)
-    const addDrive = (a, cap) => addBoostCharge(a * pcMul, cap);
-    if (keys.brake && speed > 20) addDrive(dt * 0.15, DRIVING_CHARGE_CAP); // braking charges
-    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addDrive(dt * 0.30 * Math.abs(steerSmooth), DRIVING_CHARGE_CAP); // turning charges in proportion to the turn
-    if (isDrifting()) addDrive((speed * dt) / DRIFT_DIST_PER_LEVEL, DRIVING_CHARGE_CAP); // drift: +1 level per 20 units drifted, never past 2.5
+    if (keys.brake && speed > 20) addBoostCharge(dt * 0.15, DRIVING_CHARGE_CAP); // braking charges
+    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostCharge(dt * 0.30 * Math.abs(steerSmooth), DRIVING_CHARGE_CAP); // turning charges in proportion to the turn
+    if (isDrifting()) addBoostCharge((speed * dt) / DRIFT_DIST_PER_LEVEL, DRIVING_CHARGE_CAP); // drift: +1 level per 20 units drifted, never past 2.5
     if (elevLevelNow === 2) addBoostCharge(dt * ROOF_BOOST_RATE); // EXTRA boost on the tunnel ROOF (top floor pays most)
     else if (elevLevelNow === 1) addBoostCharge(dt * MID_BOOST_RATE); // mid glass ledge pays too (second floor)
     if (airDriftingNow) {
       const spinRate = Math.min(17, Math.max(6, speed * 0.27)); // rad/s, scales with flight speed: fast flights ~3 rounds, average ~2, slow ~1
       const spinDelta = -steerSmooth * spinRate * dt; // AIR DRIFT: pure yaw spin (tyres stay down), direction follows steer; forward momentum unchanged
       airSpinAngle += spinDelta;
-      addDrive(Math.abs(spinDelta) / SPIN_RAD_PER_LEVEL, SPIN_CHARGE_CAP); // +5/6 level per full round: 6 rounds = LV5 (full)
+      addBoostCharge(Math.abs(spinDelta) / SPIN_RAD_PER_LEVEL, SPIN_CHARGE_CAP); // +5/6 level per full round: 6 rounds = LV5 (full)
     }
   }
 
@@ -3062,11 +3088,13 @@ function updateCar(dt) {
   } else {
     levelTimer = 0;
   }
-  if (driveLevel > 1 && speed < levelTop(driveLevel - 1) - 14) driveLevel--;
+  // Drop a drive stage only from real slowing - never because the SHOULDER capped you:
+  // that used to compound (off-road 85% cap -> stage drop -> crawl at ~40, "stuck at the side").
+  if (driveLevel > 1 && !isOffroad && speed < levelTop(driveLevel - 1) - 14) driveLevel--;
 
   let target;
   if (keys.brake) target = 0;
-  else if (boostActive) target = levelTop(3) * boostMulAt(boostLevelActive);
+  else if (boostActive) target = levelTop(3) * BOOST_MUL[boostLevelActive];
   else if (keys.accel) target = levelTop(driveLevel);
   else target = 0; // foot off the accelerator: natural coast-down (below), not an immediate stop
   if (isOffroad && !keys.brake) target = Math.min(target, speedCapacity() * 0.85); // noticeable shoulder slow-down at every level
@@ -3079,12 +3107,12 @@ function updateCar(dt) {
   else speed = Math.max(target, speed - rate * dt);
 
   const edgeBlend = Math.max(0, Math.min(1, (Math.abs(playerX) - (ROAD_HALF - 1)) / 1.6));
-  const surfAt = (d) => { const ts = tunnelSurfacesAt(d, ZONES[zoneAt(d)]); let best = roadY(d) - 0.18 * edgeBlend; if (ts) { if (ts.mid != null && carAbsY >= ts.mid - 0.5) best = Math.max(best, ts.mid); if (ts.roof != null && carAbsY >= ts.roof - 0.5) best = Math.max(best, ts.roof); } return best; }; // highest glass deck at/below the car (pass-through from below, solid from above - the magic glass)
+  const surfAt = (d) => { const ts = tunnelSurfacesAt(d, ZONES[zoneAt(d)], playerX); let best = roadY(d) - 0.18 * edgeBlend; if (ts) { if (ts.mid != null && carAbsY >= ts.mid - 0.5) best = Math.max(best, ts.mid); if (ts.roof != null && carAbsY >= ts.roof - 0.5) best = Math.max(best, ts.roof); } return best; }; // highest glass deck at/below the car (pass-through from below, solid from above - the magic glass)
   const slopeNow = (surfAt(playerDist + 3) - surfAt(playerDist - 6)) / 9; // slope of the SURFACE BEING DRIVEN (road or glass deck - never the road hidden under a roof), wider baseline vs crest jitter
   if (grounded) {
     // Gravity along the slope: downhills gain speed automatically, uphills lose it
     speed -= slopeNow * 14 * dt;
-    const speedCap = (boostActive ? levelTop(3) * boostMulAt(boostLevelActive) : levelTop(driveLevel)) * 1.3;
+    const speedCap = (boostActive ? levelTop(3) * BOOST_MUL[boostLevelActive] : levelTop(driveLevel)) * 1.3;
     speed = Math.max(0, Math.min(speedCap, speed));
   }
   if (isDrifting() && keys.accel && speed < 20) speed = 20; // arcade drift sustain: holding accel through the slide floors engagement speed instead of dying to a stop
@@ -3094,9 +3122,14 @@ function updateCar(dt) {
 
   const tpNow = trackPoint(playerDist, playerX);
   const surfFront = surfAt(playerDist + 2.2), surfRear = surfAt(playerDist - 2.2); // axle samples (wheelbase ±2.2u)
-  const surfY = Math.max(surfAt(playerDist), surfFront, surfRear); // ride height from the HIGHEST sample: the long body bridges crests/valleys instead of digging nose/tail in
+  const surfNose = surfAt(playerDist + 3.8), surfTail = surfAt(playerDist - 3.8); // body-extreme samples: while SPINNING the long body can point along the road, so ride height must clear its full length (was overlapping the uphill road during spins)
+  const surfY = Math.max(surfAt(playerDist), surfFront, surfRear, surfNose, surfTail); // ride height from the HIGHEST sample: the long body bridges crests/valleys instead of digging nose/tail in
   if (grounded) {
-    const slopeBackNow = (surfAt(playerDist) - surfAt(playerDist - 5)) / 5; // BACKWARD slope of the driven surface (road/deck): launches use the deck you're on, never the hidden road below a roof (which caused micro-hops on decks)
+    const sAhead = surfAt(playerDist), sBehind = surfAt(playerDist - 5);
+    // A deck edge / cliff is NOT a launch slope: mixing roof and road samples gave slope ~-2.2,
+    // launch vy ~-180 and SNAPPED the car to the road in one frame (the unsmooth tunnel landing).
+    // Treat a large surface discontinuity as flat and let the edge-drop branch start a clean ballistic fall.
+    const slopeBackNow = Math.abs(sAhead - sBehind) > 1.5 ? 0 : (sAhead - sBehind) / 5; // BACKWARD slope of the driven surface (road/deck)
     vy = slopeBackNow * Math.max(speed, 0) * 1.3; // launch factor: faster car = noticeably higher/longer flight (was bare slope*speed)
     flightLevel = flightLevelForSpeed(speed); // flight tier by launch speed: slow = LV1, medium = LV2, fast = LV3
     if (vy > FLIGHT_LEVELS[flightLevel].vyCap) vy = FLIGHT_LEVELS[flightLevel].vyCap; // HARD flight cap: launch vy (hence max rise) can never exceed this tier - LV3 is the highest flight possible
@@ -3385,7 +3418,7 @@ function refreshDifficultyMap() {
   if (map && !map.childElementCount) { // render the 5 level nodes from the real table (labels can never drift from the balance)
     map.innerHTML = DIFFICULTIES.map((cfg, i) => {
       const n = i + 1;
-      const pips = [1, 2, 3, 4, 5].map((k) => '<span class="' + (k <= n ? 'on' : '') + '"></span>').join('');
+      const pips = DIFFICULTIES.map((_, k) => '<span class="' + (k < n ? 'on' : '') + '"></span>').join('');
       return '<button class="diff-node" type="button" data-difficulty="' + n + '">' +
         '<span class="diff-badge">LV ' + n + '</span>' +
         '<b>' + cfg.name + '</b>' +
@@ -3407,7 +3440,7 @@ function openDifficultyMap() {
   refreshDifficultyMap();
 }
 function selectDifficulty(n) {
-  difficulty = Math.min(5, Math.max(1, n));
+  difficulty = Math.min(DIFFICULTIES.length, Math.max(1, n));
   safeStore.set(DIFFICULTY_KEY, String(difficulty));
   refreshDifficultyMap();
 }
@@ -3522,5 +3555,5 @@ zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
 updateHUD();
-{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v65 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
+{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v78 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
 animate();

@@ -1,9 +1,0 @@
-{
-  "appId": "com.sagarpyakurel.extremeboostracing",
-  "appName": "Extreme Boost Racing",
-  "webDir": "web",
-  "backgroundColor": "#05070f",
-  "ios": {
-    "contentInset": "never"
-  }
-}

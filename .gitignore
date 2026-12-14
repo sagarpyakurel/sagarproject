@@ -1,11 +1,3 @@
 .DS_Store
 .idea/
 debug.log
-
-# Capacitor / native app
-node_modules/
-game/ios/App/Pods/
-game/ios/App/DerivedData/
-game/ios/App/*.xcworkspace/xcuserdata/
-*.xcuserstate
-game/ios/App/CapApp-SPM/symlinks/
