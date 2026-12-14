@@ -8,6 +8,7 @@
   <!-- Installable web app (home-screen test on phones; see docs/ios-app.md) -->
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" href="icons/icon-192.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -97,6 +98,7 @@
         <div class="menu-btns">
           <button id="saveNameBtn" class="btn btn-primary" type="button">LET'S RACE &#9654;</button>
         </div>
+        <p id="buildTag" style="text-align:center;font-size:.68rem;opacity:.55;margin-top:10px">build: loading…</p>
       </div>
     </div>
 
@@ -222,6 +224,18 @@
       </div>
     </div>
 
+    <!-- First-time tutorial: pauses the race and animates what to press (shown once per step) -->
+    <div id="tutorialOverlay" class="overlay hidden">
+      <div class="menu-card small tutorial-card">
+        <h2 id="tutorialTitle">READY TO RACE</h2>
+        <div id="tutorialKeys" class="tutorial-keys"></div>
+        <p id="tutorialNote" class="how-note"></p>
+        <div class="menu-btns">
+          <button id="tutorialBackBtn" class="btn btn-primary" type="button">&#9654; RETURN TO GAME</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Game over / finish -->
     <div id="endMenu" class="overlay hidden">
       <div class="menu-card small">
@@ -261,7 +275,8 @@
   <script src="multiplayer.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+      // register + FORCE an update check on every load, so a stale controlling worker can never trap this page on an old shell
+      window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').then((reg) => { reg.update().catch(() => {}); }).catch(() => {}); });
     }
   </script>
 </body>

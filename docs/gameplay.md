@@ -1,6 +1,6 @@
 # Extreme Boost Racing – 10 Miles (2 Laps)
 
-A simple 3D browser racing game. You race 9 rival cars over 10 miles (2 laps of a circular circuit), earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and finish by rank — there is no score.
+A simple 3D browser racing game. You race 9 rival cars over 20 miles (2 laps of 10 miles each on a circular circuit), earn boost by driving roughly and by hitting cars, drift with brake + turn, jump ramps, and finish by rank — there is no score.
 
 Everything is made in code — road, cars, people, sounds. There are no downloaded game files and nothing to install. You only need an internet connection once, for the Three.js library.
 
@@ -31,6 +31,8 @@ python3 -m http.server 8000
 | ESC or P | Pause / resume |
 | ENTER | Start / restart (see *Finishing* below) |
 
+**First-time tutorial:** a brand-new player gets three animated hint cards that **pause the race** and show what to press — at the start (accelerator + left/right), when an uphill ramp is ahead (brake + turn to spin in the air), and when you begin a turn (brake + turn to drift). **RETURN TO GAME** resumes exactly where it froze. Each card shows once, and the tutorial is remembered after all three (never shown in multiplayer).
+
 ## Words used in this guide
 
 Three different things must not be confused:
@@ -46,12 +48,12 @@ Three different things must not be confused:
 1. Type your racer name. It is saved and shown on screen. You can change it any time before racing with **✎ EDIT NAME** on the main menu (the lobby has its own ✎ EDIT button too) — the new name is saved and used in the HUD, lobby, name tags, and REPORT.
 2. The mode menu comes next (SINGLE PLAYER / MULTIPLAYER). For single-player: SINGLE PLAYER opens environment select — pick a world, then CONTINUE (BACK returns to the mode menu, discarding the change) to race.
 3. The camera sweeps smoothly from the menu view to behind your car during the 3-2-1-GO countdown. All 10 cars wait stationary, straight and parallel on the start line.
-4. Drive 2 laps (10 miles total) back to the finish gantry on the start/finish line. Crashes never end the race — a hit car flies off, vanishes, and reappears ghosted (see *Crashes and hits*).
+4. Drive 2 laps (20 miles total) back to the finish gantry on the start/finish line. Crashes never end the race — a hit car flies off, vanishes, and reappears ghosted (see *Crashes and hits*).
 5. At the finish the **REPORT** panel appears: the full standings list only (1st – name, 2nd – name, …, you highlighted) with RESTART / MAIN MENU buttons — it stays until you tap one (see *Finishing*).
 
 ## Speeds are the same everywhere
 
-Speeds do **not** depend on the environment, and **every car has the same top speed (62)**: you and all 9 rivals are equal — no slow tiers. Cars differ only in driving decisions (when they charge and spend boost, lane choices, reactions).
+Speeds do **not** depend on the environment. Your drive-stage top speed is 62 in every world; all 9 rivals cruise at **68** (faster than your drive top so they never look slow, far below your boost ~127) with no slow tiers among themselves. Cars differ in driving decisions (when they charge and spend boost, lane choices, reactions).
 
 Your own normal driving speed grows in three drive stages, as fractions of the high top speed (62):
 
@@ -69,19 +71,20 @@ Your own normal driving speed grows in three drive stages, as fractions of the h
 
 ## Boost (rocket fuel)
 
-Boost charge is a number from 0 to LV5, plus a part-filled bar toward the next level, shown instantly on the fuel gauge. There are **no fuel pickups on the road** — you earn boost only by driving and by hitting cars. Passing a car gives no boost.
+Boost charge is a number from 0 to LV5, plus a part-filled bar toward the next level, shown instantly on the fuel gauge. You earn boost by drifting, spinning, braking and turning (never by accelerating), by hitting cars, and from **fuel canisters** — **~10 tanks per lap at different locations** spread across the road (red jerry cans with FUEL labels and a light pillar, random spots each race; never in ravines, tunnels, or on ramp crests). Each can adds **+1 boost level** (5 cans = up to LV5), with a metallic clang; the can **disappears the instant you pass it** and **reappears in 0.5 seconds** (not consumed while already full; rivals grab them too). Passing a car gives no boost.
 
 How you earn it:
 
 | What you do | Boost gained |
 | --- | --- |
-| Hold accelerate | **exponential**: rate doubles every ~0.9s of continuous hold (0.08/s → 1.6/s cap); lifting off resets the ramp |
+| Hold accelerate | **nothing** — accelerating never charges boost (owner rule) |
 | Brake at speed | a small amount |
 | Turn hard at speed | a small amount |
 | Brake + turn slide (drift) | charge rate grows the longer you hold one continuous slide (see below); like every source it fills the same meter up to the LV5 limit |
 | Fly through the air | boost while airborne |
 | Land from a flight | tops up **+1 level** above what you hold (cap LV5) — **only if you turned during that flight** (a straight flight pays no ladder boost; no uphill-launch condition anymore) |
-| Air drift (brake+turn in flight) | pure yaw spin, tyres down, straight forward momentum (no lateral steer while spinning); rate scales with speed (min 6, 0.27·speed, max 17 rad/s → fast ≈3 rounds/flight, average ≈2, slow ≈1); boost +0.5 level per full round — 10 rounds total = LV5 (cap LV5) |
+| Air drift (brake+turn in flight) | pure yaw spin, tyres down, straight forward momentum (no lateral steer while spinning); rate scales with speed (min 6, 0.27·speed, max 17 rad/s → fast ≈3 rounds/flight, average ≈2, slow ≈1); boost +5/6 level per full round — **6 rounds = LV5 (full)** |
+| Fuel canister on the road (~10 per lap at different locations, random each race, 0.5s respawn) | **+1 boost level each** (5 cans = LV5; consumed on pickup unless already full; disappears instantly, back in half a second; rivals grab them too) |
 | Hit another car | see *Crashes and hits* |
 
 How you spend it — press SPACE when you have at least LV1:
@@ -149,10 +152,10 @@ If you drive past the outer lane onto the shoulder:
 - While you are airborne, the whole race slows smoothly to 0.45× — you, the rivals, physics, collisions, and timers together — then eases back to full speed on landing. The sky, plane, and sounds keep running normally.
 - The camera rises and follows your height in the air.
 - Landing from a flight pays boost by ladder **only if you turned during that flight**: a turned flight tops you one level above what you already hold (cap LV5, any launch — no uphill condition). A straight flight with no steering earns no ladder boost (and there is no passive airborne trickle anymore); air-drift rounds during the flight charge per round on top of this.
-- **Air drift:** hold brake + turn while flying and the car spins horizontally around its vertical axis (tyres down, like a donut) while keeping its forward momentum — it does not travel in a circle. Spin rate scales with flight speed (fast flights ≈3 rounds, average ≈2, slow ≈1), and boost charges with the rotation (+0.5 level per full round, so 10 rounds total fill LV5). Land mid-spin and the car unwinds to its heading as it touches down.
+- **Air drift:** hold brake + turn while flying and the car spins horizontally around its vertical axis (tyres down, like a donut) while keeping its forward momentum — it does not travel in a circle. Spin rate scales with flight speed (fast flights ≈3 rounds, average ≈2, slow ≈1), and boost charges with the rotation (+5/6 level per full round, so 6 rounds fill LV5). Land mid-spin and the car unwinds to its heading as it touches down.
 - Rivals jump the same ramps the same way — and air-drift too: a rival that is braking or changing lanes in flight spins a full round (speed-scaled, boost +0.5 per round), just like you. Real players’ spins also show on your screen via their synced yaw.
 
-- **Rivals boost like humans:** they charge boost from braking, turning, sliding (distance-based, like yours), flight and air-drift rounds; each rival has a patience personality (greedy ones bank to LV2+ before spending), spends it to overtake, escape attackers, launch after landing, or push on the final lap, and makes lane decisions on a human reaction cadence instead of instantly. Their top speed is the same 62 as yours.
+- **Rivals boost like humans:** they charge boost from braking, turning, sliding (distance-based, like yours), committed racing pace (0.45/s — rivals bank and spend boost as often as you do), flight and air-drift rounds; they spend at the first overtaking/escape opportunity, launch after landing, or push on the final lap, and make lane decisions on a human reaction cadence instead of instantly. Their cruise top speed is 68 (yours is 62; boost beats both).
 
 ## Steering and camera
 
@@ -163,7 +166,7 @@ If you drive past the outer lane onto the shoulder:
 
 ## Finishing, rank, and results
 
-- The race finishes at exactly 10 miles (2 laps of the circular circuit). There is no crash-based game over — collisions always recover.
+- The race finishes at exactly 20 miles (2 laps of 10 miles each on the circular circuit). There is no crash-based game over — collisions always recover.
 - Your live position (1st–10th) is shown continuously, worked out from real race distance. Overtakes are counted for the results tally only (once per overtake) and give no points — **there is no score in this game at all**. The only result is your rank.
 - The **live race map** is one long horizontal bar across the top-center on every platform (web and phone alike), from **START (left)** to **FINISH (right)** under the distance cluster. A dot for every car in its own colour (you are highlighted) travels left→right along it with a progress fill and a percentage, updated continuously.
 - At the finish, the **REPORT** panel appears immediately: title “REPORT” plus the full standings list only — “1st – Name, 2nd – Name, …” (single-player by car, multiplayer by player name, you highlighted) — and RESTART / MAIN MENU buttons. The old detail-stat rows were removed by design; there is no score row and nothing auto-dismisses: the panel stays until you tap a button.
@@ -175,23 +178,25 @@ If you drive past the outer lane onto the shoulder:
 
 Pick any of the eight worlds; the pick changes the palette (sky, fog, lighting, ground colours), the **road surface**, and the **roadside arrangement**. Speeds, rules, rivals, and features are identical everywhere (one exception: the Mountain hillside fall, below).
 
-- **Countryside** — blue sky, green fields; **dirt road** (unpaved brown village track with tyre tracks), fences along the road, hay bales in the fields
-- **Forest** — shaded greens, denser fog; **dirt road**, fences and trees
-- **Desert** — warm dusty sky, sandy ground; **sand track** surface
-- **Mountain** — pale misty blue-grey, rocky ground; paved road on a **hillside**: the left side falls away as a cliff slope (orange warning posts on the edge line) — drive off over the edge and the car tumbles down the hill and ghost-respawns on the road behind, like a crash. The right side banks up under the peaks
-- **Snow** — bright, icy white, clear air with no falling snow; **snow-covered road** with icy tyre tracks
-- **Tropical** — turquoise sky, lush green ground; paved road
-- **Sunset City** — warm orange sunset sky and sunlight; **Chicago-style city street**: dark paved road with concrete seams, tall buildings in aligned rows lining both sides, street lamps along the curb
+- **Countryside** — blue sky, green fields; **dirt road** (unpaved brown village track with tyre tracks), **wooden houses**, fences along the road, hay bales in the fields
+- **Forest** — shaded greens, denser fog; **dirt road** through **dense, oversized trees** (lots of big trees, few fences), occasional wooden cabin
+- **Desert** — warm dusty sky, sandy ground; **sand track** surface, cacti and rocks, occasional hut and a far peak on the horizon
+- **Mountain** — pale misty blue-grey, rocky ground; paved road on a **hillside**: the left side falls away as a cliff slope (orange warning posts on the edge line) — drive off over the edge and the car tumbles down the hill and ghost-respawns on the road behind, like a crash. The right side banks up under the peaks; wooden chalets sit on the bank
+- **Snow** — bright, icy white, clear air with no falling snow; **snow-covered road** with icy tyre tracks, snow cabins with white roofs, snow peaks far off
+- **Tropical** — turquoise sky, lush green ground; paved road, **palm trees** and thatched huts
+- **Sunset City** — warm orange sunset sky and sunlight; **Chicago-style city street**: dark paved road with concrete seams, big tall buildings (16–42u) in connected aligned rows lining both sides, street lamps along the curb
 - **Neon Night** — near-black sky, violet glow; city street at night with neon signs and lit windows
+
+Each world has its **own scenery pool** — villages get wooden houses (never towers), cities get towers (never village houses or peaks), and peaks appear only as Mountain/Snow/Desert backdrop, pushed far out on the horizon by their size. Scenery is placed where it belongs, not sprinkled everywhere.
 
 In every environment you will also find: all scenery types (trees, mountains, rocks, cactus, bushes, buildings, neon signs) — weighted toward that world's signature props; headlights (softer by day, stronger at dusk/night); cheering people along both edges; clouds and the plane. Layout differs per world: city worlds line the road with buildings/lamps close on the sidewalk, village worlds run fences along the dirt track with fields beyond, Mountain puts warning posts on the cliff edge, and the remaining worlds keep scenery sparse and set well back so the driving view stays clear.
 
 ## Cars and AI
 
 - Exactly 10 racing cars: you (red, plate “1”) plus 9 numbered rivals (plates 2–10) in distinct colours and body variants, all modelled large and clear. There is no other traffic.
-- All rivals have the **same top speed as you (62)** — no slow tiers (see *Speeds are the same everywhere*).
+- All rivals share the same cruise top speed (**68**, vs your 62 drive top; boost still dominates) — no slow tiers (see *Speeds are the same everywhere*).
 - Grid start: two straight rows across all 5 lanes (front row of 5 rivals, back row of 4 with you at back-centre), every car aligned straight and parallel on the start line, stationary for the 3-2-1-GO countdown — the same grid in every environment.
-- Every rival gains speed quickly (acceleration 62/s, matching your top drive stage, and barely easing off in curves) so rivals keep pace with you instead of trailing off. Rivals change lanes intelligently on a human reaction cadence (scoring lanes by the **two** cars ahead and never merging into an occupied lane), follow traffic without rear-ending a rival leader, overtake, air-drift in flights, and **fight for boost like racers**: they charge from braking, turning, sliding, flight, and close-quarters hunting, bank it by personality (patient ones wait for LV2+), then spend it to overtake, escape attackers, launch on landing, burn their banked boost (up to LV5) on clear road, or push on the final lap — plus boosts gained from hits. Each driver has its own aggression/patience; top speed is identical for every car.
+- Every rival gains speed quickly (acceleration 80/s, no curve slowdown — rivals hold their full 68 cruise everywhere) so rivals keep pace with you instead of trailing off. Rivals change lanes intelligently on a human reaction cadence (scoring lanes by the **two** cars ahead and never merging into an occupied lane), follow traffic without rear-ending a rival leader, overtake, air-drift in flights, and **fight for boost like racers**: they charge from braking, turning, sliding, committed pace, flight, and close-quarters hunting, then spend at the first real opportunity (overtake, escape, landing launch, final-lap push, burning banked boost up to LV5 on clear road) — plus boosts gained from hits. Each driver has its own aggression; cruise top speed is 68 for every rival.
 - Rivals use the same jump physics as you, and show brake lights when braking.
 
 ## Sound and pausing
@@ -215,24 +220,26 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 
 ### Track maths
 
-- `LAP_DIST = 2000`, `TOTAL_MILES = 10`, presented distance is `dist / 400` miles, race length `TOTAL_DIST = 4000` units (2 laps × 5 miles).
-- `roadY(d)`: lap-local `ld = ((d % 2000) + 2000) % 2000`; elevation `0.9·sin(2a) + 0.35·sin(4a + 0.8) + jumpBump(ld) + downhillBump(ld)` where `a = ld/2000·2π`. The base road is nearly flat (very few uphills — only a gentle swell) so boost can be spent in a straight line on long flat sections.
-- `jumpBump(ld)`: for each ramp centre `c` in `[300, 800, 1300, 1800]` (4 uphills per lap, 500 apart): rise `7·t^1.6` over `[c−45, c]`, then smoothstep-drop to 0 over `[c, c+10]`; take the max over ramps. Each ramp is followed by ~445 units of long flat straight before the next ramp. **Exception:** ramps at 300 and 1300 are **water ravines** — after the crest the road plunges to −12 (river surface at −10.6, animated flow) and climbs back by `c+55`; the road surface is hidden below the water across the span, so there is no bridge: carry speed off the crest and fly across (at 62 you land ~84 past the crest, safely beyond; slow flights land in the river, splash, and respawn before the lip). Rivals fly the same gaps.
+- Fuel: 10 cans per lap (`FUEL_COUNT`), +1 boost level each, 0.5s respawn (`FUEL_RESPAWN_S`).
+- `LAP_DIST = 4000`, `TOTAL_MILES = 20`, presented distance is `dist / 400` miles, race length `TOTAL_DIST = 8000` units (2 laps × 10 miles).
+- `roadY(d)`: lap-local `ld = ((d % 4000) + 4000) % 4000`; elevation `0.9·sin(2a) + 0.35·sin(4a + 0.8) + jumpBump(ld) + downhillBump(ld)` where `a = ld/4000·2π`. The base road is nearly flat (very few uphills — only a gentle swell) so boost can be spent in a straight line on long flat sections.
+- `jumpBump(ld)`: for each ramp centre `c` in `[600, 1240, 1600, 1960, 2600, 2840, 3600]`: rise `7·t^1.6` over `[c−45, c]`, then smoothstep-drop to 0 over `[c, c+10]`; take the max over ramps. Ramps at 600 and 2600 are **water ravines** — after the crest the road plunges to −12 (river surface at −10.6, animated flow) and climbs back by `c+55`; the road surface is hidden below the water across the span, so there is no bridge: carry speed off the crest and fly across (at 62 you land ~84 past the crest, safely beyond; slow flights land in the river, splash, and respawn before the lip). Rivals fly the same gaps. Ramps at 1240, 1960 and 2840 are **tunnel portals**: the crest sits at the tunnel mouth, so a fast flight (speed ≳55) lands you **on the tunnel roof** (base line +11) instead of the road — drive the roof line for bonus boost (+1.5 LV/s, rivals too), then drop off the far edge back to the road. Slow approaches just drive through the tunnel as before.
 - `downhillBump(ld)`: at `c` in `[500, 1500]`: smoothstep drop of 8 over `[c, c+70]` (pitch ~8° nose-down, gravity feeds speed — boost country), then a gentle rise back over 400 units.
-- `trackPoint(d, lat)`: angle `a = lapFloat(d)/2000·2π`; radius `R(a) = 318 + 48·sin(2a+0.7) + 28·sin(3a+2.1) + 12·sin(5a+4.0)`; centre `(R·sin a, R·cos a)` in XZ, tangent from finite differences at `a±0.01`, right-hand normal `(−tz, tx)`, yaw `atan2(−tx, −tz)`. All object placement goes through this function (or `roadY` for height-only queries).
+- `trackPoint(d, lat)`: angle `a = lapFloat(d)/4000·2π`; radius `R(a) = 636 + 96·sin(2a+0.7) + 56·sin(3a+2.1) + 24·sin(5a+4.0)` (mean radius doubled for the 4000-unit lap); centre `(R·sin a, R·cos a)` in XZ, tangent from finite differences at `a±0.01`, right-hand normal `(−tz, tx)`, yaw `atan2(−tx, −tz)`. All object placement goes through this function (or `roadY` for height-only queries).
 - Road: width 25, lanes at lateral offsets `[-10, -5, 0, 5, 10]`; chunks 24 × 40 units, 6 rows of 8-unit steps per chunk, recycled when `baseDist + 40 < playerDist − 120` (then `baseDist += 960`).
 
 ### Constants
 
 | Thing | Value |
 | --- | --- |
-| Miles | 10 (2 laps × 5 mi × 400 units/mi = 4,000 units) |
-| High tier top speed | 62 (all environments, all human cars in multiplayer) |
+| Miles | 20 (2 laps × 10 mi × 400 units/mi = 8,000 units) |
+| High tier top speed | Player drive top 62 (all environments); rival cruise 68 (all environments) |
 | Drive stages | 60% / 80% / 100% of 62 = 37.2 / 49.6 / 62; unlock: hold top speed ~0.7s; drop a stage below previous cap − 14 |
 | Acceleration | Player 36/50/62 by drive stage, 48 boosting · Rivals 62 up / 48 down |
 | Deceleration | Brake 90/s straight-only · brake+turn (drift entry incl. ramp-up) 14/s · **accel held through a drift floors engagement speed at 20** (arcade sustain) · accel-held above cap 55/s · coast (released) 16/s |
 | Boost tiers | LV1 ×1.25/2s · LV2 ×1.45/3s · LV3 ×1.65/5s · LV4 ×1.85/6s · LV5 ×2.05/8s; activation spends whole + fractional charge |
-| Charge rates (/s) | Accel EXPONENTIAL — 0.08 base doubling every 0.9s of continuous hold, cap 1.6/s (lift-off resets) · Brake (speed>20) 0.15 · Turn (speed>15) 0.30×\|steer\| · Slide: DISTANCE-based — 1 level per 20 units drifted (100 units = LV5) · Air-spin: +0.5 per full round, credited continuously as the car rotates (10 rounds = LV5) · Hits: +1 (you striker) |
+| Charge rates (/s) | Accel NONE (accelerating never charges) · Brake (speed>20) 0.15 · Turn (speed>15) 0.30×\|steer\| · Slide: DISTANCE-based — 1 level per 20 units drifted · Air-spin: +5/6 per full round, credited continuously as the car rotates (6 rounds = LV5) · Hits: +1 (you striker) · Fuel can: +1 level |
+| Driving charge cap | Brake/turn/drift fill the meter to **2.5 max** (spin can fill all the way to LV5); only fuel cans, hits, landing ladder and deck bonuses go beyond, never past LV5 |
 | Boost limit | Single continuous meter 0–5 (fractions shown live on the gauge, LV readout in tenths); earning adds only when not full and clamps at LV5; no per-source caps |
 | Gravity / slope | vy −= 36·dt · slope accel `slope·14·dt` · terrain cap 130% of current target |
 | Launch | grounded→airborne when above surface by >0.02 with vy > 0.5 (vy from the BACKWARD slope just travelled, so crests/lips launch reliably at any speed; faster = higher launch); per-flight turn accumulator resets at launch |
@@ -242,10 +249,10 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 | Ghost / respawn | Ghost 3s · player respawns 8 units behind hit spot at 60% of 62 · rival respawns 8 behind crash/landing spot, clamped to player [−60, +105], at 55% of its tier top |
 | Hit windows | Overlap: \|Δdist\| < 5, \|Δlane\| < 2.7, both clearances < 2.4, OR airborne with height bands meeting (|ΔabsY| < 1.6) — flying over a car with clearance above it never counts as a hit · approach zone: \|Δdist\| < 10, \|Δlane\| < 3.6, cleared beyond 12 / 4.5 |
 | Shoulder | Off-road when \|lane\| > 11.6; drain 1 level/s off the continuous meter (fractions drain smoothly, shown live); speed cap 85% of 62; no charging while off-road |
-| Camera | FOV 68 (73 boosting, 71.5 drifting), near 0.5 far 900; chase ~9.2 back / ~3.5 up along track tangent (low and close: car big in frame, props tower), pulling back/lowering/swinging wide while drifting; drift slow-motion eases world timescale to 0.8× while sliding (0.45× airborne); countdown sweep = smoothstep over 2.6s from menu pose |
-| Water ravines | At ramp crests 300 & 1300 (all worlds): road plunges to −12 with a river at −10.6 between the hills, no bridge; fly across on speed (62 lands ~+84 past crest; 40 lands ~+46 on the far wall; ≤30 splashes into the splash zone +16..+39 → tumble + respawn before the lip) |
-| Downhills | At 500 & 1500: drop 8 over 70u (pitch ~8°, gravity +~2.4/s²), gentle 400u rise back; boosting downhill is held by the 130% terrain cap |
-| Tunnels (city worlds) | Lap ranges 620–740 & 1420–1540 (4 chunks each): building rows connect overhead via a roof slab at +9.2 following the curve, with a glowing ceiling light line; headlights matter inside |
+| Camera | FOV 68 (73 boosting, 71.5 drifting), near 0.5 far 900; chase ~9.2 back / ~3.5 up along track tangent (low and close: car big in frame, props tower), pulling back/lowering/swinging wide while drifting, with a **hard lateral clamp** (camera stays within 4.5u of the car's lateral line — 8.5u while drifting — and within ±16.8u of road centre) so the car never leaves the frame sideways and the camera never enters a building; drift slow-motion eases world timescale to 0.8× while sliding (0.45× airborne); countdown sweep = smoothstep over 2.6s from menu pose |
+| Water ravines | At ramp crests 600 & 2600 (all worlds): road plunges to −12 with a river at −10.6 between the hills, no bridge; fly across on speed (62 lands ~+84 past crest; 40 lands ~+46 on the far wall; ≤30 splashes into the splash zone +16..+39 → tumble + respawn before the lip) |
+| Downhills | At 1000 & 3000: drop 8 over 70u (pitch ~8°, gravity +~2.4/s²), gentle 400u rise back; boosting downhill is held by the 130% terrain cap |
+| Tunnels | City worlds: lap ranges 1240–1560 & 2840–3160 (320 long; roof surface spans ±20 beyond, matching covered chunks); Mountain: one rock tunnel at 1960–2280 (320 long). The tunnel is a **two-level glass structure**: a transparent glass roof deck on the base line at +11 (see-through both ways — cars below are silhouetted from above and vice-versa; solid from above, pass-through from below) with a glowing ceiling light line beneath it, plus a **mid-level glass ledge at +5.5** (narrower, centre) — both decks have glowing cyan edge rails. Headlights matter inside. **Deck lines:** portal ramps at 1240/1960/2840 launch flights — slow stays on the road, medium speed (~40) lands on the **mid ledge** (+0.9 boost LV/s), fast (≳55) lands on the **roof** (+1.5 boost LV/s; rivals too) — then drop off the far edge back to the road. No scenery ever spawns inside ravine spans (crest−12…+62) or in the water |
 | Pools | Chunks 24×40 (6 props each) · crowd 96 · skid marks 160 (spawn every 0.02s while drifting, recycled 190 behind) · clouds 14 |
 | Plane | First flight ~3s after load, then every 4–11s; crossing speed 26 u/s, random direction, height 34–46 |
 | Slow motion | 0.45× while airborne (SP: local player; MP: any human), eased with dampFactor(6) |

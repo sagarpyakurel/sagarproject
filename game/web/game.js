@@ -3,50 +3,47 @@
    obstacle/boost/scoring systems, HTML HUD. Delta-time based. */
 
 // ---------- Constants ----------
-const TOTAL_MILES = 10;
+const TOTAL_MILES = 20; // 2 laps x 10 miles per lap
 const METERS_PER_MILE = 400;              // arcade scale: race length = TOTAL_MILES * METERS_PER_MILE units
 const TOTAL_DIST = TOTAL_MILES * METERS_PER_MILE;
-const LAP_DIST = 2000; // one lap = 5 miles; the race is 2 laps = 10 miles on a closed circular circuit
+const LAP_DIST = 4000; // one lap = 10 miles; the race is 2 laps = 20 miles on a closed circular circuit
 const ROAD_WIDTH = 25;
 const ROAD_HALF = ROAD_WIDTH / 2;
 const LANE_X = [-10, -5, 0, 5, 10]; // 5 wide racing lanes (5 units apart) -- roomy, not narrow/congested
 const CHUNK_LEN = 40;
 const CHUNK_COUNT = 24;
 const LEVEL_RATES = [0, 36, 50, 62];       // acceleration rate per speed level (snappy but still progressive)
-function speedCapacity() { return 62; } // FIXED top speed for EVERY car (player + all rivals) in EVERY environment -- speed never depends on the selected world or the car
+function speedCapacity() { return 62; } // player drive-stage top speed, same in EVERY environment
+const RIVAL_TOP_SPEED = 68; // rivals cruise faster than the player's drive top (62) so they never look slow; the player's boost (up to ~127) still outruns them
 const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // player drive stages: 60% / 80% / 100% of the fixed 62 top speed
 function levelTop(dl) { return speedCapacity() * (LEVEL_FRACTIONS[dl] || 1); }
 const BOOST_MUL = [0, 1.25, 1.45, 1.65, 1.85, 2.05];   // boost multipliers for levels 1..5 (controllable, not extreme)
 const BOOST_TIME = [0, 2, 3, 5, 6, 8];           // seconds per boost level 1..5
 const BOOST_MAX = 5;                             // the one boost limit: the meter is a single continuous value in [0, 5] (fractions included), clamped here - NO source (spin/drift/accel/hits) can ever push past LV5
-const SPIN_RAD_PER_LEVEL = Math.PI * 4;          // air-spin calibration: 1 full round (2π rad) = +0.5 level, so 10 rounds total = LV5
-const DRIFT_DIST_PER_LEVEL = 20;                 // drift calibration: 1 level per 20 units drifted (speed*dt while sliding), so 100 units of drift = LV5
-const ACCEL_CHARGE_BASE = 0.08;                  // accelerator charging is EXPONENTIAL: rate starts here (per s) ...
-const ACCEL_CHARGE_DOUBLE_S = 0.9;               // ... doubles every 0.9s of continuous accelerator hold ...
-const ACCEL_CHARGE_MAX = 1.6;                    // ... up to this per-s cap (lifting off resets the ramp; ~6s flat-out fills the meter)
+const SPIN_RAD_PER_LEVEL = Math.PI * 2.4;        // air-spin: 1 full round (2π rad) = +5/6 level, so exactly 6 rounds = LV5 (full) - owner calibration
+const DRIFT_DIST_PER_LEVEL = 20;                 // drift: 1 level per 20 units drifted (speed*dt while sliding)
+const DRIVING_CHARGE_CAP = 2.5;                  // brake/turn/drift can only fill the meter up to here (drift max 2.5); spin has its own max (SPIN_CHARGE_CAP), fuel cans and hits go beyond
+const FUEL_PER_CAN = 1;                          // each road fuel can adds ONE boost level (5 cans in a lap = up to LV5)
+const SPIN_CHARGE_CAP = BOOST_MAX;               // spin can fill the meter all the way (6 rounds = LV5)
 const SOUND_KEY = 'extremeBoostRacingSound';
 const NAME_KEY = 'extremeBoostRacingName';
 const LEVEL_KEY = 'extremeBoostRacingLevel';
 
 // Every stage level gets ALL scenery features; the stage only selects sky/fog/lighting/ground palette (README §2/§3).
 // ("Level" inside boost rules means BOOST level LV1-LV3 -- never gate a feature behind a stage level.)
-const ALL_PROPS = ['tree', 'treeDark', 'treeWhite', 'mountain', 'mountainSnow', 'rock', 'sandRock', 'cactus', 'bush', 'building', 'building2', 'neonCyan', 'neonPink', 'neonYellow'];
-function zoneProps(signature) { // signature types dominate (clean, readable identity); every other type still appears occasionally in every stage
-  const props = [];
-  signature.forEach((k) => { props.push(k, k, k); });
-  ALL_PROPS.forEach((k) => { if (!signature.includes(k)) props.push(k); });
-  return props;
-}
+// Each world has its OWN prop pool below (repeated entries = weighted): villages get wooden houses, cities towers,
+// forest mostly big trees, desert cacti/huts, snow cabins - foreign scenery (towers in villages, peaks in cities)
+// is never sprinkled in. (The old zoneProps() mixed every prop type into every world.)
 const ZONES = [ // stage order: 1 Countryside, 2 Forest, 3 Desert, 4 Mountain, 5 Snow, 6 Tropical, 7 Sunset City, 8 Neon Night
   // road = surface texture style ('asphalt' paved, 'city' city asphalt, 'dirt' unpaved village track, 'sand', 'snow'); layout = roadside arrangement in rebuildChunk ('village' fences/fields, 'city' building rows, 'mountain' hillside cliff fall zone, 'sparse')
-  { name: 'Countryside', sky: 0x87ceeb, ground: 0x58b368, hemiSky: 0xbfe3ff, hemiGnd: 0x5a8f5a, sun: 0xfff2d9, fogFar: 420, road: 'dirt', layout: 'village', props: zoneProps(['tree', 'rock', 'bush']) },
-  { name: 'Forest', sky: 0x7fbfa5, ground: 0x2e7d46, hemiSky: 0xbfe8d2, hemiGnd: 0x1f4d2a, sun: 0xeaffea, fogFar: 300, road: 'dirt', layout: 'village', props: zoneProps(['treeDark', 'tree', 'bush']) },
-  { name: 'Desert', sky: 0xffd27a, ground: 0xe0b56a, hemiSky: 0xffe6b0, hemiGnd: 0xc9a25e, sun: 0xffdf9e, fogFar: 400, road: 'sand', layout: 'sparse', props: zoneProps(['cactus', 'sandRock', 'rock']) },
-  { name: 'Mountain', sky: 0x9db8d9, ground: 0x8a7f72, hemiSky: 0xcfe0f5, hemiGnd: 0x6b6259, sun: 0xffffff, fogFar: 330, road: 'asphalt', layout: 'mountain', props: zoneProps(['mountain', 'rock', 'treeDark']) },
-  { name: 'Snow', sky: 0xdfeef7, ground: 0xf2f7fa, hemiSky: 0xffffff, hemiGnd: 0xdfe8f0, sun: 0xffffff, fogFar: 430, road: 'snow', layout: 'sparse', props: zoneProps(['treeWhite', 'mountainSnow', 'rock']) },
-  { name: 'Tropical', sky: 0x63d6c5, ground: 0x2fae72, hemiSky: 0xd2ffe9, hemiGnd: 0x3d8b5f, sun: 0xfff6c9, fogFar: 380, road: 'asphalt', layout: 'sparse', props: zoneProps(['tree', 'bush', 'sandRock']) },
-  { name: 'Sunset City', sky: 0xf7a35c, ground: 0x6b6f78, hemiSky: 0xffc98a, hemiGnd: 0x4a5262, sun: 0xffb36b, fogFar: 390, road: 'city', layout: 'city', props: zoneProps(['building', 'building2', 'neonYellow']) },
-  { name: 'Neon Night', sky: 0x120826, ground: 0x232733, hemiSky: 0x6a5acd, hemiGnd: 0x1b1035, sun: 0x9d7bff, fogFar: 430, road: 'city', layout: 'city', props: zoneProps(['neonCyan', 'neonPink', 'building2']) }
+  { name: 'Countryside', sky: 0x87ceeb, ground: 0x58b368, hemiSky: 0xbfe3ff, hemiGnd: 0x5a8f5a, sun: 0xfff2d9, fogFar: 420, road: 'dirt', layout: 'village', props: ['house', 'house', 'barn', 'tree', 'tree', 'tree', 'bush', 'bush', 'rock', 'flower', 'garden', 'well', 'stonewall', 'logpile', 'cart', 'scarecrow', 'pond', 'church', 'windmill'] },
+  { name: 'Forest', sky: 0x7fbfa5, ground: 0x2e7d46, hemiSky: 0xbfe8d2, hemiGnd: 0x1f4d2a, sun: 0xeaffea, fogFar: 300, road: 'dirt', layout: 'village', props: ['treeDark', 'treeDark', 'treeDark', 'treeDark', 'tree', 'tree', 'tree', 'tree', 'bush', 'rock', 'house', 'logfall', 'stump', 'mushroom', 'campfire', 'signpost'] },
+  { name: 'Desert', sky: 0xffd27a, ground: 0xe0b56a, hemiSky: 0xffe6b0, hemiGnd: 0xc9a25e, sun: 0xffdf9e, fogFar: 400, road: 'sand', layout: 'sparse', props: ['cactus', 'cactus', 'cactus', 'sandRock', 'sandRock', 'rock', 'rock', 'adobe', 'dune', 'mesa', 'deadbush', 'bones', 'barrel', 'shack', 'hoodoo', 'driftSand', 'oasis', 'milestone', 'fenceOld'] },
+  { name: 'Mountain', sky: 0x9db8d9, ground: 0x8a7f72, hemiSky: 0xcfe0f5, hemiGnd: 0x6b6259, sun: 0xffffff, fogFar: 330, road: 'asphalt', layout: 'mountain', props: ['mountain', 'mountain', 'rock', 'rock', 'rock', 'treeDark', 'treeDark', 'house', 'barn', 'sheep', 'altitude', 'signhairpin', 'laybysign', 'waterfall'] },
+  { name: 'Snow', sky: 0xdfeef7, ground: 0xf2f7fa, hemiSky: 0xffffff, hemiGnd: 0xdfe8f0, sun: 0xffffff, fogFar: 430, road: 'snow', layout: 'sparse', props: ['treeWhite', 'treeWhite', 'treeWhite', 'mountainSnow', 'rock', 'houseSnow', 'cabinLit', 'snowman', 'pond', 'rocksnow', 'snowplow', 'icicle', 'snowpile', 'driftSnow', 'skilift'] },
+  { name: 'Tropical', sky: 0x63d6c5, ground: 0x2fae72, hemiSky: 0xd2ffe9, hemiGnd: 0x3d8b5f, sun: 0xfff6c9, fogFar: 380, road: 'asphalt', layout: 'sparse', props: ['palm', 'palm', 'palm', 'tree', 'tree', 'bush', 'flowerbush', 'hut', 'banana', 'bamboo', 'torch', 'hammock', 'surfboard', 'coconuts', 'parrot', 'fruittree', 'lantern', 'rock'] },
+  { name: 'Sunset City', sky: 0xf7a35c, ground: 0x6b6f78, hemiSky: 0xffc98a, hemiGnd: 0x4a5262, sun: 0xffb36b, fogFar: 390, road: 'city', layout: 'city', props: ['building', 'building2', 'neonYellow'] },
+  { name: 'Neon Night', sky: 0x120826, ground: 0x232733, hemiSky: 0x6a5acd, hemiGnd: 0x1b1035, sun: 0x9d7bff, fogFar: 430, road: 'city', layout: 'city', props: ['neonCyan', 'neonPink', 'building2', 'building2'] }
 ];
 
 // ---------- DOM ----------
@@ -71,9 +68,16 @@ function addShake(a) { trauma = Math.max(0, Math.min(1, trauma + a)); } // hits 
 function hitStop(dur) { hitStopT = Math.max(hitStopT, dur); } // brief timescale freeze; longest wins (real-time countdown in animate)
 function impactFlash() { crashFlash.classList.remove('hit'); void crashFlash.offsetWidth; crashFlash.classList.add('hit'); }
 let zoneIndex = -1;
-let soundOn = localStorage.getItem(SOUND_KEY) !== 'off';
-let racerName = localStorage.getItem(NAME_KEY) || '';
-let gameLevel = Math.min(8, Math.max(1, parseInt(localStorage.getItem(LEVEL_KEY) || '1', 10) || 1));
+// Safe storage: some browsers/contexts THROW on any localStorage access (Safari Private Browsing throws on setItem,
+// sandboxed iframes throw even on the window.localStorage getter). An unguarded throw at load kills the whole script
+// (dead LET'S RACE button is exactly that symptom), so EVERY storage access goes through here and falls back to memory/null.
+const safeStore = {
+  get(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* private mode / blocked storage: keep playing, just don't persist */ } }
+};
+let soundOn = safeStore.get(SOUND_KEY) !== 'off';
+let racerName = safeStore.get(NAME_KEY) || '';
+let gameLevel = Math.min(8, Math.max(1, parseInt(safeStore.get(LEVEL_KEY) || '1', 10) || 1));
 const keys = { accel: false, brake: false, left: false, right: false };
 let steerSmooth = 0;
 let playerLatVel = 0, yawSpinVel = 0, spinAngle = 0;
@@ -85,7 +89,7 @@ let mpHumanCount = 0;
 const MP_SEAT_COLORS = [0xff5030, 0x2f7de1, 0xf4d03f, 0x28b463, 0xaf7ac5, 0xf39c12]; // seats: 1 red, 2 blue, 3 yellow, 4 green, 5 purple, 6 orange
 let mpFly = null; // local fly-off state when an MP opponent hits you (see startPlayerFlyOff)
 let fallFly = null; // local cliff-fall state in the Mountain world (drove off the hillside edge, see startPlayerFall)
-let accelHoldTimer = 0; // continuous accelerator-hold time: the accelerator charge rate grows exponentially (doubling) with it, reset on lift-off / boost spend
+// (no accelerator-hold state any more: accelerating does NOT charge boost - owner rule)
 let driftYawSmooth = 0; // smoothed visual slide yaw while brake+turn drifting
 let driftLatVel = 0; // inertia: sideways slide momentum (builds in a drift, decays after release)
 let camXSmooth = null;
@@ -115,9 +119,12 @@ function roadY(d) {
   // VERY few uphills: the base road is nearly flat (only a gentle swell, amplitude ~1.25 vs the old ~5.4
   // rolling hills) so a spent boost can be used in a straight line on the long flat sections. The only
   // real climbs are the ramp jumps below - each launches a flight, then drops straight back to flat road.
+  return roadBaseY(d) + jumpBump(lapFloat(d));
+}
+function roadBaseY(d) { // elevation WITHOUT jump bumps (tunnel roofs are built on this line + TUNNEL_ROOF_H, so portal ramps don't distort them)
   const ld = lapFloat(d);
   const a = (ld / LAP_DIST) * Math.PI * 2;
-  return 0.9 * Math.sin(2 * a) + 0.35 * Math.sin(4 * a + 0.8) + jumpBump(ld) + downhillBump(ld);
+  return 0.9 * Math.sin(2 * a) + 0.35 * Math.sin(4 * a + 0.8) + downhillBump(ld);
 }
 function downhillBump(d) { // smooth descents: -8 over 70 units, then a long gentle rise back over 400 (lap-periodic)
   let v = 0;
@@ -129,12 +136,31 @@ function downhillBump(d) { // smooth descents: -8 over 70 units, then a long gen
   }
   return v;
 }
-const JUMPS = [300, 800, 1300, 1800]; // just 4 ramp uphills per lap, 500 apart (repeat every lap): uphill ramp -> flight -> ~445 units of long flat straight to spend boost on
-const GAP_RAMPS = [300, 1300]; // ramps whose crest launches over a WATER RAVINE (no bridge): road plunges to -12 with a river at WATER_Y, far side resumes - fly across on speed, too slow lands in the water (splash respawn)
+const JUMPS = [600, 1240, 1600, 1960, 2600, 2840, 3600]; // ramp uphills per 4000-unit lap (positions scaled x2 from the old 2000 lap): 600/2600 launch over water ravines, 1240/1960/2840 are TUNNEL PORTAL ramps (crest at the tunnel mouth launches fast cars onto the roof), 1600/3600 plain flight ramps
+const GAP_RAMPS = [600, 2600]; // ramps whose crest launches over a WATER RAVINE (no bridge): road plunges to -12 with a river at WATER_Y, far side resumes - fly across on speed, too slow lands in the water (splash respawn)
 const WATER_Y = -10.6; // river surface height in the ravines (absolute y; ravine floor ~-12 plus swell)
-const DOWNHILLS = [500, 1500]; // downhill stretches: drop 8 over 70 units (car pitches ~8deg nose-down, gravity feeds speed - prime boosting ground), then a long gentle 400-unit rise back
-const TUNNEL_RANGES = [[620, 740], [1420, 1540]]; // city-world tunnel sections (lap-local, 120 long = 4 chunks / 160u covered): building rows connect overhead with a roof slab + ceiling light strip
+const DOWNHILLS = [1000, 3000]; // downhill stretches: drop 8 over 70 units (car pitches ~8deg nose-down, gravity feeds speed - prime boosting ground), then a long gentle 400-unit rise back
+const TUNNEL_RANGES = [[1240, 1560], [2840, 3160]]; // city-world tunnel sections (lap-local, 320 long = 8 chunks / 360u covered): building rows connect overhead with a transparent glass roof deck + mid ledge + glowing edges
 function inTunnelRange(d) { const ld = lapFloat(d); return TUNNEL_RANGES.some(([a, b]) => ld >= a && ld <= b); }
+const MOUNTAIN_TUNNEL_RANGES = [[1960, 2280]]; // Mountain rock tunnel (same glass decks/strips, one per lap, 320 long)
+function inMountainTunnelRange(d) { const ld = lapFloat(d); return MOUNTAIN_TUNNEL_RANGES.some(([a, b]) => ld >= a && ld <= b); }
+const TUNNEL_ROOF_H = 11; // roof surface height above the base road line (launch-ramp crest is +7, so only a fast flight (vy>=~17, speed>=~55) can land on it - portal clearance at the crest is 11-7=4 > car height)
+const ROOF_BOOST_RATE = 1.5; // extra boost charge per second while driving ON a tunnel roof (reward for taking the roof line)
+const MID_ROOF_H = 5.5; // mid-level glass ledge height above the base line (second floor of the two-level tunnel)
+const MID_BOOST_RATE = 0.9; // boost charge/s while driving on the MID glass ledge (roof pays ROOF_BOOST_RATE, this pays a bit less)
+function tunnelSurfacesAt(d, zone) { // elevated glass decks at distance d: { mid, roof } heights or nulls (spans match covered chunks: range ±20; mid starts 15 past the portal crest so ramp approaches never clip it)
+  if (!zone) return null;
+  const ranges = zone.layout === 'city' ? TUNNEL_RANGES : (zone.layout === 'mountain' ? MOUNTAIN_TUNNEL_RANGES : null);
+  if (!ranges) return null;
+  const ld = lapFloat(d);
+  for (const [a, b] of ranges) {
+    const roof = (ld >= a - 20 && ld <= b + 20) ? roadBaseY(d) + TUNNEL_ROOF_H : null;
+    const mid = (ld >= a + 15 && ld <= b + 20) ? roadBaseY(d) + MID_ROOF_H : null;
+    if (roof != null || mid != null) return { mid, roof };
+  }
+  return null;
+}
+function tunnelRoofYAt(d, zone) { const s = tunnelSurfacesAt(d, zone); return s ? s.roof : null; } // compat wrapper (roof height or null)
 function inGapCore(d) { const ld = lapFloat(d); return GAP_RAMPS.some((c) => ld >= c + 3 && ld <= c + 52); } // road surface hidden below water here
 function inSplashZone(d) { const ld = lapFloat(d); return GAP_RAMPS.some((c) => ld >= c + 16 && ld <= c + 39); } // grounded here = landed in the river itself
 // ---------- Flight levels (3 tiers by launch speed; a car can NEVER fly above its tier) ----------
@@ -167,7 +193,7 @@ function jumpBump(d) {
   return h;
 }
 function trackPointAtAngle(a) {
-  const R = 318 + 48 * Math.sin(2 * a + 0.7) + 28 * Math.sin(3 * a + 2.1) + 12 * Math.sin(5 * a + 4.0); // mean radius scaled so lap circumference ~= LAP_DIST (2000)
+  const R = 636 + 96 * Math.sin(2 * a + 0.7) + 56 * Math.sin(3 * a + 2.1) + 24 * Math.sin(5 * a + 4.0); // mean radius scaled so lap circumference ~= LAP_DIST (4000) - same curve shapes, gentler per-distance
   return { x: R * Math.sin(a), z: R * Math.cos(a) };
 }
 function trackPoint(d, lat) {
@@ -291,7 +317,7 @@ function makeNoiseTexture() {
 const noiseTex = makeNoiseTexture();
 
 // City building facade + lit windows (emissive map)
-function makeBuildingTextures() {
+function makeBuildingTextures(graffiti) {
   const W = 128, H = 256, cols = 6, rows = 12;
   const mapC = document.createElement('canvas'); mapC.width = W; mapC.height = H;
   const emC = document.createElement('canvas'); emC.width = W; emC.height = H;
@@ -307,13 +333,36 @@ function makeBuildingTextures() {
       if (lit) { eg.fillStyle = '#ffca7a'; eg.fillRect(x * cw + 3, y * ch + 4, cw - 6, ch - 8); }
     }
   }
+  // facade detail: floor slab lines, rooftop AC boxes, ground-floor storefront band with awnings
+  mg.fillStyle = 'rgba(40,48,62,0.55)';
+  for (let y = 1; y < rows; y++) mg.fillRect(0, y * ch - 1, W, 2);
+  mg.fillStyle = 'rgba(90,100,118,0.9)';
+  for (let i = 0; i < 7; i++) mg.fillRect(Math.random() * (W - 14), Math.random() * (H * 0.4), 9 + Math.random() * 6, 6);
+  mg.fillStyle = '#3a4356'; mg.fillRect(0, H * 0.86, W, H * 0.14); // storefront band
+  const awn = ['#d23b2e', '#2a6ad2', '#2fa84f', '#e8a33a'];
+  for (let x = 0; x < cols; x++) { mg.fillStyle = awn[x % awn.length]; mg.fillRect(x * cw + 2, H * 0.86, cw - 4, 5); mg.fillStyle = '#ffd98a'; mg.fillRect(x * cw + 4, H * 0.905, cw - 8, H * 0.08); }
+  if (graffiti) { // street-art scribbles on the lower floors (second tower material, used in both cities)
+    const cols2 = ['#00e5ff', '#ff4fd8', '#ffd75e', '#7dff5e', '#ff8c1a'];
+    for (let i = 0; i < 26; i++) {
+      mg.strokeStyle = cols2[i % cols2.length]; mg.lineWidth = 2 + Math.random() * 3;
+      mg.beginPath(); const gx = Math.random() * W, gy = H * 0.55 + Math.random() * H * 0.4;
+      mg.moveTo(gx, gy); mg.lineTo(gx + 8 + Math.random() * 26, gy + (Math.random() - 0.5) * 14); mg.lineTo(gx + 14 + Math.random() * 30, gy + (Math.random() - 0.5) * 20); mg.stroke();
+      if (i % 3 === 0) { eg.strokeStyle = '#9adfff'; eg.lineWidth = 1.5; eg.beginPath(); eg.moveTo(gx, gy); eg.lineTo(gx + 16, gy - 6); eg.stroke(); }
+    }
+  }
   const map = new THREE.CanvasTexture(mapC); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = maxAniso;
   const emissiveMap = new THREE.CanvasTexture(emC); emissiveMap.colorSpace = THREE.SRGBColorSpace; emissiveMap.anisotropy = maxAniso;
   return { map, emissiveMap };
 }
-const buildingTex = makeBuildingTextures();
+const buildingTex = makeBuildingTextures(false);
+const buildingTexG = makeBuildingTextures(true); // graffiti variant for the second tower material
 const buildingMat1 = new THREE.MeshStandardMaterial({ map: buildingTex.map, emissive: 0xffffff, emissiveMap: buildingTex.emissiveMap, emissiveIntensity: 0.55, roughness: 0.85 });
-const buildingMat2 = new THREE.MeshStandardMaterial({ map: buildingTex.map, emissive: 0xffffff, emissiveMap: buildingTex.emissiveMap, emissiveIntensity: 0.45, color: 0x8296b5, roughness: 0.85 });
+const buildingMat2 = new THREE.MeshStandardMaterial({ map: buildingTexG.map, emissive: 0xffffff, emissiveMap: buildingTexG.emissiveMap, emissiveIntensity: 0.45, color: 0x8296b5, roughness: 0.85 });
+
+// Water material (river + ponds): defined BEFORE the prop library - PROP_LIB's pond entry references it at load;
+// defining it later threw a TDZ ReferenceError that killed the whole script (dead LET'S RACE button).
+const waterTex = noiseTex.clone(); waterTex.needsUpdate = true; // own texture instance so the river flows without scrolling the ground
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x2e7fb8, map: waterTex, transparent: true, opacity: 0.82, roughness: 0.18, metalness: 0.1 });
 
 // ---------- Prop library ----------
 const std = (color, opts) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.9 }, opts || {}));
@@ -323,11 +372,221 @@ const lampPts = [[0.16, 0], [0.10, 0.3], [0.07, 2.5], [0.17, 2.85], [0.21, 3.1],
   .map((p) => new THREE.Vector2(p[0], p[1]));
 const peakPts = [[4.6, 0], [3.4, 0.9], [3.9, 1.5], [2.6, 2.4], [3.0, 3.0], [1.9, 3.9], [2.2, 4.4], [1.1, 5.2], [0.02, 6.0]]
   .map((p) => new THREE.Vector2(p[0], p[1])); // jagged faceted peak silhouette (replaces the smooth cone)
+function partMatrix(x, y, z, rx, ry, rz, sx, sy, sz) {
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0));
+  return new THREE.Matrix4().compose(new THREE.Vector3(x || 0, y || 0, z || 0), q, new THREE.Vector3(sx == null ? 1 : sx, sy == null ? 1 : sy, sz == null ? 1 : sz));
+}
+function mergeColored(parts) { // merge transformed primitives into ONE geometry with per-part vertex colours (single mesh, many colours)
+  const pos = [], nor = [], col = [];
+  for (const p of parts) {
+    let g = p.geo.index ? p.geo.toNonIndexed() : p.geo;
+    g = g.clone(); if (p.m) g.applyMatrix4(p.m);
+    const pa = g.attributes.position.array, na = g.attributes.normal.array;
+    const c = new THREE.Color(p.color);
+    for (let i = 0; i < pa.length; i++) { pos.push(pa[i]); nor.push(na[i]); col.push(c.r, c.g, c.b); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return geo;
+}
+function prismGeo(w, h, len) { // pitched roof prism (ridge along Z, open underside sits on the walls)
+  const x = w / 2, z = len / 2;
+  const A = [-x, 0, -z], B = [x, 0, -z], C = [0, h, -z], D = [-x, 0, z], E = [x, 0, z], F = [0, h, z];
+  const tris = [A, C, B, E, F, D, A, D, F, A, F, C, B, C, F, B, F, E];
+  const pos = []; tris.forEach((v) => pos.push(v[0], v[1], v[2]));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const mergedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); // shared by merged props (colour lives in the geometry)
+const glowMergedMat = new THREE.MeshBasicMaterial({ vertexColors: true }); // unlit variant: billboards, vending, booths, lit windows, torches (always bright)
+const BP = (geo, x, y, z, color, rx, ry, rz, sx, sy, sz) => ({ geo, m: partMatrix(x, y, z, rx, ry, rz, sx, sy, sz), color }); // compact merged-part builder (all geos built base-at-y=0)
+const BOXG = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const CYLG = (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s || 8);
+const SPHG = (r, s) => new THREE.SphereGeometry(r, s || 8, Math.max(5, (s || 8) - 2));
+function makeHouseGeo(roofColor, wallColor, winColor) { // wooden village house / chalet / snow cabin / weathered shack: plank walls, windows, door, pitched roof, chimney
+  const wc = wallColor == null ? 0x9a6b44 : wallColor, nc = winColor == null ? 0x2c3542 : winColor;
+  return mergeColored([
+    { geo: BOXG(2.6, 1.7, 3.4), m: partMatrix(0, 0.85, 0), color: wc },
+    { geo: BOXG(0.55, 0.6, 0.06), m: partMatrix(-0.72, 1.05, -1.72), color: nc },
+    { geo: BOXG(0.55, 0.6, 0.06), m: partMatrix(0.72, 1.05, -1.72), color: nc },
+    { geo: BOXG(0.62, 1.15, 0.06), m: partMatrix(0, 0.58, -1.72), color: 0x5e3d24 },
+    { geo: prismGeo(3.0, 0.95, 3.8), m: partMatrix(0, 1.7, 0), color: roofColor },
+    { geo: BOXG(0.32, 0.75, 0.32), m: partMatrix(0.8, 2.55, 0.7), color: 0x8a8f98 }
+  ]);
+}
+function makeCableGeo(cabinColor) { // pylon + crossarm + cables + one hanging gondola (mountain cable car / snow ski lift)
+  return mergeColored([
+    BP(CYLG(0.16, 0.24, 7, 7), -0.7, 3.5, 0, 0x5a6068), BP(CYLG(0.16, 0.24, 7, 7), 0.7, 3.5, 0, 0x5a6068),
+    BP(BOXG(3.4, 0.22, 0.22), 0, 6.85, 0, 0x4a5058),
+    BP(BOXG(0.05, 0.05, 9), -0.9, 6.7, 0, 0x2c3542), BP(BOXG(0.05, 0.05, 9), 0.9, 6.7, 0, 0x2c3542),
+    BP(BOXG(0.08, 1.0, 0.08), 0.9, 6.2, 1.2, 0x3a3f47), BP(BOXG(1.15, 1.25, 1.15), 0.9, 5.1, 1.2, cabinColor),
+    BP(BOXG(1.25, 0.18, 1.25), 0.9, 5.8, 1.2, 0x3a3f47)
+  ]);
+}
+function makeParkedGeo(bodyColor, glowUnder) { // parked street car (length along Z when aligned): body, cabin, wheels, lights (+ neon underglow slab)
+  const parts = [
+    BP(BOXG(1.8, 0.78, 4.4), 0, 0.78, 0, bodyColor),
+    BP(BOXG(1.6, 0.62, 2.1), 0, 1.42, 0.15, 0x242c36),
+    BP(BOXG(0.42, 0.16, 0.07), -0.55, 0.85, -2.22, 0xfff2c0), BP(BOXG(0.42, 0.16, 0.07), 0.55, 0.85, -2.22, 0xfff2c0)
+  ];
+  [[-0.85, -1.45], [0.85, -1.45], [-0.85, 1.45], [0.85, 1.45]].forEach(([x, z]) => parts.push(BP(CYLG(0.42, 0.42, 0.28, 10), x, 0.42, z, 0x151515, 0, 0, Math.PI / 2)));
+  if (glowUnder) parts.push(BP(BOXG(2.1, 0.1, 4.7), 0, 0.1, 0, 0x00e5ff));
+  return mergeColored(parts);
+}
 const GEO = {
   cone: new THREE.ConeGeometry(1.7, 4.4, 7),
   pine: new THREE.LatheGeometry(pinePts, 7),
   lamp: new THREE.LatheGeometry(lampPts, 8),
   peak: new THREE.LatheGeometry(peakPts, 9),
+  house: makeHouseGeo(0x6e4a2f), // wooden house (brown shingle roof)
+  houseSnow: makeHouseGeo(0xeef4f8), // snow-country cabin (white roof)
+  hut: mergeColored([ // tropical/desert hut: tan walls, pyramid thatch roof, dark doorway
+    { geo: new THREE.BoxGeometry(2.4, 1.5, 2.8), m: partMatrix(0, 0.75, 0), color: 0xc9a877 },
+    { geo: new THREE.ConeGeometry(2.3, 1.3, 4), m: partMatrix(0, 2.15, 0, 0, Math.PI / 4, 0), color: 0x8a6a45 },
+    { geo: new THREE.BoxGeometry(0.6, 1.05, 0.06), m: partMatrix(0, 0.53, -1.42), color: 0x4a3520 }
+  ]),
+  palm: mergeColored([ // palm tree: tilted trunk + flattened frond canopy blob
+    { geo: new THREE.CylinderGeometry(0.09, 0.15, 3.2, 7), m: partMatrix(0.19, 1.6, 0, 0, 0, 0.12), color: 0x8a6a48 },
+    { geo: new THREE.SphereGeometry(1.3, 8, 6), m: partMatrix(0.08, 3.35, 0, 0, 0, 0, 1.15, 0.38, 1.15), color: 0x2fa84f }
+  ]),
+  // ---- per-world detail props (all merged, base at y=0; scaled in placeProp by kind group) ----
+  barn: mergeColored([ // red barn: big door, warm window, dark pitched roof
+    BP(BOXG(4.2, 2.6, 5.2), 0, 1.3, 0, 0xa03a30), BP(BOXG(1.9, 2.0, 0.08), 0, 1.0, -2.62, 0x4a2e1e),
+    BP(BOXG(0.7, 0.7, 0.06), 1.35, 1.75, -2.62, 0xffd98a), BP(prismGeo(4.9, 1.5, 5.9), 0, 2.6, 0, 0x4a3a32) ]),
+  shack: makeHouseGeo(0x5a5048, 0x8a8578, 0x2e2a24),
+  cabinLit: makeHouseGeo(0xeef4f8, 0x9a6b44, 0xffd98a),
+  adobe: mergeColored([ // desert adobe hut: flat slab roof, dark door/window
+    BP(BOXG(2.6, 1.7, 3.0), 0, 0.85, 0, 0xc19a68), BP(BOXG(3.0, 0.22, 3.4), 0, 1.81, 0, 0xa87f52),
+    BP(BOXG(0.65, 1.2, 0.06), 0, 0.6, -1.52, 0x4a3520), BP(BOXG(0.5, 0.5, 0.06), 0.8, 1.1, -1.52, 0x2c3542) ]),
+  flower: mergeColored([ // flower patch: green mound dotted with coloured blooms
+    BP(SPHG(0.95, 7), 0, 0.4, 0, 0x3fae5a, 0, 0, 0, 1.3, 0.62, 1.3),
+    BP(SPHG(0.17, 6), -0.7, 0.85, 0.3, 0xff5f8f), BP(SPHG(0.17, 6), 0.5, 0.95, -0.4, 0xffd75e), BP(SPHG(0.17, 6), 0.1, 1.05, 0.5, 0xffffff),
+    BP(SPHG(0.17, 6), -0.2, 0.8, -0.7, 0xff8c6a), BP(SPHG(0.17, 6), 0.85, 0.7, 0.45, 0xff5f8f) ]),
+  garden: mergeColored([ // vegetable garden: soil bed + three leafy rows
+    BP(BOXG(3.2, 0.18, 2.2), 0, 0.09, 0, 0x6e4f30),
+    BP(BOXG(2.9, 0.3, 0.42), 0, 0.3, -0.68, 0x3f9e4d), BP(BOXG(2.9, 0.3, 0.42), 0, 0.3, 0, 0x54b45e), BP(BOXG(2.9, 0.3, 0.42), 0, 0.3, 0.68, 0x3f9e4d) ]),
+  well: mergeColored([ // stone well: ring, posts, crank, little pitched cap
+    BP(CYLG(0.62, 0.68, 0.85, 10), 0, 0.42, 0, 0x8a8f98), BP(BOXG(0.12, 1.7, 0.12), -0.62, 0.85, 0, 0x6e4f30), BP(BOXG(0.12, 1.7, 0.12), 0.62, 0.85, 0, 0x6e4f30),
+    BP(CYLG(0.05, 0.05, 1.5, 6), 0, 1.45, 0, 0x4a3520, 0, 0, Math.PI / 2), BP(prismGeo(1.9, 0.55, 1.15), 0, 1.68, 0, 0x6e4a2f) ]),
+  stonewall: mergeColored([ BP(BOXG(3.6, 0.75, 0.5), 0, 0.37, 0, 0x8a8f98), BP(BOXG(3.7, 0.18, 0.62), 0, 0.83, 0, 0x9aa0a8), BP(BOXG(0.7, 0.95, 0.55), -1.55, 0.47, 0.04, 0x84898f) ]),
+  logpile: mergeColored([ // stacked firewood (3-2-1)
+    BP(CYLG(0.32, 0.32, 2.6, 8), 0, 0.32, -0.5, 0x7a5636, 0, 0, Math.PI / 2), BP(CYLG(0.32, 0.32, 2.6, 8), 0, 0.32, 0.18, 0x86643c, 0, 0, Math.PI / 2), BP(CYLG(0.32, 0.32, 2.6, 8), 0, 0.32, 0.86, 0x7a5636, 0, 0, Math.PI / 2),
+    BP(CYLG(0.3, 0.3, 2.6, 8), 0, 0.86, -0.16, 0x86643c, 0, 0, Math.PI / 2), BP(CYLG(0.3, 0.3, 2.6, 8), 0, 0.86, 0.52, 0x7a5636, 0, 0, Math.PI / 2),
+    BP(CYLG(0.28, 0.28, 2.6, 8), 0, 1.36, 0.18, 0x86643c, 0, 0, Math.PI / 2) ]),
+  cart: mergeColored([ // farm cart heaped with hay
+    BP(BOXG(1.5, 0.18, 2.6), 0, 0.98, 0, 0x8a6238), BP(BOXG(0.1, 0.5, 2.6), -0.72, 1.25, 0, 0x8a6238), BP(BOXG(0.1, 0.5, 2.6), 0.72, 1.25, 0, 0x8a6238),
+    BP(CYLG(0.56, 0.56, 0.14, 10), -0.88, 0.56, 0.35, 0x4a3520, 0, 0, Math.PI / 2), BP(CYLG(0.56, 0.56, 0.14, 10), 0.88, 0.56, 0.35, 0x4a3520, 0, 0, Math.PI / 2),
+    BP(BOXG(0.09, 0.09, 1.7), -0.48, 0.72, -1.95, 0x6e4f30, -0.3), BP(BOXG(0.09, 0.09, 1.7), 0.48, 0.72, -1.95, 0x6e4f30, -0.3),
+    BP(SPHG(0.95, 7), 0, 1.42, 0.25, 0xd8b36a, 0, 0, 0, 0.82, 0.55, 1.35) ]),
+  scarecrow: mergeColored([
+    BP(CYLG(0.06, 0.07, 2.6, 6), 0, 1.3, 0, 0x6e4f30), BP(BOXG(1.9, 0.09, 0.09), 0, 1.95, 0, 0x6e4f30),
+    BP(CYLG(0.17, 0.36, 1.1, 7), 0, 1.5, 0, 0xd87030), BP(SPHG(0.24, 7), 0, 2.32, 0, 0xd8b36a),
+    BP(CYLG(0.34, 0.34, 0.05, 9), 0, 2.52, 0, 0xb08d3f), BP(new THREE.ConeGeometry(0.26, 0.34, 8), 0, 2.7, 0, 0xb08d3f) ]),
+  church: mergeColored([ // small village church: nave, slate roof, tower + spire
+    BP(BOXG(2.8, 2.2, 4.6), 0, 1.1, 0.4, 0xe2dcc8), BP(prismGeo(3.2, 1.1, 5.0), 0, 2.2, 0.4, 0x4a4f5a),
+    BP(BOXG(1.3, 4.4, 1.3), 0, 2.2, -1.9, 0xe2dcc8), BP(new THREE.ConeGeometry(1.05, 1.8, 4), 0, 5.3, -1.9, 0x3a3f47, 0, Math.PI / 4, 0),
+    BP(BOXG(0.5, 0.8, 0.06), 0, 2.9, -2.57, 0xffd98a), BP(BOXG(0.62, 1.2, 0.06), 0, 0.6, -1.92, 0x4a3520) ]),
+  windmill: mergeColored([ // stone tower windmill, static sails
+    BP(CYLG(0.55, 0.98, 5.6, 8), 0, 2.8, 0, 0x9a8f80), BP(new THREE.ConeGeometry(0.98, 1.1, 8), 0, 6.15, 0, 0x6e4a2f),
+    BP(SPHG(0.3, 7), 0, 5.3, -0.8, 0x4a3520),
+    BP(new THREE.BoxGeometry(0.34, 2.5, 0.07).translate(0, 1.35, 0), 0, 5.3, -0.95, 0xd8cdb4, 0, 0, 0.4), BP(new THREE.BoxGeometry(0.34, 2.5, 0.07).translate(0, 1.35, 0), 0, 5.3, -0.95, 0xd8cdb4, 0, 0, 0.4 + Math.PI / 2),
+    BP(new THREE.BoxGeometry(0.34, 2.5, 0.07).translate(0, 1.35, 0), 0, 5.3, -0.95, 0xd8cdb4, 0, 0, 0.4 + Math.PI), BP(new THREE.BoxGeometry(0.34, 2.5, 0.07).translate(0, 1.35, 0), 0, 5.3, -0.95, 0xd8cdb4, 0, 0, 0.4 + 3 * Math.PI / 2) ]),
+  logfall: mergeColored([ BP(CYLG(0.34, 0.42, 4.4, 8), 0, 0.38, 0, 0x6e4f30, 0, 0, Math.PI / 2), BP(CYLG(0.07, 0.1, 1.1, 6), 1.2, 0.85, 0.15, 0x5e3d24, 0, 0, -0.7) ]),
+  stump: mergeColored([ BP(CYLG(0.62, 0.74, 0.75, 9), 0, 0.37, 0, 0x7a5636), BP(CYLG(0.58, 0.58, 0.08, 9), 0, 0.78, 0, 0xc9a876) ]),
+  signpost: mergeColored([ BP(BOXG(0.16, 2.4, 0.16), 0, 1.2, 0, 0x6e4f30), BP(BOXG(1.5, 0.42, 0.07), 0.55, 2.0, 0, 0x8a6238), BP(BOXG(1.3, 0.42, 0.07), -0.45, 1.55, 0, 0x8a6238) ]),
+  laybysign: mergeColored([ BP(BOXG(0.15, 2.3, 0.15), 0, 1.15, 0, 0x5a6068), BP(BOXG(1.6, 0.62, 0.07), 0.45, 2.0, 0, 0x2a6ad2), BP(BOXG(1.6, 0.18, 0.08), 0.45, 2.0, 0, 0xf0f4f8) ]),
+  signhairpin: mergeColored([ BP(BOXG(0.14, 2.3, 0.14), 0, 1.15, 0, 0x5a6068), BP(BOXG(0.95, 0.95, 0.07), 0, 2.3, 0, 0xffd75e, 0, 0, Math.PI / 4) ]),
+  campfire: mergeColored([ // stone ring + teepee logs + flame cones
+    BP(SPHG(0.24, 6), 0.72, 0.16, 0, 0x8a8f98), BP(SPHG(0.24, 6), 0.36, 0.16, 0.62, 0x84898f), BP(SPHG(0.24, 6), -0.36, 0.16, 0.62, 0x8a8f98), BP(SPHG(0.24, 6), -0.72, 0.16, 0, 0x84898f), BP(SPHG(0.24, 6), -0.36, 0.16, -0.62, 0x8a8f98), BP(SPHG(0.24, 6), 0.36, 0.16, -0.62, 0x84898f),
+    BP(CYLG(0.07, 0.09, 1.5, 6), 0.3, 0.55, 0.1, 0x5e3d24, 0.5, 0, -0.4), BP(CYLG(0.07, 0.09, 1.5, 6), -0.3, 0.55, -0.1, 0x5e3d24, -0.5, 0, 0.4),
+    BP(new THREE.ConeGeometry(0.34, 0.95, 7), 0, 0.8, 0, 0xff8c1a), BP(new THREE.ConeGeometry(0.2, 0.6, 7), 0, 0.72, 0, 0xffd75e) ]),
+  mushroom: mergeColored([
+    BP(CYLG(0.09, 0.13, 0.4, 7), 0, 0.2, 0, 0xf0e6d2), BP(SPHG(0.3, 8), 0, 0.48, 0, 0xc23b2e, 0, 0, 0, 1, 0.55, 1),
+    BP(CYLG(0.07, 0.1, 0.3, 7), 0.45, 0.15, 0.2, 0xf0e6d2), BP(SPHG(0.22, 8), 0.45, 0.36, 0.2, 0xc23b2e, 0, 0, 0, 1, 0.55, 1),
+    BP(CYLG(0.06, 0.09, 0.26, 7), -0.4, 0.13, -0.15, 0xf0e6d2), BP(SPHG(0.18, 8), -0.4, 0.3, -0.15, 0xd87030, 0, 0, 0, 1, 0.55, 1) ]),
+  birdpost: mergeColored([ BP(BOXG(0.14, 2.2, 0.14), 0, 1.1, 0, 0x6e4f30), BP(BOXG(1.6, 0.1, 0.1), 0, 2.15, 0, 0x6e4f30), BP(SPHG(0.3, 7), 0.4, 2.42, 0, 0x3a6ea8, 0, 0, 0, 1.25, 0.85, 0.85), BP(SPHG(0.16, 7), 0.68, 2.62, 0, 0x3a6ea8), BP(BOXG(0.12, 0.5, 0.3), 0.08, 2.3, 0, 0x2c3542, 0, 0, 0.6) ]),
+  parrot: mergeColored([ BP(CYLG(0.09, 0.11, 2.6, 7), 0, 1.3, 0, 0x6e4f30), BP(SPHG(0.34, 8), 0, 2.85, 0, 0xe23b3b, 0, 0, 0, 0.85, 1.25, 0.85), BP(SPHG(0.19, 8), 0.1, 3.3, 0, 0x3ba7e2), BP(BOXG(0.14, 1.0, 0.05), -0.15, 2.15, 0, 0x2a9ebe, 0, 0, 0.35) ]),
+  mesa: new THREE.CylinderGeometry(2.0, 4.4, 3.2, 7),
+  bones: mergeColored([ // bleached ribcage + skull with horns
+    BP(BOXG(1.5, 0.16, 0.24), 0, 0.55, 0, 0xe8e2d4),
+    BP(new THREE.TorusGeometry(0.55, 0.05, 6, 10, Math.PI), -0.45, 0.3, 0, 0xe8e2d4, 0, Math.PI / 2, 0), BP(new THREE.TorusGeometry(0.55, 0.05, 6, 10, Math.PI), 0, 0.3, 0, 0xe8e2d4, 0, Math.PI / 2, 0), BP(new THREE.TorusGeometry(0.55, 0.05, 6, 10, Math.PI), 0.45, 0.3, 0, 0xe8e2d4, 0, Math.PI / 2, 0),
+    BP(BOXG(0.55, 0.45, 0.75), 1.0, 0.38, 0, 0xe8e2d4), BP(CYLG(0.04, 0.07, 0.85, 6), 1.05, 0.62, 0.5, 0xe8e2d4, 0.9, 0, -0.5), BP(CYLG(0.04, 0.07, 0.85, 6), 1.05, 0.62, -0.5, 0xe8e2d4, -0.9, 0, -0.5) ]),
+  barrel: mergeColored([ BP(CYLG(0.42, 0.42, 1.15, 10), 0, 0.58, 0, 0x9a5a34), BP(CYLG(0.4, 0.4, 0.09, 10), 0, 1.18, 0, 0x7a4526) ]),
+  hoodoo: mergeColored([ BP(CYLG(0.9, 1.35, 1.6, 8), 0, 0.8, 0, 0xb07a52), BP(CYLG(0.65, 0.92, 1.4, 8), 0, 2.3, 0, 0xa06a46), BP(CYLG(0.42, 0.64, 1.2, 8), 0, 3.6, 0, 0xb07a52), BP(SPHG(0.55, 7), 0, 4.35, 0, 0x9a6242, 0, 0, 0, 1, 0.6, 1) ]),
+  milestone: mergeColored([ BP(BOXG(0.5, 1.1, 0.28), 0, 0.55, 0, 0xd8d4c8), BP(BOXG(0.54, 0.22, 0.32), 0, 1.15, 0, 0xf0ece2) ]),
+  oasis: mergeColored([ // pond ringed with grass + two leaning palms (all in one prop)
+    BP(CYLG(1.7, 1.7, 0.1, 14), 0, 0.05, 0, 0x3a86b8), BP(new THREE.TorusGeometry(1.85, 0.32, 6, 14), 0, 0.12, 0, 0x3f9e4d, Math.PI / 2, 0, 0),
+    BP(CYLG(0.09, 0.14, 2.6, 7), -1.7, 1.3, -0.5, 0x8a6a48, 0, 0, 0.18), BP(SPHG(1.1, 7), -2.05, 2.75, -0.5, 0x2fa84f, 0, 0, 0, 1.15, 0.42, 1.15),
+    BP(CYLG(0.09, 0.14, 2.6, 7), 1.7, 1.3, 0.6, 0x8a6a48, 0, 0, -0.18), BP(SPHG(1.1, 7), 2.05, 2.75, 0.6, 0x2fa84f, 0, 0, 0, 1.15, 0.42, 1.15) ]),
+  rail: mergeColored([ // guardrail segment: posts + two rails (cliff edge, aligned along road)
+    BP(BOXG(0.14, 0.62, 0.14), 0, 0.31, -3.3, 0x6a7076), BP(BOXG(0.14, 0.62, 0.14), 0, 0.31, -1.1, 0x6a7076), BP(BOXG(0.14, 0.62, 0.14), 0, 0.31, 1.1, 0x6a7076), BP(BOXG(0.14, 0.62, 0.14), 0, 0.31, 3.3, 0x6a7076),
+    BP(BOXG(0.09, 0.2, 7.6), 0, 0.55, 0, 0xb8c0c8), BP(BOXG(0.09, 0.16, 7.6), 0, 0.3, 0, 0x9aa4ae) ]),
+  cable: makeCableGeo(0xd23b2e),
+  skilift: makeCableGeo(0x2a6ad2),
+  waterfall: mergeColored([ BP(BOXG(1.7, 6.5, 0.18), 0, 3.25, 0, 0x7fc4e8), BP(SPHG(1.1, 7), 0, 0.25, 0.3, 0xf2f8fa, 0, 0, 0, 1.3, 0.4, 0.8), BP(SPHG(0.9, 7), -1.5, 0.5, 0, 0x8a8f98), BP(SPHG(0.9, 7), 1.5, 0.5, 0, 0x84898f) ]),
+  sheep: mergeColored([ BP(SPHG(0.62, 8), 0, 0.72, 0, 0xf0ece2, 0, 0, 0, 1.35, 0.95, 0.95), BP(BOXG(0.36, 0.38, 0.42), 0.95, 0.72, 0, 0x3a332c), BP(CYLG(0.06, 0.06, 0.5, 6), 0.45, 0.25, 0.28, 0x3a332c), BP(CYLG(0.06, 0.06, 0.5, 6), 0.45, 0.25, -0.28, 0x3a332c), BP(CYLG(0.06, 0.06, 0.5, 6), -0.45, 0.25, 0.28, 0x3a332c), BP(CYLG(0.06, 0.06, 0.5, 6), -0.45, 0.25, -0.28, 0x3a332c) ]),
+  altitude: mergeColored([ BP(CYLG(0.85, 1.0, 0.35, 9), 0, 0.17, 0, 0x8a8f98), BP(CYLG(0.66, 0.82, 0.35, 9), 0, 0.52, 0, 0x84898f), BP(BOXG(0.5, 0.3, 0.5), 0, 0.85, 0, 0xf0ece2) ]),
+  snowman: mergeColored([ BP(SPHG(0.85, 9), 0, 0.8, 0, 0xf4f8fa), BP(SPHG(0.6, 9), 0, 2.0, 0, 0xf4f8fa), BP(SPHG(0.42, 9), 0, 3.0, 0, 0xf4f8fa), BP(new THREE.ConeGeometry(0.11, 0.55, 7), 0, 3.05, -0.55, 0xff8c1a, -Math.PI / 2, 0, 0), BP(new THREE.TorusGeometry(0.4, 0.1, 6, 12), 0, 2.62, 0, 0xd23b2e, Math.PI / 2, 0, 0), BP(CYLG(0.04, 0.05, 1.1, 6), 0.75, 2.1, 0, 0x6e4f30, 0, 0, -0.8), BP(CYLG(0.04, 0.05, 1.1, 6), -0.75, 2.1, 0, 0x6e4f30, 0, 0, 0.8) ]),
+  snowpole: mergeColored([ BP(CYLG(0.07, 0.09, 3.4, 7), 0, 1.7, 0, 0xff7a1a), BP(CYLG(0.1, 0.1, 0.3, 7), 0, 2.9, 0, 0xffffff), BP(SPHG(0.16, 7), 0, 3.5, 0, 0xffd75e) ]),
+  pond: new THREE.CylinderGeometry(1.6, 1.6, 0.08, 14),
+  rocksnow: mergeColored([ BP(new THREE.DodecahedronGeometry(1.5), 0, 1.2, 0, 0x8a8f98), BP(SPHG(1.35, 8), 0, 2.1, 0, 0xf4f8fa, 0, 0, 0, 1, 0.45, 1) ]),
+  snowplow: mergeColored([ BP(BOXG(1.9, 1.0, 4.2), 0, 0.95, 0, 0xe8a33a), BP(BOXG(1.7, 0.95, 1.6), 0, 1.85, -0.9, 0xe8a33a), BP(BOXG(1.5, 0.7, 0.06), 0, 1.9, -1.72, 0x2c3542), BP(BOXG(2.6, 0.85, 0.18), 0, 0.55, -2.5, 0x5a6068, -0.25), BP(BOXG(0.3, 0.18, 0.3), 0, 2.45, -0.9, 0xff8c1a), BP(CYLG(0.42, 0.42, 0.3, 10), -0.95, 0.42, -1.4, 0x151515, 0, 0, Math.PI / 2), BP(CYLG(0.42, 0.42, 0.3, 10), 0.95, 0.42, -1.4, 0x151515, 0, 0, Math.PI / 2), BP(CYLG(0.42, 0.42, 0.3, 10), -0.95, 0.42, 1.4, 0x151515, 0, 0, Math.PI / 2), BP(CYLG(0.42, 0.42, 0.3, 10), 0.95, 0.42, 1.4, 0x151515, 0, 0, Math.PI / 2) ]),
+  icicle: mergeColored([ BP(BOXG(1.6, 1.3, 1.2), 0, 0.65, 0, 0x8a8f98), BP(new THREE.ConeGeometry(0.16, 1.1, 6), -0.55, 0.75, -0.62, 0xd8ecf4, Math.PI, 0, 0), BP(new THREE.ConeGeometry(0.16, 1.3, 6), -0.18, 0.65, -0.62, 0xd8ecf4, Math.PI, 0, 0), BP(new THREE.ConeGeometry(0.16, 1.0, 6), 0.2, 0.8, -0.62, 0xd8ecf4, Math.PI, 0, 0), BP(new THREE.ConeGeometry(0.16, 1.2, 6), 0.58, 0.7, -0.62, 0xd8ecf4, Math.PI, 0, 0) ]),
+  fencesnow: mergeColored([ BP(BOXG(0.14, 1.25, 0.14), 0, 0.62, -2.7, 0x7a6a58), BP(BOXG(0.14, 1.25, 0.14), 0, 0.62, -0.9, 0x7a6a58), BP(BOXG(0.14, 1.25, 0.14), 0, 0.62, 0.9, 0x7a6a58), BP(BOXG(0.14, 1.25, 0.14), 0, 0.62, 2.7, 0x7a6a58), BP(BOXG(0.08, 0.24, 5.8), 0, 0.95, 0, 0xe8eef2), BP(BOXG(0.08, 0.24, 5.8), 0, 0.55, 0, 0xe8eef2) ]),
+  snowpile: mergeColored([ BP(SPHG(1.1, 8), 0, 0.5, 0, 0xf4f8fa, 0, 0, 0, 1.2, 0.6, 1.2), BP(SPHG(0.8, 8), 1.1, 0.4, 0.4, 0xeef4f8, 0, 0, 0, 1.1, 0.55, 1.1), BP(SPHG(0.7, 8), -1.0, 0.35, -0.3, 0xf4f8fa, 0, 0, 0, 1.1, 0.5, 1.1) ]),
+  banana: mergeColored([ BP(CYLG(0.16, 0.23, 2.2, 7), 0, 1.1, 0, 0x5a9e4d),
+    BP(SPHG(1.1, 7), 0.9, 2.7, 0, 0x2fa84f, 0, 0, -0.5, 1.5, 0.26, 0.65), BP(SPHG(1.1, 7), -0.9, 2.7, 0, 0x2fa84f, 0, 0, 0.5, 1.5, 0.26, 0.65),
+    BP(SPHG(1.1, 7), 0, 2.9, 0.9, 0x36b455, 0, 0, 0, 0.65, 0.26, 1.5), BP(SPHG(1.1, 7), 0, 2.9, -0.9, 0x36b455, 0, 0, 0, 0.65, 0.26, 1.5) ]),
+  bamboo: mergeColored([ // tight cluster of tall green canes with leafy tops
+    BP(CYLG(0.07, 0.09, 4.6, 6), 0, 2.3, 0, 0x3f9e4d), BP(CYLG(0.07, 0.09, 4.3, 6), 0.35, 2.15, 0.2, 0x54b45e), BP(CYLG(0.07, 0.09, 4.9, 6), -0.3, 2.45, -0.15, 0x3f9e4d), BP(CYLG(0.07, 0.09, 4.1, 6), 0.15, 2.05, -0.35, 0x54b45e),
+    BP(SPHG(0.85, 7), 0, 4.7, 0, 0x2fa84f, 0, 0, 0, 1.2, 0.5, 1.2), BP(SPHG(0.7, 7), 0.35, 4.4, 0.2, 0x36b455, 0, 0, 0, 1.1, 0.45, 1.1) ]),
+  flowerbush: mergeColored([ BP(SPHG(1.3, 8), 0, 0.85, 0, 0x2e8f46, 0, 0, 0, 1.15, 0.75, 1.15),
+    BP(SPHG(0.2, 6), -0.9, 1.5, 0.4, 0xff5f8f), BP(SPHG(0.2, 6), 0.7, 1.6, -0.5, 0xffd75e), BP(SPHG(0.2, 6), 0.2, 1.75, 0.7, 0xffffff), BP(SPHG(0.2, 6), -0.4, 1.35, -0.8, 0xff8c6a), BP(SPHG(0.2, 6), 1.1, 1.25, 0.5, 0xff5f8f), BP(SPHG(0.2, 6), -1.1, 1.15, -0.3, 0xffd75e) ]),
+  torch: mergeColored([ BP(CYLG(0.07, 0.09, 2.2, 7), 0, 1.1, 0, 0x6e4f30), BP(CYLG(0.16, 0.2, 0.5, 7), 0, 2.15, 0, 0x4a3520), BP(new THREE.ConeGeometry(0.26, 0.85, 7), 0, 2.8, 0, 0xffa02a) ]),
+  hammock: mergeColored([ BP(CYLG(0.09, 0.11, 2.3, 7), -1.7, 1.15, 0, 0x6e4f30), BP(CYLG(0.09, 0.11, 2.3, 7), 1.7, 1.15, 0, 0x6e4f30),
+    BP(BOXG(1.8, 0.07, 1.0), -0.85, 1.28, 0, 0x2a9ebe, 0, 0, 0.3), BP(BOXG(1.8, 0.07, 1.0), 0.85, 1.28, 0, 0x2a9ebe, 0, 0, -0.3) ]),
+  surfboard: mergeColored([ BP(BOXG(0.62, 2.3, 0.09), 0, 1.15, 0, 0xff5f8f, 0, 0, 0.3), BP(BOXG(0.2, 2.32, 0.1), 0.06, 1.15, 0.01, 0xffffff, 0, 0, 0.3) ]),
+  coconuts: mergeColored([ BP(SPHG(0.3, 7), 0, 0.3, 0, 0x6e4f30), BP(SPHG(0.3, 7), 0.55, 0.3, 0.25, 0x7a5636), BP(SPHG(0.3, 7), -0.45, 0.3, 0.35, 0x6e4f30), BP(SPHG(0.3, 7), 0.25, 0.3, -0.45, 0x7a5636), BP(SPHG(0.3, 7), -0.2, 0.3, -0.5, 0x6e4f30), BP(SPHG(0.3, 7), 0.15, 0.82, 0.05, 0x86643c) ]),
+  boardwalk: mergeColored([ // plank walkway along the verge (aligned)
+    BP(BOXG(2.4, 0.12, 0.85), 0, 0.14, -2.5, 0x9a7a54), BP(BOXG(2.4, 0.12, 0.85), 0, 0.14, -1.5, 0xa8885f), BP(BOXG(2.4, 0.12, 0.85), 0, 0.14, -0.5, 0x9a7a54),
+    BP(BOXG(2.4, 0.12, 0.85), 0, 0.14, 0.5, 0xa8885f), BP(BOXG(2.4, 0.12, 0.85), 0, 0.14, 1.5, 0x9a7a54), BP(BOXG(2.4, 0.12, 0.85), 0, 0.14, 2.5, 0xa8885f),
+    BP(BOXG(0.18, 0.1, 5.6), -1.0, 0.05, 0, 0x7a5f3e), BP(BOXG(0.18, 0.1, 5.6), 1.0, 0.05, 0, 0x7a5f3e) ]),
+  fruittree: mergeColored([ BP(CYLG(0.16, 0.24, 2.4, 7), 0, 1.2, 0, 0x6e4f30), BP(SPHG(1.25, 8), 0, 3.1, 0, 0x2e8f46),
+    BP(SPHG(0.14, 6), 0.8, 3.6, 0.5, 0xff8c1a), BP(SPHG(0.14, 6), -0.9, 3.3, -0.4, 0xff8c1a), BP(SPHG(0.14, 6), 0.1, 4.1, -0.7, 0xffa02a), BP(SPHG(0.14, 6), -0.3, 3.0, 1.0, 0xff8c1a), BP(SPHG(0.14, 6), 1.05, 2.9, -0.5, 0xffa02a) ]),
+  lantern: mergeColored([ BP(BOXG(0.7, 0.25, 0.7), 0, 0.12, 0, 0x8a8f98), BP(BOXG(0.32, 0.9, 0.32), 0, 0.7, 0, 0x84898f), BP(BOXG(0.55, 0.5, 0.55), 0, 1.4, 0, 0xffd98a), BP(new THREE.ConeGeometry(0.65, 0.45, 4), 0, 1.88, 0, 0x6a7076, 0, Math.PI / 4, 0) ]),
+  tank: mergeColored([ BP(BOXG(1.6, 2.2, 1.6), 0, 1.1, 0, 0x8a8f98), BP(CYLG(0.95, 0.95, 1.7, 10), 0, 3.05, 0, 0x9a7048), BP(new THREE.ConeGeometry(1.15, 0.8, 10), 0, 4.3, 0, 0x4a5058) ]),
+  billboard: mergeColored([ BP(BOXG(0.25, 3.4, 0.25), -1.8, 1.7, 0, 0x4a5058), BP(BOXG(0.25, 3.4, 0.25), 1.8, 1.7, 0, 0x4a5058), BP(BOXG(7.5, 2.6, 0.18), 0, 4.6, 0, 0xf5f2e8), BP(BOXG(7.5, 0.8, 0.2), 0, 3.95, 0, 0xff5f8f) ]),
+  traffic: mergeColored([ BP(CYLG(0.09, 0.11, 4.6, 7), 0, 2.3, 0, 0x3a3f47), BP(BOXG(2.2, 0.14, 0.14), -0.9, 4.5, 0, 0x3a3f47), BP(BOXG(0.42, 1.15, 0.3), -1.9, 3.9, 0, 0x14181f), BP(BOXG(0.3, 0.3, 0.06), -1.9, 4.3, -0.18, 0xff3b30), BP(BOXG(0.3, 0.3, 0.06), -1.9, 3.9, -0.18, 0xffd75e), BP(BOXG(0.3, 0.3, 0.06), -1.9, 3.5, -0.18, 0x3ddc68) ]),
+  busstop: mergeColored([ BP(BOXG(0.14, 2.5, 0.14), -1.5, 1.25, 0, 0x3a6ea8), BP(BOXG(0.14, 2.5, 0.14), 1.5, 1.25, 0, 0x3a6ea8), BP(BOXG(3.4, 0.12, 1.5), 0, 2.55, 0, 0x3a6ea8), BP(BOXG(2.6, 0.12, 0.55), 0, 0.75, 0.3, 0x8a6238), BP(BOXG(0.5, 0.7, 0.05), 1.9, 2.2, 0, 0xffd75e) ]),
+  parkedRed: makeParkedGeo(0xb03a30, false),
+  parkedBlue: makeParkedGeo(0x2a5a9e, false),
+  parkedGlow: makeParkedGeo(0x2a4a8f, true),
+  hydrant: mergeColored([ BP(CYLG(0.22, 0.26, 0.85, 9), 0, 0.42, 0, 0xd23b2e), BP(SPHG(0.24, 8), 0, 0.9, 0, 0xd23b2e), BP(CYLG(0.09, 0.09, 0.5, 7), 0, 0.55, 0, 0xffd75e, 0, 0, Math.PI / 2) ]),
+  tcone: mergeColored([ BP(BOXG(0.85, 0.1, 0.85), 0, 0.05, 0, 0xd8541a), BP(new THREE.ConeGeometry(0.42, 1.15, 10), 0, 0.65, 0, 0xff6a1a), BP(CYLG(0.27, 0.34, 0.3, 10), 0, 0.8, 0, 0xf5f5f5) ]),
+  barrier: mergeColored([ BP(BOXG(0.12, 1.0, 0.5), -1.3, 0.5, 0, 0x6a7076), BP(BOXG(0.12, 1.0, 0.5), 1.3, 0.5, 0, 0x6a7076), BP(BOXG(1.15, 0.32, 0.08), -1.2, 1.05, 0, 0xff6a1a), BP(BOXG(1.15, 0.32, 0.08), 0, 1.05, 0, 0xf5f5f5), BP(BOXG(1.15, 0.32, 0.08), 1.2, 1.05, 0, 0xff6a1a) ]),
+  banner: mergeColored([ BP(CYLG(0.06, 0.08, 4.6, 7), 0, 2.3, 0, 0x3a3f47), BP(BOXG(0.08, 2.6, 1.1), 0.5, 3.1, 0, 0xff5f8f), BP(BOXG(0.09, 0.5, 1.1), 0.5, 4.15, 0, 0xffd75e) ]),
+  skyline: mergeColored([ BP(BOXG(6, 15, 6), -7, 7.5, 0, 0x39414e), BP(BOXG(5, 21, 5), 0, 10.5, 2, 0x333c48), BP(BOXG(6.5, 12, 6), 7, 6, -1, 0x39414e) ]),
+  planter: mergeColored([ BP(BOXG(1.9, 0.7, 1.9), 0, 0.35, 0, 0x9aa0a8), BP(BOXG(1.7, 0.15, 1.7), 0, 0.75, 0, 0x5e4630), BP(CYLG(0.12, 0.18, 1.8, 7), 0, 1.6, 0, 0x6e4f30), BP(SPHG(1.15, 8), 0, 3.1, 0, 0x2fa84f) ]),
+  antenna: mergeColored([ BP(CYLG(0.05, 0.09, 4.6, 6), 0, 2.3, 0, 0x8a8f98), BP(BOXG(1.5, 0.08, 0.08), 0, 3.6, 0, 0x8a8f98), BP(BOXG(1.0, 0.08, 0.08), 0, 4.2, 0, 0x8a8f98), BP(SPHG(0.17, 7), 0, 4.75, 0, 0xff3b30) ]),
+  vending: mergeColored([ BP(BOXG(1.3, 2.2, 0.8), 0, 1.1, 0, 0x00c8e8), BP(BOXG(1.0, 1.4, 0.06), 0, 1.3, -0.42, 0xeafcff), BP(BOXG(1.3, 0.25, 0.8), 0, 0.12, 0, 0x14202c) ]),
+  booth: mergeColored([ // lit phone booth: corner posts, glowing panels, cap
+    BP(BOXG(0.12, 2.4, 0.12), -0.55, 1.2, -0.55, 0x2a6ad2), BP(BOXG(0.12, 2.4, 0.12), 0.55, 1.2, -0.55, 0x2a6ad2), BP(BOXG(0.12, 2.4, 0.12), -0.55, 1.2, 0.55, 0x2a6ad2), BP(BOXG(0.12, 2.4, 0.12), 0.55, 1.2, 0.55, 0x2a6ad2),
+    BP(BOXG(1.2, 1.9, 0.05), 0, 1.25, -0.56, 0xbfefff), BP(BOXG(1.2, 1.9, 0.05), 0, 1.25, 0.56, 0xbfefff), BP(BOXG(0.05, 1.9, 1.2), -0.56, 1.25, 0, 0xbfefff), BP(BOXG(0.05, 1.9, 1.2), 0.56, 1.25, 0, 0xbfefff),
+    BP(BOXG(1.5, 0.18, 1.5), 0, 2.5, 0, 0x2a6ad2) ]),
+  beam: (() => { const g = new THREE.ConeGeometry(2.2, 7, 12, 1, true); g.rotateX(Math.PI); g.translate(0, 3.5, 0); g.rotateZ(0.45); return g; })(), // searchlight beam, narrow at base widening up, tilted
+  steam: (() => { const g = new THREE.ConeGeometry(1.1, 3.2, 10, 1, true); g.translate(0, 1.6, 0); return g; })(),
+  fuelCan: mergeColored([ // classic jerry can: red body, X ribs front/back, carry handle, angled spout with yellow cap (FUEL label planes added in buildFuelMeshesOnce)
+    BP(BOXG(1.15, 1.5, 0.62), 0, 0.75, 0, 0xd23b2e),
+    BP(BOXG(0.95, 0.22, 0.66), 0, 0.32, 0, 0xb02e22), BP(BOXG(1.02, 0.16, 0.64), 0, 1.42, 0, 0xb02e22),
+    BP(BOXG(0.95, 0.12, 0.1), 0, 0.8, -0.33, 0xb02e22, 0, 0, 0.7), BP(BOXG(0.95, 0.12, 0.1), 0, 0.8, -0.33, 0xb02e22, 0, 0, -0.7),
+    BP(BOXG(0.95, 0.12, 0.1), 0, 0.8, 0.33, 0xb02e22, 0, 0, 0.7), BP(BOXG(0.95, 0.12, 0.1), 0, 0.8, 0.33, 0xb02e22, 0, 0, -0.7),
+    BP(CYLG(0.09, 0.09, 0.85, 8), 0, 1.68, 0, 0x8a2a20, 0, 0, Math.PI / 2),
+    BP(BOXG(0.1, 0.28, 0.5), -0.38, 1.56, 0, 0x8a2a20), BP(BOXG(0.1, 0.28, 0.5), 0.38, 1.56, 0, 0x8a2a20),
+    BP(CYLG(0.11, 0.13, 0.4, 8), 0.52, 1.58, 0, 0x8a2a20, 0, 0, -0.6), BP(CYLG(0.16, 0.16, 0.18, 8), 0.66, 1.74, 0, 0xffd75e, 0, 0, -0.6) ]),
   rock: new THREE.DodecahedronGeometry(1.5),
   cyl: new THREE.CylinderGeometry(0.38, 0.55, 3.2, 7),
   capsule: new THREE.CapsuleGeometry(0.38, 2.2, 4, 8),
@@ -352,32 +611,128 @@ const PROP_LIB = {
   lamp:        { geo: 'lamp', mat: std(0x3a3f47, { emissive: 0xffc978, emissiveIntensity: 0.85 }), kind: 'lamp' }, // street lamp (glowing lathe pole+head, city layout)
   fence:       { geo: 'box',  mat: std(0x8a6238), kind: 'fence' }, // village fence rail segment, aligned along the road
   hay:         { geo: 'sphere', mat: std(0xd8b36a), kind: 'hay' }, // round hay bale in village fields
-  warn:        { geo: 'box',  mat: std(0x3a2410, { emissive: 0xff8c1a, emissiveIntensity: 1.3 }), kind: 'warn' } // orange cliff-edge warning post (mountain layout)
+  warn:        { geo: 'box',  mat: std(0x3a2410, { emissive: 0xff8c1a, emissiveIntensity: 1.3 }), kind: 'warn' }, // orange cliff-edge warning post (mountain layout)
+  house:       { geo: 'house', mat: mergedMat, kind: 'house' }, // wooden village house / chalet
+  houseSnow:   { geo: 'houseSnow', mat: mergedMat, kind: 'house' }, // snow cabin (white roof)
+  hut:         { geo: 'hut', mat: mergedMat, kind: 'hut' }, // tropical/desert hut
+  palm:        { geo: 'palm', mat: mergedMat, kind: 'palm' }, // palm tree (tropical)
+  // ---- per-world detail props (kind = scale group in placeProp: big / med / small / special) ----
+  barn:        { geo: 'barn', mat: mergedMat, kind: 'big' },
+  shack:       { geo: 'shack', mat: mergedMat, kind: 'house' },
+  cabinLit:    { geo: 'cabinLit', mat: glowMergedMat, kind: 'house' },
+  adobe:       { geo: 'adobe', mat: mergedMat, kind: 'hut' },
+  flower:      { geo: 'flower', mat: mergedMat, kind: 'small' },
+  garden:      { geo: 'garden', mat: mergedMat, kind: 'med' },
+  well:        { geo: 'well', mat: mergedMat, kind: 'med' },
+  stonewall:   { geo: 'stonewall', mat: mergedMat, kind: 'med' },
+  logpile:     { geo: 'logpile', mat: mergedMat, kind: 'med' },
+  cart:        { geo: 'cart', mat: mergedMat, kind: 'med' },
+  scarecrow:   { geo: 'scarecrow', mat: mergedMat, kind: 'med' },
+  church:      { geo: 'church', mat: mergedMat, kind: 'big' },
+  windmill:    { geo: 'windmill', mat: mergedMat, kind: 'big' },
+  logfall:     { geo: 'logfall', mat: mergedMat, kind: 'med' },
+  stump:       { geo: 'stump', mat: mergedMat, kind: 'med' },
+  signpost:    { geo: 'signpost', mat: mergedMat, kind: 'med' },
+  laybysign:   { geo: 'laybysign', mat: mergedMat, kind: 'med' },
+  signhairpin: { geo: 'signhairpin', mat: mergedMat, kind: 'med' },
+  campfire:    { geo: 'campfire', mat: mergedMat, kind: 'med' },
+  mushroom:    { geo: 'mushroom', mat: mergedMat, kind: 'small' },
+  birdpost:    { geo: 'birdpost', mat: mergedMat, kind: 'med' },
+  parrot:      { geo: 'parrot', mat: mergedMat, kind: 'med' },
+  dune:        { geo: 'sphere', mat: std(0xd8b878, { flatShading: true }), kind: 'dune' },
+  mesa:        { geo: 'mesa', mat: std(0xb07a52, { flatShading: true }), kind: 'mesa' },
+  deadbush:    { geo: 'sphere', mat: std(0x8a7355, { flatShading: true }), kind: 'bush' },
+  bones:       { geo: 'bones', mat: mergedMat, kind: 'med' },
+  barrel:      { geo: 'barrel', mat: mergedMat, kind: 'small' },
+  hoodoo:      { geo: 'hoodoo', mat: mergedMat, kind: 'med' },
+  driftSand:   { geo: 'sphere', mat: std(0xe0c088), kind: 'drift' },
+  driftSnow:   { geo: 'sphere', mat: std(0xf4f8fa), kind: 'drift' },
+  milestone:   { geo: 'milestone', mat: mergedMat, kind: 'small' },
+  oasis:       { geo: 'oasis', mat: mergedMat, kind: 'med' },
+  fenceOld:    { geo: 'box', mat: std(0x9a938a), kind: 'fence' },
+  fenceSnow:   { geo: 'fencesnow', mat: mergedMat, kind: 'med' },
+  rail:        { geo: 'rail', mat: mergedMat, kind: 'rail' },
+  cable:       { geo: 'cable', mat: mergedMat, kind: 'big' },
+  skilift:     { geo: 'skilift', mat: mergedMat, kind: 'big' },
+  waterfall:   { geo: 'waterfall', mat: mergedMat, kind: 'med' },
+  sheep:       { geo: 'sheep', mat: mergedMat, kind: 'med' },
+  altitude:    { geo: 'altitude', mat: mergedMat, kind: 'small' },
+  snowman:     { geo: 'snowman', mat: mergedMat, kind: 'med' },
+  snowpole:    { geo: 'snowpole', mat: mergedMat, kind: 'small' },
+  pond:        { geo: 'pond', mat: waterMat, kind: 'pond' },
+  pondNeon:    { geo: 'pond', mat: new THREE.MeshBasicMaterial({ color: 0x1a5a7a, transparent: true, opacity: 0.75 }), kind: 'pond' },
+  rocksnow:    { geo: 'rocksnow', mat: mergedMat, kind: 'med' },
+  snowplow:    { geo: 'snowplow', mat: mergedMat, kind: 'med' },
+  icicle:      { geo: 'icicle', mat: mergedMat, kind: 'med' },
+  snowpile:    { geo: 'snowpile', mat: mergedMat, kind: 'med' },
+  banana:      { geo: 'banana', mat: mergedMat, kind: 'palm' },
+  bamboo:      { geo: 'bamboo', mat: mergedMat, kind: 'med' },
+  flowerbush:  { geo: 'flowerbush', mat: mergedMat, kind: 'small' },
+  torch:       { geo: 'torch', mat: glowMergedMat, kind: 'small' },
+  hammock:     { geo: 'hammock', mat: mergedMat, kind: 'med' },
+  surfboard:   { geo: 'surfboard', mat: mergedMat, kind: 'med' },
+  coconuts:    { geo: 'coconuts', mat: mergedMat, kind: 'small' },
+  boardwalk:   { geo: 'boardwalk', mat: mergedMat, kind: 'boardwalk' },
+  fruittree:   { geo: 'fruittree', mat: mergedMat, kind: 'med' },
+  lantern:     { geo: 'lantern', mat: mergedMat, kind: 'small' },
+  tank:        { geo: 'tank', mat: mergedMat, kind: 'big' },
+  billboard:   { geo: 'billboard', mat: glowMergedMat, kind: 'big' },
+  traffic:     { geo: 'traffic', mat: glowMergedMat, kind: 'med' },
+  busstop:     { geo: 'busstop', mat: mergedMat, kind: 'med' },
+  parkedRed:   { geo: 'parkedRed', mat: mergedMat, kind: 'med' },
+  parkedBlue:  { geo: 'parkedBlue', mat: mergedMat, kind: 'med' },
+  parkedGlow:  { geo: 'parkedGlow', mat: glowMergedMat, kind: 'med' },
+  hydrant:     { geo: 'hydrant', mat: mergedMat, kind: 'small' },
+  tcone:       { geo: 'tcone', mat: mergedMat, kind: 'small' },
+  barrier:     { geo: 'barrier', mat: mergedMat, kind: 'med' },
+  banner:      { geo: 'banner', mat: glowMergedMat, kind: 'med' },
+  skyline:     { geo: 'skyline', mat: mergedMat, kind: 'big' },
+  planter:     { geo: 'planter', mat: mergedMat, kind: 'med' },
+  antenna:     { geo: 'antenna', mat: glowMergedMat, kind: 'med' },
+  vending:     { geo: 'vending', mat: glowMergedMat, kind: 'med' },
+  booth:       { geo: 'booth', mat: glowMergedMat, kind: 'med' },
+  beam:        { geo: 'beam', mat: new THREE.MeshBasicMaterial({ color: 0x66d9ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), kind: 'beam' },
+  steam:       { geo: 'steam', mat: new THREE.MeshBasicMaterial({ color: 0xe8f2f8, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }), kind: 'steam' }
 };
 
-function placeProp(mesh, key, dist, side, lateral, rng, align) {
+function placeProp(mesh, key, dist, side, lateral, rng, align, scaleMul) {
   const e = PROP_LIB[key];
   mesh.geometry = GEO[e.geo];
   mesh.material = e.mat;
-  const gy = roadY(dist) - 0.2;
+  // ground height is resolved after lateral is known (hillside props must sit ON the slope, not float at road level)
   let yOff = 1;
   let radius = 1.5; // footprint radius: prop is pushed out so it never overlaps the road
-  let clear = 3.5; // extra clearance beyond the footprint (small for edge-hugging props: lamps, fences, cliff posts)
+  let clear = 4.9; // extra clearance beyond the footprint: guarantees the nearest facade/extent is >= ROAD_HALF+4.9 = 17.4, beyond the car's max edge (14.9 clamp + ~1.9 half-width = 16.8) - the car can NEVER clip inside a prop and vanish into it (edge-hugging props override below)
   // Sizes are balanced against the car (~7.1u long, ~2.2u tall at CAR_SCALE 1.55; 1 unit ≈ 0.74m at car scale):
   // trees 9–19u tall (real 7–14m), lamps ~7.5u (5.5m), buildings 12–32u (3–8 storeys), peaks 35–95u on the horizon.
-  if (e.kind === 'pine') { const s = 1.9 + rng() * 1.4; mesh.scale.set(s, s * (0.95 + rng() * 0.5), s); yOff = 0; radius = 1.05 * s; }
+  if (e.kind === 'pine') { const s = (1.9 + rng() * 1.4) * (scaleMul || 1); mesh.scale.set(s, s * (0.95 + rng() * 0.5), s); yOff = 0; radius = 1.05 * s; } // Forest passes scaleMul 1.35: bigger trees
   else if (e.kind === 'cone') { const s = 0.9 + rng() * 0.9; mesh.scale.set(s, s, s); yOff = 2.2 * s; radius = 1.7 * s; }
   else if (e.kind === 'mountain') { const s = 7 + rng() * 9; mesh.scale.set(s, s * (0.8 + rng() * 0.5), s); yOff = 0; radius = 4.6 * mesh.scale.x; } // huge faceted peaks (lathe base at y=0); clearance pushes them far out on the horizon
   else if (e.kind === 'rock') { const s = 1.1 + rng() * 1.9; mesh.scale.set(s, s * 0.8, s); yOff = 1.05 * s; radius = 1.5 * s; }
   else if (e.kind === 'cyl') { const s = 1.8 + rng() * 1.3; mesh.scale.set(s, s, s); yOff = 1.45 * s; radius = 0.55 * s; } // desert cacti tower like real saguaros
   else if (e.kind === 'bush') { mesh.scale.set(1.1 + rng() * 0.7, 0.45, 1.1 + rng() * 0.7); yOff = 0.6; radius = 1.5 * mesh.scale.x; }
-  else if (e.kind === 'building') { const sy = 12 + rng() * 20; mesh.scale.set(6 + rng() * 4, sy, 9 + rng() * 6); yOff = sy / 2; radius = Math.max(mesh.scale.x, mesh.scale.z) / 2; } // wide frontage (local Z, along road when aligned) so rows read CONNECTED; 12–32u tall towers
-  else if (e.kind === 'lamp') { const s = 2.0 + rng() * 0.5; mesh.scale.set(s, s, s); yOff = 0; radius = 0.22 * s; clear = 2.2; }
+  else if (e.kind === 'building') { const sy = 16 + rng() * 26; mesh.scale.set(8 + rng() * 5, sy, 14 + rng() * 8); yOff = sy / 2; radius = (align ? mesh.scale.x : Math.max(mesh.scale.x, mesh.scale.z)) / 2; clear = align ? 4.8 : 4.9; } // big city blocks: depth 8–13 (clearance uses depth when aligned), frontage 14–22 so facades overlap into a CONNECTED wall; 16–42u towers vs the ~2u-tall car; facade stays >=17.3 from centre, beyond the car's 16.8 max edge
+  else if (e.kind === 'lamp') { const s = 2.0 + rng() * 0.5; mesh.scale.set(s, s, s); yOff = 0; radius = 0.22 * s; clear = 3.4; } // pole sits at >=18.3 out (layout lateral), clear of the car's 16.8 edge
   else if (e.kind === 'fence') { mesh.scale.set(0.18, 1.25, 7 + rng() * 4); yOff = 0.62; radius = 0.25; clear = 2.6; } // long axis along local Z = along the road when aligned
   else if (e.kind === 'hay') { mesh.scale.set(1.2 + rng() * 0.5, 0.78, 1.2 + rng() * 0.5); yOff = 0.95; radius = 1.4; }
   else if (e.kind === 'warn') { mesh.scale.set(0.5, 1.9, 0.5); yOff = 0.95; radius = 0.3; clear = 1.1; } // cliff-edge post sits right at the edge line
+  else if (e.kind === 'house') { const s = 2.2 + rng() * 1.0; mesh.scale.set(s, s, s); yOff = 0; radius = (align ? 1.3 : 1.9) * s; } // wooden house footprint 2.6 wide x 3.4 long (unscaled)
+  else if (e.kind === 'hut') { const s = 2.0 + rng() * 0.9; mesh.scale.set(s, s, s); yOff = 0; radius = (align ? 1.4 : 2.1) * s; }
+  else if (e.kind === 'palm') { const s = (1.8 + rng() * 0.8) * (scaleMul || 1); mesh.scale.set(s, s, s); yOff = 0; radius = 1.2 * s; }
+  else if (e.kind === 'big') { const s = 2.0 + rng() * 1.4; mesh.scale.set(s, s, s); yOff = 0; radius = 2.0 * s; } // barn/church/windmill/cable car/tank/billboard/skyline (geometries built base-at-0, car-scale ~2-3.4x)
+  else if (e.kind === 'med') { const s = 1.3 + rng() * 0.9; mesh.scale.set(s, s, s); yOff = 0; radius = 1.35 * s; } // carts, signs, vehicles, animals, torches-class props
+  else if (e.kind === 'small') { const s = 0.9 + rng() * 0.5; mesh.scale.set(s, s, s); yOff = 0; radius = 0.85 * s; } // flowers, mushrooms, milestones, hydrants, cones
+  else if (e.kind === 'dune') { mesh.scale.set(10 + rng() * 6, 1.6 + rng() * 0.9, 5 + rng() * 3); yOff = -0.3; radius = mesh.scale.x * 1.5; } // wide sand dune (sphere geo, half-buried)
+  else if (e.kind === 'mesa') { const s = 4.5 + rng() * 4.5; mesh.scale.set(s, s * (0.8 + rng() * 0.4), s); yOff = 1.6 * mesh.scale.y; radius = 4.4 * s; } // flat-top mesa (centred cylinder geo)
+  else if (e.kind === 'drift') { mesh.scale.set(1.4, 0.55, 5 + rng() * 4); yOff = 0.1; radius = 2.2; } // sand/snow drift along the verge (long axis = road when aligned by layout lateral)
+  else if (e.kind === 'beam') { mesh.scale.set(1.5 + rng(), 2.2 + rng() * 1.3, 1.5 + rng()); yOff = 0; radius = 1.2; }
+  else if (e.kind === 'steam') { mesh.scale.set(1.4 + rng() * 0.8, 1.6 + rng() * 0.9, 1.4 + rng() * 0.8); yOff = 0; radius = 1.2; }
+  else if (e.kind === 'pond') { const s = 1.4 + rng() * 1.6; mesh.scale.set(s, 1, s); yOff = 0.03; radius = 1.6 * s; }
+  else if (e.kind === 'rail') { mesh.scale.set(1.15, 1.15, 1.15); yOff = 0; radius = 0.4; clear = 1.1; } // guardrail hugs the cliff edge line (like warn posts)
+  else if (e.kind === 'boardwalk') { mesh.scale.set(1.15, 1.15, 1.15); yOff = 0; radius = 1.3; }
   else { const sy = 2.5 + rng() * 3.5; mesh.scale.set(2 + rng() * 1.5, sy, 1.0); yOff = sy / 2; radius = Math.max(mesh.scale.x, mesh.scale.z) / 2; } // neon signs sit ON the ground (was floating +1.2)
-  const lat = Math.max(Math.abs(lateral), ROAD_HALF + radius + clear); // keep clear of the road surface (city buildings keep the full 3.5 sidewalk gap)
+  const lat = Math.max(Math.abs(lateral), ROAD_HALF + radius + clear); // keep clear of the road surface (city buildings keep the full sidewalk gap)
+  const gy = roadY(dist) - 0.2 + groundLiftAt(side * lat, ZONES[zoneAt(dist)]); // terrain height at this prop (Mountain slope/bank included)
   const tpProp = trackPoint(dist, side * lat);
   mesh.position.set(tpProp.x, gy + yOff, tpProp.z);
   mesh.rotation.set(0, align ? tpProp.yaw : rng() * Math.PI, 0); // aligned props (buildings, fences) face along the road; full reset so recycled meshes never inherit a tilt
@@ -385,7 +740,7 @@ function placeProp(mesh, key, dist, side, lateral, rng, align) {
 }
 
 // ---------- Road chunks (recycled) ----------
-const ROWS = 6; // segments of 8 units per 40-unit chunk
+const ROWS = 11; // segments of 4 units per 40-unit chunk (was 8u: the coarse chord cut through crests and visually buried the body on slopes)
 function makeStrip(width, material) {
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(ROWS * 2 * 3);
@@ -471,10 +826,27 @@ function updateGroundStrip(mesh, baseDist, zone) {
   mesh.geometry.computeVertexNormals();
 }
 
-const tunnelRoofMat = new THREE.MeshStandardMaterial({ color: 0x23262c, roughness: 1, side: THREE.DoubleSide }); // tunnel ceiling slab (city worlds, TUNNEL_RANGES only)
-const tunnelLightMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0 }); // tunnel ceiling light line
-const waterTex = noiseTex.clone(); waterTex.needsUpdate = true; // own texture instance so the river flows without scrolling the ground
-const waterMat = new THREE.MeshStandardMaterial({ color: 0x2e7fb8, map: waterTex, transparent: true, opacity: 0.82, roughness: 0.18, metalness: 0.1 });
+const tunnelRoofMat = new THREE.MeshStandardMaterial({ color: 0xaee9ff, transparent: true, opacity: 0.34, roughness: 0.08, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false }); // MAGIC GLASS deck: see-through both ways (road cars visible from the roof, roof cars silhouetted from below); solid from above, pass-through from below
+const tunnelEdgeMat = new THREE.MeshBasicMaterial({ color: 0x7fe8ff, side: THREE.DoubleSide }); // glowing deck edge rails
+const tunnelLightMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, side: THREE.DoubleSide }); // tunnel ceiling light line (DoubleSide: visible from inside the tunnel, not culled)
+// (waterTex/waterMat live above the prop library now - see the TDZ note there)
+function updateTunnelStrip(mesh, baseDist, h, width, centreOff) { // tunnel glass deck / edge rail following the BASE line + h (portal bumps don't distort the decks)
+  const pos = mesh.geometry.attributes.position.array;
+  const uv = mesh.geometry.attributes.uv.array;
+  const step = CHUNK_LEN / (ROWS - 1);
+  const halfW = width / 2, co = centreOff || 0;
+  for (let r = 0; r < ROWS; r++) {
+    const dist = baseDist + r * step;
+    const tpL = trackPoint(dist, co - halfW), tpR = trackPoint(dist, co + halfW), y = roadBaseY(dist) + h;
+    pos[(r * 2) * 3] = tpL.x; pos[(r * 2) * 3 + 1] = y; pos[(r * 2) * 3 + 2] = tpL.z;
+    pos[(r * 2 + 1) * 3] = tpR.x; pos[(r * 2 + 1) * 3 + 1] = y; pos[(r * 2 + 1) * 3 + 2] = tpR.z;
+    uv[(r * 2) * 2] = 0; uv[(r * 2) * 2 + 1] = dist / 24;
+    uv[(r * 2 + 1) * 2] = 1; uv[(r * 2 + 1) * 2 + 1] = dist / 24;
+  }
+  mesh.geometry.attributes.position.needsUpdate = true;
+  mesh.geometry.attributes.uv.needsUpdate = true;
+  mesh.geometry.computeVertexNormals();
+}
 function updateWaterStrip(mesh, baseDist) { // flat river surface at WATER_Y across the ravine (visible only inside GAP_RAMPS spans - elsewhere it sits under the ground)
   const pos = mesh.geometry.attributes.position.array;
   const uv = mesh.geometry.attributes.uv.array;
@@ -502,13 +874,18 @@ for (let i = 0; i < CHUNK_COUNT; i++) {
   scene.add(road); scene.add(ground);
   const tunnelRoof = makeStrip(ROAD_WIDTH + 18, tunnelRoofMat); tunnelRoof.visible = false; scene.add(tunnelRoof);
   const tunnelLight = makeStrip(1.4, tunnelLightMat); tunnelLight.visible = false; scene.add(tunnelLight);
+  const tunnelMid = makeStrip(13, tunnelRoofMat); tunnelMid.visible = false; scene.add(tunnelMid); // mid-level glass ledge (second floor)
+  const tunnelEdgeL = makeStrip(0.6, tunnelEdgeMat); tunnelEdgeL.visible = false; scene.add(tunnelEdgeL);
+  const tunnelEdgeR = makeStrip(0.6, tunnelEdgeMat); tunnelEdgeR.visible = false; scene.add(tunnelEdgeR);
+  const tunnelMidEdgeL = makeStrip(0.5, tunnelEdgeMat); tunnelMidEdgeL.visible = false; scene.add(tunnelMidEdgeL);
+  const tunnelMidEdgeR = makeStrip(0.5, tunnelEdgeMat); tunnelMidEdgeR.visible = false; scene.add(tunnelMidEdgeR);
   const water = makeStrip(170, waterMat); water.visible = false; scene.add(water);
   const props = [];
   for (let s = 0; s < 10; s++) { // 10 props per chunk: dense, detailed roadside everywhere (city rows read connected at 5 per side per 40u)
     const m = new THREE.Mesh(GEO.pine, PROP_LIB.tree.mat);
     scene.add(m); props.push(m);
   }
-  chunks.push({ road, ground, groundMat, props, baseDist: i * CHUNK_LEN - 80, seq: i, tunnelRoof, tunnelLight, water });
+  chunks.push({ road, ground, groundMat, props, baseDist: i * CHUNK_LEN - 80, seq: i, tunnelRoof, tunnelLight, tunnelMid, tunnelEdgeL, tunnelEdgeR, tunnelMidEdgeL, tunnelMidEdgeR, water });
 }
 function rebuildChunk(chunk) {
   chunk.seq += 0; // seq carries the absolute index identity via baseDist
@@ -516,11 +893,17 @@ function rebuildChunk(chunk) {
   updateStrip(chunk.road, ROAD_WIDTH, chunk.baseDist, 0, false, true); // hideGaps: road surface dives below the river inside ravines
   updateGroundStrip(chunk.ground, chunk.baseDist, zone); // terrain beside the road (Mountain: left side falls away as a hillside)
   const midDist = chunk.baseDist + CHUNK_LEN / 2;
-  const inTunnel = zone.layout === 'city' && inTunnelRange(midDist);
-  chunk.tunnelRoof.visible = inTunnel; chunk.tunnelLight.visible = inTunnel;
-  if (inTunnel) { // buildings connect overhead: roof slab following the curve at +9.2, glowing ceiling light line beneath it
-    updateStrip(chunk.tunnelRoof, ROAD_WIDTH + 18, chunk.baseDist, 9.2, false);
-    updateStrip(chunk.tunnelLight, 1.4, chunk.baseDist, 9.0, false);
+  const inTunnel = (zone.layout === 'city' && inTunnelRange(midDist)) || (zone.layout === 'mountain' && inMountainTunnelRange(midDist)); // city tunnels + Mountain rock tunnel share the roof/light strips
+  chunk.tunnelRoof.visible = inTunnel; chunk.tunnelLight.visible = inTunnel; chunk.tunnelMid.visible = inTunnel;
+  chunk.tunnelEdgeL.visible = inTunnel; chunk.tunnelEdgeR.visible = inTunnel; chunk.tunnelMidEdgeL.visible = inTunnel; chunk.tunnelMidEdgeR.visible = inTunnel;
+  if (inTunnel) { // TWO-LEVEL glass tunnel: roof deck at +TUNNEL_ROOF_H, mid glass ledge at +MID_ROOF_H, glowing edge rails on both, ceiling light line under the roof
+    updateTunnelStrip(chunk.tunnelRoof, chunk.baseDist, TUNNEL_ROOF_H, ROAD_WIDTH + 18);
+    updateTunnelStrip(chunk.tunnelLight, chunk.baseDist, TUNNEL_ROOF_H - 0.2, 1.4);
+    updateTunnelStrip(chunk.tunnelMid, chunk.baseDist, MID_ROOF_H, 13);
+    updateTunnelStrip(chunk.tunnelEdgeL, chunk.baseDist, TUNNEL_ROOF_H, 0.6, -(ROAD_WIDTH + 18) / 2 + 0.3);
+    updateTunnelStrip(chunk.tunnelEdgeR, chunk.baseDist, TUNNEL_ROOF_H, 0.6, (ROAD_WIDTH + 18) / 2 - 0.3);
+    updateTunnelStrip(chunk.tunnelMidEdgeL, chunk.baseDist, MID_ROOF_H, 0.5, -6.2);
+    updateTunnelStrip(chunk.tunnelMidEdgeR, chunk.baseDist, MID_ROOF_H, 0.5, 6.2);
   }
   const nearWater = GAP_RAMPS.some((c) => { const cc = c + Math.floor(chunk.baseDist / LAP_DIST) * LAP_DIST; return chunk.baseDist < cc + 58 && chunk.baseDist + CHUNK_LEN > cc - 40; });
   chunk.water.visible = nearWater;
@@ -528,34 +911,74 @@ function rebuildChunk(chunk) {
   chunk.groundMat.color.setHex(zone.ground);
   if (zone.name === 'Snow') chunk.groundMat.color.multiplyScalar(1.35); // bright clean snowfield (the shared noise texture otherwise greys it)
   const rng = seededRand(Math.floor(chunk.baseDist) + 7);
+  const isForestZone = zone.name === 'Forest';
+  const houseChunk = zone.layout === 'village' && rng() < (isForestZone ? 0.12 : 0.4); // villages cluster houses in some chunks, fields/trees in others (not a continuous roadside line)
+  const landmarkChunk = (Math.floor(lapFloat(chunk.baseDist) / CHUNK_LEN) % 7) === 0; // rare landmarks (church, windmill, cable car...) only on gated chunks (~1 in 7)
+  const LANDMARK_KEYS = ['church', 'windmill', 'cable', 'skilift', 'oasis', 'skyline'];
   for (let s = 0; s < chunk.props.length; s++) {
-    const dist = chunk.baseDist + rng() * CHUNK_LEN;
+    let dist = chunk.baseDist + rng() * CHUNK_LEN;
+    { const ldSlot = lapFloat(dist); if (GAP_RAMPS.some((c) => ldSlot >= c - 12 && ldSlot <= c + 62)) dist += 80; } // NEVER place scenery in/near a ravine span (the house-in-the-river fix)
     const side = s % 2 === 0 ? -1 : 1;
     let key, lateral = ROAD_HALF + 6 + rng() * 30, align = false; // default: scattered nature, set well back
     const r = rng();
     if (zone.layout === 'city') {
-      // Chicago-style street canyon: tall buildings in aligned rows both sides on the sidewalk, street lamps along the curb, neon accents where the world has them
+      // Chicago-style street: connected tower rows (aligned), lamps, signs - plus per-city furniture (billboards, parked cars, bus stops...). Neon Night swaps in its glowing extras.
       lateral = ROAD_HALF + 4 + rng() * 5;
-      if (r < 0.55) { key = rng() < 0.5 ? 'building' : 'building2'; align = true; }
-      else if (r < 0.78) { key = 'lamp'; lateral = ROAD_HALF + 4.5; }
-      else { const neon = zone.props.filter((p) => p.startsWith('neon')); key = neon.length ? neon[Math.floor(rng() * neon.length)] : 'building'; align = key.startsWith('building'); }
+      if (r < 0.42) { key = rng() < 0.5 ? 'building' : 'building2'; align = true; }
+      else if (r < 0.56) { key = 'lamp'; lateral = ROAD_HALF + 5.8; }
+      else if (r < 0.68) { const neon = zone.props.filter((p) => p.startsWith('neon')); key = neon.length ? neon[Math.floor(rng() * neon.length)] : 'building'; align = key.startsWith('building'); }
+      else if (zone.name === 'Neon Night') {
+        if (r < 0.73) { key = 'billboard'; align = true; lateral = ROAD_HALF + 6; }
+        else if (r < 0.77) key = 'vending';
+        else if (r < 0.80) key = 'booth';
+        else if (r < 0.83) { key = 'beam'; lateral = ROAD_HALF + 7; }
+        else if (r < 0.86) key = 'steam';
+        else if (r < 0.90) { key = 'parkedGlow'; align = true; lateral = ROAD_HALF + 6; }
+        else if (r < 0.94) { key = 'antenna'; lateral = ROAD_HALF + 5; }
+        else if (r < 0.97) key = 'pondNeon'; // PROP_LIB key is 'pondNeon' ('puddleNeon' here crashed Neon Night layout at load)
+        else { key = 'parkedRed'; align = true; lateral = ROAD_HALF + 6; }
+      } else {
+        if (r < 0.74) { key = 'billboard'; align = true; lateral = ROAD_HALF + 6; }
+        else if (r < 0.79) { key = 'traffic'; lateral = ROAD_HALF + 5.2; }
+        else if (r < 0.86) { key = 'parkedBlue'; align = true; lateral = ROAD_HALF + 6; }
+        else if (r < 0.90) { key = 'busstop'; align = true; lateral = ROAD_HALF + 5.5; }
+        else if (r < 0.94) { key = 'tank'; lateral = ROAD_HALF + 5 + rng() * 4; }
+        else if (r < 0.97) { key = 'skyline'; lateral = 55 + rng() * 45; }
+        else { key = 'planter'; lateral = ROAD_HALF + 5; }
+      }
     } else if (zone.layout === 'village') {
-      // dirt-track village fields: fences along the road, hay bales in the fields, trees/rocks set back
-      if (r < 0.30) { key = 'fence'; align = true; lateral = ROAD_HALF + 3.8 + rng() * 2.5; }
-      else if (r < 0.45) { key = 'hay'; lateral = ROAD_HALF + 7 + rng() * 14; }
-      else key = zone.props[Math.floor(rng() * zone.props.length)];
+      // dirt-track village fields: fences along the road, hay bales in the fields, houses/trees set back.
+      // Forest variant: far fewer fences/bales - almost every slot is a BIG tree (scaleMul below).
+      const isForest = zone.name === 'Forest';
+      const fenceP = isForest ? 0.10 : 0.28, hayP = fenceP + (isForest ? 0.04 : 0.16);
+      if (r < fenceP) { key = 'fence'; align = true; lateral = ROAD_HALF + 4.8 + rng() * 2.5; } // fence line at >=17.3 lateral: beyond the car's 16.8 max edge, never clipped through
+      else if (r < hayP) { key = 'hay'; lateral = ROAD_HALF + 7 + rng() * 14; }
+      else key = (houseChunk && rng() < 0.55) ? 'house' : zone.props[Math.floor(rng() * zone.props.length)]; // clustered houses only in house-chunks
     } else if (zone.layout === 'mountain') {
-      if (side < 0) { // cliff side (left): orange warning posts right on the edge line, sparse rocks out on the slope
-        if (r < 0.72) { key = 'warn'; lateral = ROAD_HALF + 1.8; }
+      if (side < 0) { // cliff side (left): warning posts + guardrail sections on the edge line, cable car over the valley, sparse rocks on the slope
+        if (r < 0.50) { key = 'warn'; lateral = ROAD_HALF + 1.8; }
+        else if (r < 0.72) { key = 'rail'; align = true; lateral = ROAD_HALF + 1.7; }
+        else if (r < 0.78) { key = 'cable'; lateral = ROAD_HALF + 15; }
         else { key = 'rock'; lateral = ROAD_HALF + 9 + rng() * 16; }
       } else { // hillside bank (right): peaks and rocks rising above the road
         key = zone.props[Math.floor(rng() * zone.props.length)];
         lateral = ROAD_HALF + 5 + rng() * 15;
       }
+    } else if (zone.name === 'Snow') { // sparse snowfield: orange visibility poles + snowdrift banks line the road, world scenery beyond
+      if (r < 0.26) { key = 'snowpole'; lateral = ROAD_HALF + 5.2; }
+      else if (r < 0.38) { key = 'driftSnow'; align = true; lateral = ROAD_HALF + 5; }
+      else key = zone.props[Math.floor(rng() * zone.props.length)];
+    } else if (zone.name === 'Tropical') { // sparse tropics: plank boardwalk along the verge, world scenery beyond
+      if (r < 0.16) { key = 'boardwalk'; align = true; lateral = ROAD_HALF + 5.5; }
+      else key = zone.props[Math.floor(rng() * zone.props.length)];
     } else {
       key = zone.props[Math.floor(rng() * zone.props.length)];
     }
-    placeProp(chunk.props[s], key, dist, side, lateral, rng, align);
+    if (key === 'house' || key === 'houseSnow' || key === 'hut' || key === 'shack' || key === 'cabinLit' || key === 'adobe' || key === 'parkedRed' || key === 'parkedBlue' || key === 'parkedGlow') align = true; // buildings/huts/parked cars face along the road wherever picked
+    if (LANDMARK_KEYS.indexOf(key) >= 0 && !landmarkChunk) key = (key === 'skyline' ? 'building' : (zone.props.indexOf('tree') >= 0 ? 'tree' : 'rock')); // landmarks only on gated chunks
+    const scaleMul = (zone.name === 'Forest' && (key === 'tree' || key === 'treeDark' || key === 'treeWhite')) ? 1.35 : 1; // Forest = lots of BIG trees
+    if (isForestZone && (key === 'tree' || key === 'treeDark' || key === 'treeWhite') && rng() < 0.45) lateral = ROAD_HALF + 18 + rng() * 30; // forest depth layer: canopy wall set far back
+    placeProp(chunk.props[s], key, dist, side, lateral, rng, align, scaleMul);
   }
 }
 function layoutChunks() { chunks.forEach(rebuildChunk); }
@@ -587,6 +1010,22 @@ const sunDisc = new THREE.Mesh(
   new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false, transparent: true, opacity: 0.95 })
 );
 scene.add(sunDisc);
+
+// Stars (Neon Night only, toggled in applyZone): fixed points on a far dome
+const stars = (() => {
+  const n = 700, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const th = Math.random() * Math.PI * 2, ph = Math.acos(Math.random() * 0.85); // upper dome
+    const r = 820;
+    pos[i * 3] = r * Math.sin(ph) * Math.cos(th); pos[i * 3 + 1] = r * Math.cos(ph) + 40; pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xeaf2ff, size: 1.7, sizeAttenuation: false, transparent: true, opacity: 0.9, fog: false }));
+  pts.visible = false; pts.frustumCulled = false;
+  return pts;
+})();
+scene.add(stars);
 
 const clouds = [];
 (function buildClouds() {
@@ -841,6 +1280,7 @@ function buildCarMesh(color, isPlayer, variant, number) {
   const v = variant || {};
   const wid = v.wid || 1, hei = v.hei || 1, len = v.len || 1, wheelS = v.wheel || 1;
   const group = new THREE.Group();
+  group.rotation.order = 'YXZ'; // vehicle axes: yaw outermost, then pitch, then roll - pitch/roll stay correct at EVERY heading (default 'XYZ' made pitch heading-dependent: inverted/no-op on half the circular lap, digging the body into uphills)
   const wheelList = [];
   const bodyMat = isPlayer
     ? new THREE.MeshPhysicalMaterial({ color, roughness: 0.3, metalness: 0.5, clearcoat: 0.8, clearcoatRoughness: 0.25 })
@@ -1068,6 +1508,9 @@ function startFade(group, dur, onDone) {
   });
   faders.push({ group, mats, t: 0, dur, onDone, startY: group.position.y });
 }
+function cancelFaders(group) { // drop any running fade on this group (a fade finishing AFTER respawn would drag/hide the freshly respawned car - the invisible-car bug)
+  for (let i = faders.length - 1; i >= 0; i--) if (faders[i].group === group) faders.splice(i, 1);
+}
 function updateFaders(dt) {
   for (let i = faders.length - 1; i >= 0; i--) {
     const f = faders[i];
@@ -1121,8 +1564,8 @@ for (let i = 0; i < 9; i++) {
   competitors.push({
     group: parts.group, wheels: parts.wheels, bodyMat: parts.bodyMat, tailMat: parts.tailMat, glowMat: parts.glowMat, plateMesh: parts.plate, mpHuman: false, mpSeat: -1, mpTag: null,
     number: i + 2,
-    skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: 1, thirdTimer: 0, thirdBoostUsed: false, // ALL rivals same top speed as the player (62): no slow tiers (owner direction: similar/equal speeds, skill is in driving/boost choices)
-    state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: speedCapacity() * (i < 5 ? 1 : i < 8 ? 0.85 : 0.7), targetSpeed: 50,
+    skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: 1, thirdTimer: 0, thirdBoostUsed: false, // ALL rivals share RIVAL_TOP_SPEED (68): no slow tiers among rivals; player drive top is 62, boost far exceeds both
+    state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: RIVAL_TOP_SPEED, targetSpeed: 50,
     boostT: 0, boostCharge: 0, boostMul: 0, nextBoostIn: 3 + Math.random() * 5, braking: false, hitCd: 0, airSpinAngle: 0,
     crashT: 0, flyT: 0, latVel: 0, yaw: 0, yawVel: 0, vy: 0, absY: 0, grounded: true, airTime: 0,
     finished: false, finishRank: 0, leader: null, gap: Infinity, countedPass: false, ghostT: 0, respawnAt: 0, landTimer: 0, approachStriker: null, prevLanePos: null
@@ -1214,6 +1657,7 @@ function respawnPlayer() {
   steerSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0;
   camXSmooth = null; camYSmooth = null; camZSmooth = null; lookXSmooth = null; lookYSmooth = null; lookZSmooth = null; airCamBlend = 0; camAirBlend = 0; timeScale = 1;
   car.rotation.set(0, 0, 0);
+  cancelFaders(car); // a fall/hit fade must never outlive the respawn (it would sink + hide the car again)
   resetGroupOpacity(car);
   refreshCarMats(playerGhost);
   const tpCarPos = trackPoint(playerDist, playerX); car.position.set(tpCarPos.x, carAbsY, tpCarPos.z);
@@ -1255,7 +1699,7 @@ function setupMultiplayerGrid(seats) {
     c.mpHuman = true; c.mpSeat = s.seat;
     c.state = 'racing'; c.finished = false; c.dist = distForSeat(s.seat);
     c.laneIdx = laneForSeat(s.seat); c.lanePos = LANE_X[c.laneIdx];
-    c.speed = 0; c.baseSpeed = speedCapacity(); c.tierFactor = 1;
+    c.speed = 0; c.baseSpeed = RIVAL_TOP_SPEED; c.tierFactor = 1;
     c.boostCharge = 0; c.boostT = 0; c.boostMul = 0; c.hitCd = 0; c.thirdTimer = 0; c.thirdBoostUsed = false;
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0;
     c.approachStriker = null; c.prevLanePos = c.lanePos; c.countedPass = false;
@@ -1332,7 +1776,7 @@ function updatePlayerFall(dt) {
   car.rotation.y = fallFly.yaw;
   car.rotation.x = Math.atan2(fallFly.vy, Math.max(speed, 1)) * 0.8;
   wheels.forEach((w) => { w.rotation.x -= (speed * dt) / 0.42; });
-  if (fallFly.t >= 0.8 && !fallFly.faded) { fallFly.faded = true; startFade(car, 0.3, () => { car.visible = false; }); } // vanish before respawning behind the edge
+  if (fallFly.t >= 0.88 && !fallFly.faded) { fallFly.faded = true; startFade(car, 0.15, () => { car.visible = false; }); } // vanish before respawning (fade ends 1.03 < respawn 1.05, and respawnPlayer also cancels any late fade)
   if (fallFly.t >= 1.05) { fallFly = null; respawnPlayer(); }
 }
 window.setupMultiplayerGrid = setupMultiplayerGrid;
@@ -1347,7 +1791,7 @@ function startGhost(obj) {
       if (!o.userData.origMat) o.userData.origMat = o.material;
       o.material = o.userData.origMat.clone();
       o.material.transparent = true;
-      o.material.opacity = 0.3;
+      o.material.opacity = 0.45; // ghosted but clearly visible (0.3 read as "car gone")
     }
   });
   refreshCarMats(obj);
@@ -1356,7 +1800,7 @@ function updateGhost(obj, dt) {
   if (!obj.ghostT) return;
   obj.ghostT -= dt;
   const p = 1 - Math.max(0, obj.ghostT) / 3;
-  const op = 0.3 + 0.7 * p;
+  const op = 0.45 + 0.55 * p;
   obj.group.traverse((o) => { if (o.isMesh) o.material.opacity = op; });
   if (obj.ghostT <= 0) {
     obj.ghostT = 0;
@@ -1454,26 +1898,28 @@ function updateCompetitors(dt) {
     {
       const laneDeltaPre = LANE_X[c.laneIdx] - c.lanePos;
       const hardTurn = Math.abs(laneDeltaPre) > 1.5;
-      if (c.braking && c.speed > 20) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.08); // braking charges
-      if (hardTurn && c.speed > 15) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.1); // turning charges
-      if (c.grounded && c.braking && hardTurn && c.speed > 12) // slide charging while boxed-in lane-changing behind traffic: DISTANCE-based like the player's (1 level per 20 units drifted)
-        c.boostCharge = Math.min(5, (c.boostCharge || 0) + (c.speed * dt) / DRIFT_DIST_PER_LEVEL);
-      if (c.grounded && c.speed > c.baseSpeed * 0.92) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.18); // committed racing pace banks boost steadily (rival analogue of the player's exponential accelerator charge - was 0.075/s, rivals burst far too rarely vs the player)
-      if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.05); // attacking the car ahead: hunting charges boost
-      if (own.gap < 25 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * 0.09); // nose-to-tail fighting: close-quarters hunting charges boost faster (fight for the booster)
+      const capC = DRIVING_CHARGE_CAP; // same 2.5 driving cap as the player
+      if (c.braking && c.speed > 20) c.boostCharge = Math.min(capC, (c.boostCharge || 0) + dt * 0.08); // braking charges
+      if (hardTurn && c.speed > 15) c.boostCharge = Math.min(capC, (c.boostCharge || 0) + dt * 0.1); // turning charges
+      if (c.grounded && c.braking && hardTurn && c.speed > 12) // slide charging while boxed-in lane-changing behind traffic: DISTANCE-based like the player's
+        c.boostCharge = Math.min(capC, (c.boostCharge || 0) + (c.speed * dt) / DRIFT_DIST_PER_LEVEL);
+      // (no pace/accelerator charging - owner rule: accelerating never increases boost)
+      { const tsC = tunnelSurfacesAt(c.dist, ZONES[zoneAt(c.dist)]); if (c.grounded && tsC) { const lvlC = (tsC.roof != null && c.absY >= tsC.roof - 0.5) ? 2 : (tsC.mid != null && c.absY >= tsC.mid - 0.5 ? 1 : 0); if (lvlC === 2) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * ROOF_BOOST_RATE); else if (lvlC === 1) c.boostCharge = Math.min(5, (c.boostCharge || 0) + dt * MID_BOOST_RATE); } } // deck bonuses are a location reward, not acceleration (can exceed 2.5)
+      if (own.gap < 45 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(capC, (c.boostCharge || 0) + dt * 0.05); // attacking the car ahead: hunting charges boost
+      if (own.gap < 25 && c.speed > c.baseSpeed * 0.85) c.boostCharge = Math.min(capC, (c.boostCharge || 0) + dt * 0.09); // nose-to-tail fighting: close-quarters hunting charges boost faster
     }
     c.boostThinkT -= dt; // spend decisions on a staggered human cadence
     if (c.boostThinkT <= 0) {
       c.boostThinkT = 0.2 + Math.random() * 0.15;
       const chargeC = c.boostCharge || 0;
       if (c.boostT <= 0 && chargeC >= 1 && c.grounded) { // humans bank boost in the air and spend it on touchdown
-        const clearAhead = own.gap > 14;
+        const clearAhead = own.gap > 10;
         const overtake = own.gap < 42 && own.gap > 7;
         const justLanded = (c.landTimer || 0) > 0;
         const chasingPlayer = c.dist < playerDist && (playerDist - c.dist) < 60;
         const threatened = competitors.some((o) => o !== c && o.state === 'racing' && o.dist < c.dist && (c.dist - o.dist) < 11 && o.speed > c.speed + 2)
           || (playerDist < c.dist && (c.dist - playerDist) < 11 && speed > c.speed + 2);
-        const holdFor = c.boostGreed > 0.66 ? 2 : 1; // patient bots bank to LV2+ before spending (unless escaping)
+        const holdFor = 1; // rivals spend boost at the first real opportunity (banking to LV2+ made them look slow vs the player)
         const finalPush = playerDist > LAP_DIST && chargeC >= 2 && clearAhead;
         if (threatened || justLanded || finalPush || (clearAhead && chargeC >= 3) || (overtake && chargeC >= holdFor) || (chasingPlayer && clearAhead && chargeC >= holdFor)) {
           activateCompetitorBoost(c);
@@ -1497,10 +1943,10 @@ function updateCompetitors(dt) {
       } else if (rnk !== 3) c.thirdTimer = 0;
     }
 
-    if (own.gap < 16 && !own.leaderIsPlayer) target = Math.min(target, own.speed);
-    if (own.gap < 9 && !own.leaderIsPlayer) target = Math.min(target, own.speed * 0.85); // (when the leader is the PLAYER, this rival may close in and hit it from behind if boxed in -- README §5.3)
-    c.braking = target < c.speed - 2 || own.gap < 13;
-    const rateC = target > c.speed ? 62 : 48; // rivals gain speed fast (they read as slow next to the player otherwise), firm braking
+    if (own.gap < 11 && !own.leaderIsPlayer) target = Math.min(target, own.speed); // only match speed at actual tailgating range (the old <16/<9 caps cascaded one slow moment through the whole pack)
+    if (own.gap < 6 && !own.leaderIsPlayer) target = Math.min(target, own.speed * 0.92); // (when the leader is the PLAYER, this rival may close in and hit it from behind if boxed in -- README §5.3)
+    c.braking = target < c.speed - 2 || own.gap < 9;
+    const rateC = target > c.speed ? 80 : 48; // rivals gain speed fast (they read as slow next to the player otherwise), firm braking
     c.speed = target > c.speed ? Math.min(target, c.speed + rateC * dt) : Math.max(target, c.speed - rateC * dt);
     c.tailMat.emissiveIntensity = c.braking ? 4.2 : 1.3;
 
@@ -1512,7 +1958,8 @@ function updateCompetitors(dt) {
 
     // Same jump physics as the player: launch off crests, fly, land, slope gravity
     if (c.landTimer > 0) c.landTimer -= dt;
-    const slopeBackC = (roadY(c.dist + 3) - roadY(c.dist - 6)) / 9; // wider baseline like the player: smoother rival speed on crests
+    const surfAtC = (d) => { const ts = tunnelSurfacesAt(d, ZONES[zoneAt(d)]); let best = roadY(d); if (ts) { if (ts.mid != null && c.absY >= ts.mid - 0.5) best = Math.max(best, ts.mid); if (ts.roof != null && c.absY >= ts.roof - 0.5) best = Math.max(best, ts.roof); } return best; }; // highest glass deck at/below the car (mid ledge or roof), axle-sampled below
+    const slopeBackC = (surfAtC(c.dist + 3) - surfAtC(c.dist - 6)) / 9; // slope of the driven surface (road/deck), wider baseline like the player: smoother rival speed on crests, no micro-hops on decks
     if (c.grounded) {
       const capC = c.baseSpeed * (c.boostT > 0 ? (c.boostMul || BOOST_MUL[3]) : 1) * 1.3; // fallback mid-tier mul if unset
       c.speed = Math.max(0, Math.min(capC, c.speed - slopeBackC * 14 * dt));
@@ -1520,13 +1967,17 @@ function updateCompetitors(dt) {
     const prevDistC = c.dist;
     c.dist += c.speed * dt;
     if (own.dist !== Infinity && own.gap < 9 && !own.leaderIsPlayer) c.dist = Math.max(prevDistC, Math.min(c.dist, own.dist - 9)); // never rear-end a rival leader (and never snap backwards); player leader: closing in is allowed and resolved as a hit below
+    for (const f of fuels) { // rivals grab road fuel too (instant full meter, consumed unless already full; height-checked like the player)
+      if (!f.taken && (c.boostCharge || 0) < 5 && Math.abs(c.dist - (Math.floor(c.dist / LAP_DIST) * LAP_DIST + f.dist)) < 3.0 && Math.abs(c.lanePos - f.laneX) < 2.9 && (c.absY - roadY(f.dist)) < 4.0) { f.taken = true; f.group.visible = false; f.respawnT = FUEL_RESPAWN_S; c.boostCharge = Math.min(5, (c.boostCharge || 0) + FUEL_PER_CAN); break; }
+    }
     if (c.grounded) {
       c.vy = slopeBackC * Math.max(c.speed, 0) * 1.3; // same launch factor as the player
       c.flightLevel = flightLevelForSpeed(c.speed); // same 3 flight tiers by launch speed (slow/medium/very high)
       if (c.vy > FLIGHT_LEVELS[c.flightLevel].vyCap) c.vy = FLIGHT_LEVELS[c.flightLevel].vyCap; // hard flight cap like the player: never above its tier, LV3 max
       c.absY += c.vy * dt;
-      const surfC = roadY(c.dist);
+      const surfC = Math.max(surfAtC(c.dist), surfAtC(c.dist + 2.2), surfAtC(c.dist - 2.2)); // axle-sampled surface: body bridges crests/valleys, never digs in (tunnel roof included via surfAtC)
       if (c.absY > surfC + 0.02 && c.vy > 0.5) { c.grounded = false; c.airTime = 0; }
+      else if (surfC < c.absY - 0.5) { c.grounded = false; c.airTime = 0; c.vy = Math.min(c.vy, 0); } // drove off the roof's far edge: fall, don't snap down
       else c.absY = surfC;
     } else {
       c.airTime += dt;
@@ -1538,16 +1989,16 @@ function updateCompetitors(dt) {
         const intenC = Math.max(0.55, Math.min(1, Math.abs(laneDelta) / 3)); // straight flights still spin at >=55% (showboat rounds), lane-change flights full rate
         const spinDeltaC = -dirC * intenC * spinRateC * dt;
         c.airSpinAngle = (c.airSpinAngle || 0) + spinDeltaC;
-        c.boostCharge = Math.min(5, (c.boostCharge || 0) + Math.abs(spinDeltaC) / SPIN_RAD_PER_LEVEL); // +0.5 level per full round like the player: 10 rounds = LV5 (direct accumulate; periodic activation spends it later)
+        c.boostCharge = Math.min(5, (c.boostCharge || 0) + Math.abs(spinDeltaC) / SPIN_RAD_PER_LEVEL); // same as the player: +5/6 level per full round, 6 rounds = LV5 (direct accumulate; periodic activation spends it later)
       }
-      const surfC = roadY(c.dist);
-      if (c.absY <= surfC) {
+      const surfC = Math.max(surfAtC(c.dist), surfAtC(c.dist + 2.2), surfAtC(c.dist - 2.2)); // axle-sampled surface for landings (roof included, descending only)
+      if (c.absY <= surfC && c.vy <= 0) {
         c.absY = surfC; c.grounded = true; c.landTimer = 0.3; c.vy = 0; c.airTime = 0;
         if (c.airSpinAngle) { c.yaw = (c.yaw || 0) + c.airSpinAngle; c.yaw -= Math.round(c.yaw / (Math.PI * 2)) * Math.PI * 2; c.airSpinAngle = 0; } // fold spin into yaw settle on landing
       }
     }
     const tpRace = trackPoint(c.dist, c.lanePos);
-    const dy = (roadY(c.dist + 4) - roadY(c.dist - 4)) / 8;
+    const dy = (surfAtC(c.dist + 2.2) - surfAtC(c.dist - 2.2)) / 4.4; // axle-to-axle slope: rival pitch matches ground under both axles
     c.group.position.set(tpRace.x, c.absY, tpRace.z);
     c.yaw = (c.yaw || 0) * Math.exp(-2 * dt);
     const latVelVisC = dt > 0 && c._posePrevLane != null ? (c.lanePos - c._posePrevLane) / dt : 0;
@@ -1556,8 +2007,8 @@ function updateCompetitors(dt) {
     c.group.rotation.y = tpRace.yaw + c.yaw + yawVisC + (c.airSpinAngle || 0); // + air-drift spin while flying
     const wheelSteerC = Math.max(-1, Math.min(1, latVelVisC / 14)) * 0.45;
     if (c.wheels[0]) { c.wheels[0].rotation.y = wheelSteerC; c.wheels[1].rotation.y = wheelSteerC; }
-    const targetPitchC = c.grounded ? -Math.atan(dy) : Math.atan2(c.vy, Math.max(c.speed, 1)) * 0.8;
-    c.group.rotation.x += (targetPitchC - c.group.rotation.x) * dampFactor(10, dt);
+    const targetPitchC = c.grounded ? Math.atan(dy) : Math.atan2(c.vy, Math.max(c.speed, 1)) * 0.8; // YXZ groups: +atan(dy) = nose up on uphill at every heading (see buildCarMesh)
+    c.group.rotation.x += (targetPitchC - c.group.rotation.x) * dampFactor(16, dt);
     c.wheels.forEach((w) => { w.rotation.x -= (c.speed * dt) / 0.42; });
 
     if (!c.finished && c.dist >= TOTAL_DIST) {
@@ -1804,6 +2255,38 @@ function crashSound() {
   const g = audioCtx.createGain(); g.gain.value = 0.5;
   src.connect(g); g.connect(audioCtx.destination); src.start(t);
 }
+function uiClickSound() {
+  // Premium UI click: bright descending tick + soft triangle body + tiny filtered noise transient.
+  // Short, rounded envelope (no hard cut) so it feels glossy rather than a beep.
+  if (!audioCtx || !soundOn) return;
+  const t = audioCtx.currentTime;
+  const detune = 0.97 + Math.random() * 0.06; // very slight per-click variation so repeated clicks don't feel robotic
+  const tick = audioCtx.createOscillator(), tickG = audioCtx.createGain();
+  tick.type = 'sine';
+  tick.frequency.setValueAtTime(1680 * detune, t);
+  tick.frequency.exponentialRampToValueAtTime(840 * detune, t + 0.045);
+  tickG.gain.setValueAtTime(0.055, t);
+  tickG.gain.exponentialRampToValueAtTime(0.0008, t + 0.07);
+  tick.connect(tickG); tickG.connect(audioCtx.destination);
+  tick.start(t); tick.stop(t + 0.08);
+  const body = audioCtx.createOscillator(), bodyG = audioCtx.createGain();
+  body.type = 'triangle';
+  body.frequency.setValueAtTime(640 * detune, t);
+  body.frequency.exponentialRampToValueAtTime(250, t + 0.08);
+  bodyG.gain.setValueAtTime(0.032, t);
+  bodyG.gain.exponentialRampToValueAtTime(0.0005, t + 0.1);
+  body.connect(bodyG); bodyG.connect(audioCtx.destination);
+  body.start(t); body.stop(t + 0.11);
+  const len = Math.max(1, Math.floor(audioCtx.sampleRate * 0.02));
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  const ns = audioCtx.createBufferSource(); ns.buffer = buf;
+  const nf = audioCtx.createBiquadFilter(); nf.type = 'highpass'; nf.frequency.value = 2600;
+  const ng = audioCtx.createGain(); ng.gain.value = 0.045;
+  ns.connect(nf); nf.connect(ng); ng.connect(audioCtx.destination);
+  ns.start(t);
+}
 function beep(freq, dur, type, vol) {
   if (!audioCtx || !soundOn) return;
   dur = dur || 0.16; type = type || 'square'; vol = vol || 0.1;
@@ -1814,6 +2297,17 @@ function beep(freq, dur, type, vol) {
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g); g.connect(audioCtx.destination);
   o.start(t); o.stop(t + dur + 0.02);
+}
+function metalClang() { // fuel pickup: inharmonic metal partials with fast decay + a low thud (like hitting a steel can)
+  if (!audioCtx || !soundOn) return;
+  const t = audioCtx.currentTime;
+  [[2093, 0.15], [2960, 0.09], [4230, 0.055], [587, 0.18]].forEach(([f, v]) => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'square'; o.frequency.value = f;
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 0.3);
+  });
+  beep(180, 0.1, 'triangle', 0.16);
 }
 function landSound() {
   if (!audioCtx || !soundOn) return;
@@ -1833,24 +2327,114 @@ function refreshSoundButtons() {
 }
 function toggleSound() {
   soundOn = !soundOn;
-  localStorage.setItem(SOUND_KEY, soundOn ? 'on' : 'off');
+  safeStore.set(SOUND_KEY, soundOn ? 'on' : 'off');
   refreshSoundButtons();
 }
 
 // ---------- Race flow ----------
 function boostLevel() { return boostLevelForCharge(boostCharge); }
 
+// ---------- Fuel canisters (road pickups: drive through to fill the boost meter to LV5 instantly) ----------
+const FUEL_COUNT = 10; // 10 fuel tanks per lap at different locations (one mesh each, shared across laps: 1 can = +1 boost level, plenty to fill LV5)
+const FUEL_RESPAWN_S = 0.5; // consumed cans reappear after half a second
+const fuels = [];
+const fuelBeamMat = new THREE.MeshBasicMaterial({ color: 0xffa02a, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+const fuelDiscMat = new THREE.MeshBasicMaterial({ color: 0xff8c1a, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide });
+function makeFuelLabelTexture() { // bold FUEL sign on transparent background (planes on both faces of the jerry can)
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 256, 128);
+  g.font = '900 72px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 10; g.strokeStyle = 'rgba(60,10,5,0.92)'; g.strokeText('FUEL', 128, 56);
+  g.fillStyle = '#ffe45e'; g.fillText('FUEL', 128, 56);
+  g.fillStyle = '#ffe45e'; g.fillRect(48, 96, 160, 10);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const fuelLabelMat = new THREE.MeshBasicMaterial({ map: makeFuelLabelTexture(), transparent: true, side: THREE.DoubleSide });
+function buildFuelMeshesOnce() {
+  if (fuels.length) return;
+  for (let i = 0; i < FUEL_COUNT; i++) { // 5 tanks in the whole race world, spread across the lap
+    const group = new THREE.Group();
+    const can = new THREE.Group(); // spinning group: jerry-can body + FUEL label planes front/back
+    const canMesh = new THREE.Mesh(GEO.fuelCan, mergedMat); can.add(canMesh);
+    const labF = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.52), fuelLabelMat); labF.position.set(0, 0.82, -0.42); labF.rotation.y = Math.PI; can.add(labF);
+    const labB = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.52), fuelLabelMat); labB.position.set(0, 0.82, 0.42); can.add(labB);
+    can.scale.setScalar(1.55); can.position.y = 0.15; group.add(can);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.5, 7, 10, 1, true), fuelBeamMat); beam.position.y = 3.6; group.add(beam); // light pillar so the pickup reads from afar
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(1.7, 20), fuelDiscMat); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.06; group.add(disc); // ground glow ring
+    group.visible = false;
+    scene.add(group);
+    fuels.push({ group, can, beam, dist: 0, laneX: 0, taken: true, respawnT: 0, baseY: 0, phase: i * 1.7 });
+  }
+}
+function randomFuelSpots() { // FUEL_COUNT tanks per lap, spread evenly over the drivable road (never in ravines/tunnels/on ramp crests)
+  const blocked = (p) => JUMPS.some((c) => Math.abs(p - c) < 60) || TUNNEL_RANGES.concat(MOUNTAIN_TUNNEL_RANGES).some(([a, b]) => p >= a - 70 && p <= b + 30);
+  const allowed = [];
+  for (let p = 120; p <= LAP_DIST - 120; p += 10) if (!blocked(p)) allowed.push(p); // every legal spot on the lap
+  const stride = allowed.length / FUEL_COUNT; // shared out evenly regardless of count
+  const minSep = Math.min(150, stride * 10 * 0.8);
+  let picks = [];
+  for (let attempt = 0; attempt < 40; attempt++) { // jittered even spacing, redrawn until the minimum separation holds
+    picks = [];
+    for (let i = 0; i < FUEL_COUNT; i++) {
+      const center = (i + 0.5) * stride;
+      const jitter = (Math.random() - 0.5) * stride * 0.4;
+      picks.push(allowed[Math.max(0, Math.min(allowed.length - 1, Math.round(center + jitter)))]);
+    }
+    picks.sort((a, b) => a - b);
+    if (picks.every((p, i) => i === 0 || p - picks[i - 1] >= minSep)) break;
+  }
+  return picks.map((p) => ({ p, laneX: LANE_X[Math.floor(Math.random() * LANE_X.length)] }));
+}
+function layoutFuels() {
+  buildFuelMeshesOnce();
+  const spots = randomFuelSpots(); // 5 lap positions spread across the road (same spots encountered every lap)
+  fuels.forEach((f, i) => {
+    const spot = spots[i];
+    f.dist = spot.p; f.laneX = spot.laneX; f.taken = false; f.respawnT = 0;
+    const tp = trackPoint(f.dist, f.laneX); f.baseY = roadY(f.dist);
+    f.group.position.set(tp.x, f.baseY, tp.z); f.group.rotation.y = tp.yaw; f.group.visible = true;
+  });
+}
+function updateFuels(dt, t) { // spin/bob/pulse the unconsumed canisters; consumed ones reappear after half a second
+  for (const f of fuels) {
+    if (f.taken) { if (f.respawnT > 0) { f.respawnT -= dt; if (f.respawnT <= 0) { f.taken = false; f.group.visible = true; } } continue; }
+    f.can.rotation.y += dt * 2.4;
+    f.group.position.y = f.baseY + Math.sin(t * 3 + f.phase) * 0.12;
+    const pulse = 1 + 0.18 * Math.sin(t * 5 + f.phase);
+    f.beam.scale.set(pulse, 1, pulse);
+  }
+}
+function collectFuelPlayer() { // called from updateCar after moving: drive through a canister -> +1 boost level
+  if (boostCharge >= BOOST_MAX) return; // already full: leave it on the road for later
+  const lapBase = Math.floor(playerDist / LAP_DIST) * LAP_DIST; // this tank's instance this lap (5 tanks total, shared across laps)
+  for (const f of fuels) {
+    if (f.taken) continue;
+    if (Math.abs(playerDist - (lapBase + f.dist)) < 3.0 && Math.abs(playerX - f.laneX) < 2.9 && (carAbsY - roadY(f.dist)) < 4.0) { // generous window, but flying OVER the can doesn't count - you must actually drive through it
+      f.taken = true; f.group.visible = false; f.respawnT = FUEL_RESPAWN_S; // disappears INSTANTLY (single mesh per tank), back in half a second
+      boostCharge = Math.min(BOOST_MAX, boostCharge + FUEL_PER_CAN); maxBoostLevel = Math.max(maxBoostLevel, boostCharge); // +1 level per can (5 cans = LV5)
+      fovKick = Math.max(fovKick, 2);
+      flashDeduction('deduct-hit'); // gauge pop juice (reuse)
+      metalClang(); // metallic clang: hitting steel
+      updateRocketGauge(true);
+      break;
+    }
+  }
+}
+
 function resetRace() {
   skidMarks.forEach((m) => { m.dist = -9999; m.mesh.visible = false; });
   playerDist = 0; playerX = LANE_X[2]; speed = 0; // middle lane of 5
   obstaclesCrossed = 0; boostCharge = 0;
+  layoutFuels(); // fresh random fuel spots every race (5 tanks spread across the lap)
   boostActive = false; boostTimeLeft = 0; boostLevelActive = 0; maxBoostLevel = 1;
   trauma = 0; traumaT = 0; hitStopT = 0; fovKick = 0; finished = false; zoneIndex = -1;
   chunks.forEach((c, i) => { c.baseDist = i * CHUNK_LEN - 80; });
   layoutChunks();
   steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; lookXSmooth = null; lookYSmooth = null; lookZSmooth = null; airCamBlend = 0; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
   driveLevel = 1; levelTimer = 0;
-  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0; accelHoldTimer = 0;
+  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0;
   carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0;
   const startHeading = trackPoint(0, 0).yaw; // one shared heading for the whole grid (loop tangent at the start line)
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
@@ -1870,7 +2454,7 @@ function resetRace() {
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.boostT = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;  
     c.nextBoostIn = 1.5 + Math.random() * 2.5; c.hitCd = 0; c.braking = false; c.countedPass = false; c.ghostT = 0; c.respawnAt = 0;
     c.aggression = c.baseAggression || 1; // per-driver personality, identical in every environment
-    c.speed = 0; c.baseSpeed = speedCapacity() * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; // every car (player + all rivals) has the same 62 top speed in every environment
+    c.speed = 0; c.baseSpeed = RIVAL_TOP_SPEED * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; // rivals cruise at RIVAL_TOP_SPEED (68) in every environment - faster than the player's 62 drive top, slower than a boost
     resetGroupOpacity(c.group);
     refreshCarMats(c);
     if (c.glowMat) c.glowMat.opacity = 0;
@@ -1931,7 +2515,41 @@ function updateCountdown(dt) {
   if (countdownT <= -0.4) {
     el.classList.add('hidden');
     state = 'playing';
+    showTutorial('start'); // first-timers: pause right at GO and animate what to press
   }
+}
+
+// ---------- First-time tutorial (animated hints; pauses the race, RETURN TO GAME resumes) ----------
+// Shown once per step to a brand-new player (persisted after all three), never in multiplayer.
+const TUTORIAL_KEY = 'extremeBoostRacingTutorialDone';
+let tutorialDone = safeStore.get(TUTORIAL_KEY) === '1';
+const tutorialShown = { start: false, spin: false, drift: false };
+function tutorialKey(main, sub, cls) { return '<span class="tkey ' + (cls || '') + '"><b>' + main + '</b><i>' + sub + '</i></span>'; }
+function showTutorial(step) {
+  if (tutorialDone || mpMode || tutorialShown[step] || state !== 'playing') return;
+  tutorialShown[step] = true;
+  state = 'tutorial'; // freezes the race sim (animate only steps physics in 'playing'); music keeps playing
+  const title = $('tutorialTitle'), keysEl = $('tutorialKeys'), note = $('tutorialNote');
+  if (step === 'start') {
+    title.textContent = 'READY TO RACE';
+    keysEl.innerHTML = tutorialKey('W', '&uarr; ACCEL', 'green') + '<span class="tarrow rev">&larr;</span>' + tutorialKey('A', '&larr; LEFT', 'turn') + tutorialKey('D', 'RIGHT &rarr;', 'turn') + '<span class="tarrow">&rarr;</span>';
+    note.textContent = 'Hold the accelerator to go. Tap left / right to steer between the lanes. On a phone: the on-screen ACCEL and \u2039 \u203A buttons do the same.';
+  } else if (step === 'spin') {
+    title.textContent = 'UPHILL AHEAD \u2014 SPIN!';
+    keysEl.innerHTML = tutorialKey('S', '&darr; BRAKE', 'brake') + tutorialKey('A', '&larr; / &rarr;', 'turn') + '<span class="tspin-ring">\u21BB</span>';
+    note.textContent = 'Off the ramp you fly: hold BRAKE + a turn key in the air to SPIN the car. Every full round charges boost (6 rounds = full LV5).';
+  } else if (step === 'drift') {
+    title.textContent = 'CORNER AHEAD \u2014 DRIFT!';
+    keysEl.innerHTML = tutorialKey('S', '&darr; BRAKE', 'brake') + tutorialKey('A', '&larr; / &rarr;', 'turn') + '<span class="tskid"></span>';
+    note.textContent = 'Near any turn: hold BRAKE + steer together to DRIFT \u2014 the slide earns boost fast, and 20 units of drift = +1 level.';
+  }
+  showPanel($('tutorialOverlay'));
+}
+function closeTutorial() {
+  hidePanel($('tutorialOverlay'));
+  if (state !== 'tutorial') return;
+  state = 'playing'; // resume the race exactly where it froze
+  if (tutorialShown.start && tutorialShown.spin && tutorialShown.drift) { tutorialDone = true; safeStore.set(TUTORIAL_KEY, '1'); }
 }
 function pauseRace() {
   if (mpMode) { // multiplayer races never pause: ESC toggles the Resume/Leave menu only
@@ -1995,7 +2613,7 @@ function endRace(victory) {
   $('endTitle').textContent = victory ? 'REPORT' : 'GAME OVER';
   if (victory && !mpMode && gameLevel < 8) {
     gameLevel++; // completing a stage advances the selector: Enter/Restart now starts the NEXT stage
-    localStorage.setItem(LEVEL_KEY, String(gameLevel));
+    safeStore.set(LEVEL_KEY, String(gameLevel));
     refreshMenuLevel();
   }
   refreshTouchUi();
@@ -2015,7 +2633,7 @@ function activateBoost() {
   if (state !== 'playing' || boostActive) return;
   if (boostCharge < 1) { flashDeduction('shake'); beep(160, 0.08, 'square', 0.06); return; } // need one WHOLE level banked (fractions alone do not fire)
   const lvl = boostLevel();
-  boostCharge = 0; accelHoldTimer = 0; // entire charge incl. fractional fuel is spent on the burst; accelerator ramp restarts from zero
+  boostCharge = 0; // entire charge incl. fractional fuel is spent on the burst
   boostActive = true;
   boostLevelActive = lvl;
   boostTimeLeft = BOOST_TIME[lvl];
@@ -2055,6 +2673,15 @@ window.addEventListener('keyup', (e) => {
   else if (c === 'KeyW' || c === 'ArrowUp') keys.accel = false;
   else if (c === 'KeyS' || c === 'ArrowDown') keys.brake = false;
 });
+// Premium click on EVERY button (delegated + capture: covers menu, world select, lobby and dynamically created buttons).
+// Gameplay controls keep their own sounds: boost fires its own, held touch pedals would machine-gun a click.
+document.addEventListener('click', (e) => {
+  const b = e.target && e.target.closest ? e.target.closest('button') : null;
+  if (!b || b.disabled) return;
+  if (b.id === 'boostBtn' || b.id.startsWith('touch')) return;
+  initAudio(); // unlock audio on the very first click, so even that click sounds
+  uiClickSound();
+}, true);
 window.addEventListener('blur', () => { keys.accel = keys.brake = keys.left = keys.right = false; clearTouchControls(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { keys.accel = keys.brake = keys.left = keys.right = false; if (state === 'playing') pauseRace(); }
@@ -2189,9 +2816,12 @@ function applyZone(idx) {
   if (scene.fog) { scene.fog.color.setHex(z.sky); scene.fog.far = z.fogFar; }
   hemi.color.setHex(z.hemiSky); hemi.groundColor.setHex(z.hemiGnd);
   sun.color.setHex(z.sun);
-  sunDisc.material.color.setHex(z.sun);
-  headlightSpots.forEach((l) => { l.intensity = idx >= 6 ? 55 : 20; }); // headlights available in ALL stage levels (stronger at dusk/night)
+  sunDisc.material.color.setHex(idx === 7 ? 0xdfe8ff : z.sun); // Neon Night: pale moon instead of a sun disc
+  sunDisc.scale.setScalar(idx === 7 ? 1.5 : 1);
+  stars.visible = idx === 7; // starfield only in Neon Night
+  headlightSpots.forEach((l) => { l.intensity = idx >= 6 ? 55 : (idx === 1 ? 38 : 20); }); // headlights in ALL worlds (strongest at night, stronger in Forest shade)
   roadMat.map = roadTextureFor(z.road || 'asphalt'); roadMat.needsUpdate = true; // per-world road surface (dirt village track, city asphalt, sand, snow...)
+  roadMat.roughness = idx === 7 ? 0.42 : 0.95; roadMat.metalness = idx === 7 ? 0.18 : 0.0; // Neon Night wet-asphalt sheen under the lights
   hudZone.textContent = z.name;
 }
 
@@ -2287,12 +2917,13 @@ resize();
 const clock = new THREE.Clock();
 const camTargetFov = { v: 68 };
 
-function addBoostCharge(amount) {
-  // The ONLY way directed driving earns boost (accelerating, braking, turning, sliding,
-  // air-spin rounds, hits): adds to the single continuous meter, clamped at BOOST_MAX.
-  // Already full -> earns nothing more; fractions are kept as-is (never rounded/hidden).
-  if (boostCharge >= BOOST_MAX || !(amount > 0)) return;
-  boostCharge = Math.min(BOOST_MAX, boostCharge + amount);
+function addBoostCharge(amount, cap) {
+  // The ONLY way boost is earned (driving sources, fuel cans, hits): adds to the single
+  // continuous meter. cap limits this source's reach (driving sources pass 2.5; fuel/hits
+  // default to the absolute BOOST_MAX 5). At/above the cap -> nothing more; fractions kept.
+  const lim = cap == null ? BOOST_MAX : cap;
+  if (boostCharge >= lim || !(amount > 0)) return;
+  boostCharge = Math.min(lim, boostCharge + amount);
   const wholeLvl = Math.floor(boostCharge);
   if (wholeLvl > maxBoostLevel) maxBoostLevel = wholeLvl;
 }
@@ -2331,13 +2962,23 @@ function updateCar(dt) {
   playerLatVel *= Math.exp(-(grounded ? 3 : 0.8) * dt);
   playerX = Math.max(-(ROAD_HALF + 2.4), Math.min(ROAD_HALF + 2.4, playerX));
 
-  // Mountain hillside cliff (left edge): grounded past the edge line = off the hill, tumble down and respawn behind
-  if (grounded && ZONES[zoneAt(playerDist)].layout === 'mountain' && playerX < -CLIFF_EDGE + 0.3) { startPlayerFall(); return; }
-  // Water ravine: grounded in the river itself (flight fell short) = splash, tumble and respawn before the lip ramp
-  if (grounded && inSplashZone(playerDist)) { startPlayerFall(playerDist - 38); return; }
+  // Tunnel deck state (this frame): 2 = roof deck, 1 = mid glass ledge, 0 = road. Elevated decks are exempt from cliff/splash/off-road rules and earn bonus boost.
+  const surfNow = tunnelSurfacesAt(playerDist, ZONES[zoneAt(playerDist)]);
+  const elevLevelNow = grounded && surfNow ? (surfNow.roof != null && carAbsY >= surfNow.roof - 0.5 ? 2 : (surfNow.mid != null && carAbsY >= surfNow.mid - 0.5 ? 1 : 0)) : 0;
+  const onRoofNow = elevLevelNow > 0;
 
-  // Off-road shoulder: past the outer lane edge drains boost power in real time
-  isOffroad = Math.abs(playerX) > ROAD_HALF - 0.9;
+  // First-time hints, triggered by the situation: drift near a turn, spin before an uphill ramp
+  if (isDrifting()) showTutorial('drift');
+  { const nextRamp = JUMPS.find((c) => { const dd = c - lapFloat(playerDist); return dd > 20 && dd < 90; }); if (nextRamp != null && grounded && speed > 15) showTutorial('spin'); }
+  if (state !== 'playing') return; // a tutorial just paused the race: freeze this frame here
+
+  // Mountain hillside cliff (left edge): grounded past the edge line = off the hill, tumble down and respawn behind (never while on a tunnel roof)
+  if (grounded && !onRoofNow && ZONES[zoneAt(playerDist)].layout === 'mountain' && playerX < -CLIFF_EDGE + 0.3) { startPlayerFall(); return; }
+  // Water ravine: grounded in the river itself (flight fell short) = splash, tumble and respawn before the lip ramp
+  if (grounded && !onRoofNow && inSplashZone(playerDist)) { startPlayerFall(playerDist - 38); return; }
+
+  // Off-road shoulder: past the outer lane edge drains boost power in real time (a tunnel roof is a surface, not a shoulder)
+  isOffroad = !onRoofNow && Math.abs(playerX) > ROAD_HALF - 0.9;
   if (isOffroad) {
     // Drain 1 boost level per second off the same continuous meter - the sidebar fill
     // falls smoothly the whole time off-road (count a deduction per whole level crossed).
@@ -2357,18 +2998,17 @@ function updateCar(dt) {
   // Controlled driving charges boost: accelerating, braking, and turning all add energy.
   // README §10: shoulder penalties take priority -- driving charge must not offset the drain while off-road.
   if (!isOffroad) {
-    if (keys.accel) { // EXPONENTIAL accelerator charging: hold flat-out and the rate doubles every ~0.9s (0.08/s climbing to the 1.6/s cap - was a flat 0.015/s trickle); lifting off resets the ramp
-      accelHoldTimer += dt;
-      addBoostCharge(dt * Math.min(ACCEL_CHARGE_MAX, ACCEL_CHARGE_BASE * Math.pow(2, accelHoldTimer / ACCEL_CHARGE_DOUBLE_S)));
-    } else accelHoldTimer = 0;
-    if (keys.brake && speed > 20) addBoostCharge(dt * 0.15); // braking charges visibly
-    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostCharge(dt * 0.30 * Math.abs(steerSmooth)); // TURNING the car charges in proportion to the turn - the sidebar fill climbs live while you steer
-    if (isDrifting()) addBoostCharge((speed * dt) / DRIFT_DIST_PER_LEVEL); // DISTANCE-based drift charge: +1 level per 20 units drifted (20 units = LV1, 40 = LV2, ... 100 units = LV5 max, clamped at BOOST_MAX)
+    // Accelerating does NOT charge boost (owner rule). Driving sources below share the 2.5 cap.
+    if (keys.brake && speed > 20) addBoostCharge(dt * 0.15, DRIVING_CHARGE_CAP); // braking charges
+    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostCharge(dt * 0.30 * Math.abs(steerSmooth), DRIVING_CHARGE_CAP); // turning charges in proportion to the turn
+    if (isDrifting()) addBoostCharge((speed * dt) / DRIFT_DIST_PER_LEVEL, DRIVING_CHARGE_CAP); // drift: +1 level per 20 units drifted, never past 2.5
+    if (elevLevelNow === 2) addBoostCharge(dt * ROOF_BOOST_RATE); // EXTRA boost on the tunnel ROOF (top floor pays most)
+    else if (elevLevelNow === 1) addBoostCharge(dt * MID_BOOST_RATE); // mid glass ledge pays too (second floor)
     if (airDriftingNow) {
       const spinRate = Math.min(17, Math.max(6, speed * 0.27)); // rad/s, scales with flight speed: fast flights ~3 rounds, average ~2, slow ~1
       const spinDelta = -steerSmooth * spinRate * dt; // AIR DRIFT: pure yaw spin (tyres stay down), direction follows steer; forward momentum unchanged
       airSpinAngle += spinDelta;
-      addBoostCharge(Math.abs(spinDelta) / SPIN_RAD_PER_LEVEL); // boost grows WITH the rotation, every frame: +0.5 level per full round (10 rounds = LV5), shown on the gauge mid-round, clamped at BOOST_MAX
+      addBoostCharge(Math.abs(spinDelta) / SPIN_RAD_PER_LEVEL, SPIN_CHARGE_CAP); // +5/6 level per full round: 6 rounds = LV5 (full)
     }
   }
 
@@ -2395,7 +3035,9 @@ function updateCar(dt) {
   if (speed < target) speed = Math.min(target, speed + rate * dt);
   else speed = Math.max(target, speed - rate * dt);
 
-  const slopeNow = (roadY(playerDist + 3) - roadY(playerDist - 6)) / 9; // wider sampling baseline: less crest yo-yo/jitter at speed
+  const edgeBlend = Math.max(0, Math.min(1, (Math.abs(playerX) - (ROAD_HALF - 1)) / 1.6));
+  const surfAt = (d) => { const ts = tunnelSurfacesAt(d, ZONES[zoneAt(d)]); let best = roadY(d) - 0.18 * edgeBlend; if (ts) { if (ts.mid != null && carAbsY >= ts.mid - 0.5) best = Math.max(best, ts.mid); if (ts.roof != null && carAbsY >= ts.roof - 0.5) best = Math.max(best, ts.roof); } return best; }; // highest glass deck at/below the car (pass-through from below, solid from above - the magic glass)
+  const slopeNow = (surfAt(playerDist + 3) - surfAt(playerDist - 6)) / 9; // slope of the SURFACE BEING DRIVEN (road or glass deck - never the road hidden under a roof), wider baseline vs crest jitter
   if (grounded) {
     // Gravity along the slope: downhills gain speed automatically, uphills lose it
     speed -= slopeNow * 14 * dt;
@@ -2405,18 +3047,21 @@ function updateCar(dt) {
   if (isDrifting() && keys.accel && speed < 20) speed = 20; // arcade drift sustain: holding accel through the slide floors engagement speed instead of dying to a stop
 
   playerDist += speed * dt;
+  collectFuelPlayer(); // fuel canister pickup: instant full meter (checked after moving, before surface physics)
 
   const tpNow = trackPoint(playerDist, playerX);
-  const edgeBlend = Math.max(0, Math.min(1, (Math.abs(playerX) - (ROAD_HALF - 1)) / 1.6));
-  const surfY = roadY(playerDist) - 0.18 * edgeBlend;
+  const surfFront = surfAt(playerDist + 2.2), surfRear = surfAt(playerDist - 2.2); // axle samples (wheelbase ±2.2u)
+  const surfY = Math.max(surfAt(playerDist), surfFront, surfRear); // ride height from the HIGHEST sample: the long body bridges crests/valleys instead of digging nose/tail in
   if (grounded) {
-    const slopeBackNow = (roadY(playerDist) - roadY(playerDist - 5)) / 5; // BACKWARD slope (surface just travelled): keeps vy positive past a lip/crest so launches trigger reliably (centred sampling flipped negative at the lip and ate the launch)
+    const slopeBackNow = (surfAt(playerDist) - surfAt(playerDist - 5)) / 5; // BACKWARD slope of the driven surface (road/deck): launches use the deck you're on, never the hidden road below a roof (which caused micro-hops on decks)
     vy = slopeBackNow * Math.max(speed, 0) * 1.3; // launch factor: faster car = noticeably higher/longer flight (was bare slope*speed)
     flightLevel = flightLevelForSpeed(speed); // flight tier by launch speed: slow = LV1, medium = LV2, fast = LV3
     if (vy > FLIGHT_LEVELS[flightLevel].vyCap) vy = FLIGHT_LEVELS[flightLevel].vyCap; // HARD flight cap: launch vy (hence max rise) can never exceed this tier - LV3 is the highest flight possible
     carAbsY += vy * dt;
     if (carAbsY > surfY + 0.02 && vy > 0.5) {
       grounded = false; airTime = 0; flightTurnAccum = 0; // launched: fresh flight-turn accounting
+    } else if (surfY < carAbsY - 0.5) {
+      grounded = false; airTime = 0; flightTurnAccum = 0; vy = Math.min(vy, 0); // drove off a sharp edge (tunnel roof exit / far lip): become airborne and fall, never snap down
     } else {
       carAbsY = surfY;
     }
@@ -2425,7 +3070,7 @@ function updateCar(dt) {
     flightTurnAccum += Math.abs(steerSmooth) * dt; // turning effort this flight (gates the landing ladder)
     vy -= 36 * dt;
     carAbsY += vy * dt;
-    if (carAbsY <= surfY) {
+    if (carAbsY <= surfY && vy <= 0) { // descending only: rising through a roof plane must not snap-land
       carAbsY = surfY; grounded = true; landTimer = 0.3;
       if (airSpinAngle) { // landed mid-spin: fold into spinAngle normalised to [-pi, pi]; the grounded settle below unwinds any partial turn
         spinAngle += airSpinAngle;
@@ -2445,10 +3090,11 @@ function updateCar(dt) {
   car.position.set(tpNow.x, carAbsY, tpNow.z);
   const targetRoll = -steerSmooth * (isDrifting() ? 0.2 : 0.08); // body rolls harder while sliding (exaggerated slide attitude)
   car.rotation.z += (targetRoll - car.rotation.z) * dampFactor(8, dt);
+  const slopeAxle = (surfFront - surfRear) / 4.4; // axle-to-axle slope: pitch matches the ground under BOTH axles exactly (was: slope sampled behind the car ×0.8, so ends dug in on crests/slope breaks)
   const targetPitch = grounded
-    ? -Math.atan(slopeNow) * 0.8 + (keys.accel ? -0.012 : keys.brake ? 0.02 : 0)
+    ? Math.atan(slopeAxle) + (keys.accel ? 0.012 : keys.brake ? -0.02 : 0) // YXZ: +pitch = nose UP on uphill at every heading (accel squat up, brake dive down)
     : Math.atan2(vy, Math.max(speed, 1)) * 0.85;
-  car.rotation.x += (targetPitch - car.rotation.x) * dampFactor(10, dt);
+  car.rotation.x += (targetPitch - car.rotation.x) * dampFactor(16, dt); // snappier pitch follow (was 10: lag on crests let the nose dig in)
   spinAngle += yawSpinVel * dt;
   yawSpinVel *= Math.exp(-(grounded ? 2.2 : 0.7) * dt);
   if (grounded && Math.abs(yawSpinVel) < 0.3) {
@@ -2551,8 +3197,8 @@ function updateCamera(dt, t) {
   airCamBlend += (((airDriftingCam) ? 1 : 0) - airCamBlend) * dampFactor(5, dt); // eased air-drift framing blend
   const backDist = 9.2 + camAirBlend * 2.5 + (isDrifting() ? 1.6 : 0) + airCamBlend * 2.4; // chase distance along the track tangent (pulls back sliding/air-drifting) - closer than the old 11.5 so the car is big in frame
   const targetCamX = tpCam.x - tpCam.tx * backDist, targetCamZ = tpCam.z - tpCam.tz * backDist;
-  camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(isDrifting() ? 5.5 : 8, dt); // longer lag while sliding = cinematic swing behind the car
-  camZSmooth = camZSmooth === null ? targetCamZ : camZSmooth + (targetCamZ - camZSmooth) * dampFactor(isDrifting() ? 5.5 : 8, dt);
+  camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(isDrifting() ? 7 : 12, dt); // longer lag while sliding = cinematic swing behind the car
+  camZSmooth = camZSmooth === null ? targetCamZ : camZSmooth + (targetCamZ - camZSmooth) * dampFactor(isDrifting() ? 7 : 12, dt);
   let camX = camXSmooth, camZ = camZSmooth;
   // Follow the car into the air: raise the camera with its height while airborne
   const clearance = Math.max(0, carAbsY - cy);
@@ -2562,6 +3208,13 @@ function updateCamera(dt, t) {
   let camY = camYSmooth;
   if (isOffroad && speed > 5) camY += Math.sin(performance.now() * 0.045) * 0.045;
   if (isDrifting()) { camX -= tpCam.nx * steerSmooth * 5.2; camZ -= tpCam.nz * steerSmooth * 5.2; } // slide viewpoint: camera swings wide against the turn along the track normal (outside of the slide)
+  { // HARD lateral clamp: the camera can never lose the car out of frame sideways, nor enter a building/facade (facades >=17.3 from centre)
+    const camOffNow = (camX - tpCam.x) * tpCam.nx + (camZ - tpCam.z) * tpCam.nz; // camera lateral offset from the car
+    const maxOff = isDrifting() ? 8.5 : 4.5;
+    const lo = Math.max(-maxOff, -16.8 - playerX), hi = Math.min(maxOff, 16.8 - playerX);
+    const clampedOff = Math.max(lo, Math.min(hi, camOffNow));
+    if (clampedOff !== camOffNow) { const corr = clampedOff - camOffNow; camX += tpCam.nx * corr; camZ += tpCam.nz * corr; }
+  }
   let camRollShake = 0;
   if (trauma > 0) { // trauma-based shake: trauma^2 staging, summed sines (no per-frame random buzz), decays on REAL dt so it settles during hit-stop
     trauma = Math.max(0, trauma - dt * 1.4);
@@ -2571,7 +3224,7 @@ function updateCamera(dt, t) {
     camY += Math.sin(traumaT * 2.3 + 1.3) * 0.4 * sh;
     camRollShake = Math.sin(traumaT * 1.1) * 0.05 * sh;
   }
-  const tpAhead = trackPoint(playerDist + 24, playerX * 0.85 + driftLatVel * 0.2); // look gently into the slide direction
+  const tpAhead = trackPoint(playerDist + 24, playerX * 1.0 + driftLatVel * 0.2); // look along the car's own lateral line (full playerX: the car stays centred when pinned to a side)
   // Smoothed look target (camera-systems: eased look-ahead, no whip/jitter when the target flips);
   // while air-drifting, blend the look point toward the car itself so the spin stays framed.
   const rawLookX = tpAhead.x + (car.position.x - tpAhead.x) * airCamBlend * 0.55;
@@ -2673,6 +3326,7 @@ function animate() {
   updatePlane(dt);
   updateCrowd(dt, t); // roadside crowd cheering (recycles ahead of the player)
   updateDriftSmoke(simDt); // drift smoke puffs follow sim time (slow-mo coherent)
+  updateFuels(dt, t); // spin/bob/pulse the fuel canisters
   waterTex.offset.y -= dt * 0.05; // river flow: scroll the water texture along the ravine
   if (state !== 'paused') updateFaders(simDt); // animations follow the same time scale as physics
   updateCamera(dt, t);
@@ -2703,7 +3357,7 @@ function refreshMenuLevel() {
 }
 function selectLevel(n) {
   gameLevel = Math.min(8, Math.max(1, n));
-  localStorage.setItem(LEVEL_KEY, String(gameLevel));
+  safeStore.set(LEVEL_KEY, String(gameLevel));
   refreshMenuLevel();
 }
 document.querySelectorAll('.level-btn').forEach((b) => {
@@ -2718,7 +3372,7 @@ $('levelContinueBtn').addEventListener('click', () => {
 });
 $('levelBackBtn').addEventListener('click', () => {
   gameLevel = levelBeforeSelect; // BACK discards any world change made on this screen
-  localStorage.setItem(LEVEL_KEY, String(gameLevel));
+  safeStore.set(LEVEL_KEY, String(gameLevel));
   refreshMenuLevel();
   zoneIndex = zoneAt(0);
   applyZone(zoneIndex);
@@ -2740,10 +3394,13 @@ function saveRacerName() {
   const value = input.value.trim();
   if (!value) { input.placeholder = 'Please enter a name!'; input.focus(); return; }
   racerName = value;
-  localStorage.setItem(NAME_KEY, racerName);
-  refreshRacerLabels();
-  hidePanel($('namePrompt'));
-  showPanel(mainMenu); // mode menu (single/multiplayer) comes BEFORE world selection
+  try {
+    safeStore.set(NAME_KEY, racerName); // never throws (see safeStore) - but keep the transition unconditional regardless
+    refreshRacerLabels();
+  } finally {
+    hidePanel($('namePrompt'));
+    showPanel(mainMenu); // mode menu (single/multiplayer) comes BEFORE world selection
+  }
 }
 $('saveNameBtn').addEventListener('click', saveRacerName);
 $('racerNameInput').addEventListener('keydown', (e) => {
@@ -2762,11 +3419,12 @@ function saveNameEdit() {
   const v = $('nameEditInput').value.trim();
   if (!v) { $('nameEditInput').placeholder = 'Please enter a name!'; $('nameEditInput').focus(); return; }
   racerName = v;
-  localStorage.setItem(NAME_KEY, v);
+  safeStore.set(NAME_KEY, v);
   refreshRacerLabels();
   if (window.MP && MP.setName) MP.setName(v); // multiplayer: syncs the new name to captain/room
   hidePanel($('nameEdit'));
 }
+$('tutorialBackBtn').addEventListener('click', closeTutorial);
 $('editNameBtn').addEventListener('click', openNameEdit);
 $('mpEditNameBtn').addEventListener('click', openNameEdit);
 $('nameEditSaveBtn').addEventListener('click', saveNameEdit);
@@ -2790,4 +3448,5 @@ zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
 updateHUD();
+{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v59 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
 animate();

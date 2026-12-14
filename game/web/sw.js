@@ -2,7 +2,7 @@
    (home-screen) copy opens instantly and single-player works offline.
    Bump CACHE_VERSION whenever game assets change materially, otherwise returning
    players may keep an older shell until the cache name changes. */
-const CACHE_VERSION = 'ebr-pwa-v37'; // bumped for the scale/environment/tunnel/ravine overhaul so installed copies update
+const CACHE_VERSION = 'ebr-pwa-v59'; // bumped for the first-time tutorial (animated key hints that pause the race)
 const PRECACHE = [
   './',
   './index.html',
@@ -62,6 +62,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Code assets: NETWORK FIRST (fall back to cache offline). Cache-first here once trapped an installed copy on a
+  // broken shell for multiple reloads (dead LET'S RACE) - code must always update immediately; images stay cache-first.
+  if (/\/(game|multiplayer)\.js$/.test(url.pathname) || url.pathname.endsWith('style.css')) {
+    event.respondWith(
+      fetch(request).then((response) => {
+        const copy = response.clone();
+        caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
+        return response;
+      }).catch(() => caches.match(request))
+    );
+    return;
+  }
   // Static assets: cache first (the shell is versioned), then network + backfill.
   event.respondWith(
     caches.match(request).then((cached) => cached || fetch(request).then((response) => {
