@@ -2,7 +2,7 @@
    (home-screen) copy opens instantly and single-player works offline.
    Bump CACHE_VERSION whenever game assets change materially, otherwise returning
    players may keep an older shell until the cache name changes. */
-const CACHE_VERSION = 'ebr-pwa-v65'; // bumped for the unified page design (one card language, gradient headings, consistent button rows)
+const CACHE_VERSION = 'ebr-pwa-v66'; // bumped for the fresh in-game world preview images
 const PRECACHE = [
   './',
   './index.html',
