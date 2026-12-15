@@ -51,7 +51,7 @@ body {
 
 .hud-label { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.15em; color: #00d4ff; }
 
-.hud-tl { position: absolute; top: 3%; left: 3%; text-shadow: 0 2px 8px rgba(0,0,0,.55); }
+.hud-tl { position: absolute; top: calc(3% + env(safe-area-inset-top, 0px)); left: calc(3% + env(safe-area-inset-left, 0px)); text-shadow: 0 2px 8px rgba(0,0,0,.55); }
 #hudSpeed { font-size: clamp(2rem, 5vw, 3.4rem); font-weight: 900; font-style: italic; line-height: 1; }
 .hud-sub { font-size: clamp(0.65rem, 1.4vw, 0.9rem); font-weight: 700; letter-spacing: 0.12em; }
 #boostTimerWrap {
@@ -61,31 +61,38 @@ body {
 #boostTimerWrap.on { opacity: 1; }
 #boostTimerFill { height: 100%; width: 100%; background: linear-gradient(90deg, #00d4ff, #9d7bff); }
 
-.hud-tc { position: absolute; top: 3%; left: 50%; transform: translateX(-50%); text-align: center; width: min(380px, 44vw); text-shadow: 0 2px 8px rgba(0,0,0,.55); }
+/* Top-centre column: distance -> progress -> zone -> live map. One flex flow, so the map
+   always sits under the cluster no matter the screen height (no magic offsets). */
+.hud-tc {
+  position: absolute; top: calc(3% + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+  width: min(560px, 46vw);
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  text-align: center; text-shadow: 0 2px 8px rgba(0,0,0,.55);
+}
 #hudDist { font-size: clamp(1rem, 2.4vw, 1.5rem); font-weight: 900; font-style: italic; letter-spacing: 0.05em; }
-.progress-track { height: 10px; margin: 6px 0 4px; background: rgba(255,255,255,.25); border-radius: 99px; overflow: hidden; }
+.progress-track { width: 100%; height: 10px; margin: 6px 0 4px; background: rgba(255,255,255,.25); border-radius: 99px; overflow: hidden; }
 #progressFill { height: 100%; width: 0%; background: linear-gradient(90deg, #00d4ff, #533483); transition: width 0.2s linear; }
 #hudZone { font-size: clamp(0.65rem, 1.4vw, 0.85rem); font-weight: 800; letter-spacing: 0.25em; text-transform: uppercase; color: #ffd75e; }
 #hudPos { font-size: clamp(0.8rem, 1.9vw, 1.15rem); font-weight: 900; font-style: italic; letter-spacing: 0.14em; color: #00d4ff; margin-top: 2px; }
 
-.hud-tr { position: absolute; top: 3%; right: 3%; text-align: right; text-shadow: 0 2px 8px rgba(0,0,0,.55); }
+.hud-tr { position: absolute; top: calc(3% + env(safe-area-inset-top, 0px)); right: calc(3% + env(safe-area-inset-right, 0px)); text-align: right; text-shadow: 0 2px 8px rgba(0,0,0,.55); }
 #hudScore { font-size: clamp(1.3rem, 3vw, 2rem); font-weight: 900; font-style: italic; line-height: 1.15; }
 .hud-tr-btns { margin-top: 6px; display: flex; gap: 8px; justify-content: flex-end; pointer-events: auto; }
 .icon-btn {
-  width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.5);
+  width: clamp(32px, 4.5vmin, 40px); height: clamp(32px, 4.5vmin, 40px); border-radius: 50%; border: 1px solid rgba(255,255,255,.5);
   background: rgba(10, 14, 30, .55); color: #fff; font-size: 0.9rem; cursor: pointer;
   display: flex; align-items: center; justify-content: center; transition: all .2s;
 }
 .icon-btn:hover { background: rgba(0, 212, 255, .35); transform: translateY(-2px); }
 
-.hud-bl { position: absolute; left: 3%; bottom: 4%; display: flex; gap: 22px; text-shadow: 0 2px 8px rgba(0,0,0,.55); }
+.hud-bl { position: absolute; left: calc(3% + env(safe-area-inset-left, 0px)); bottom: calc(4% + env(safe-area-inset-bottom, 0px)); display: flex; gap: 22px; text-shadow: 0 2px 8px rgba(0,0,0,.55); }
 .hud-stat { display: flex; flex-direction: column; }
 .hud-stat span:last-child { font-size: clamp(1rem, 2.2vw, 1.4rem); font-weight: 900; font-style: italic; }
 
 #hudName { color: #ffd75e; margin-top: 2px; letter-spacing: 0.18em; }
 
 #offroadWarn {
-  position: absolute; left: 3%; bottom: 13%;
+  position: absolute; left: calc(3% + env(safe-area-inset-left, 0px)); bottom: calc(13% + env(safe-area-inset-bottom, 0px));
   padding: 8px 14px; border-radius: 99px;
   background: rgba(180, 30, 30, 0.85); color: #fff;
   font-size: clamp(0.7rem, 1.6vw, 0.95rem); font-weight: 900; letter-spacing: 0.06em;
@@ -94,11 +101,10 @@ body {
 }
 @keyframes offroadBlink { from { transform: scale(1); } to { transform: scale(1.05); } }
 
-/* Live race map: ONE long horizontal bar at the top-centre on every platform (START left -> FINISH right) */
+/* Live race map: ONE long horizontal bar under the distance cluster (START left -> FINISH right).
+   It is part of the .hud-tc flow - width comes from the column, never from magic offsets. */
 #raceMap {
-  position: absolute; left: 50%; transform: translateX(-50%);
-  top: calc(3% + 66px); /* under the distance/progress cluster */
-  width: min(560px, 54vw); height: 42px;
+  position: relative; width: 100%; height: 42px; margin-top: 4px;
   display: flex; flex-direction: column; align-items: stretch;
   padding: 5px 12px; border-radius: 14px;
   background: rgba(8, 12, 24, .48); box-shadow: 0 6px 24px rgba(0,0,0,.35);
@@ -114,16 +120,16 @@ body {
 .race-map-dot { position: absolute; left: 50%; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%); border: 1px solid rgba(255,255,255,.75); z-index: 1; }
 .race-map-dot.player { width: 13px; height: 13px; border: 2px solid #fff; z-index: 2; box-shadow: 0 0 10px rgba(255,80,48,.9); }
 
-/* Boost FUEL gauge: vertical temperature/fuel meter on the right side (scale LV0-LV5, fills instantly) */
+/* Boost FUEL gauge: vertical temperature/fuel meter on the LEFT side (scale LV0-LV5, fills instantly) */
 #rocketGauge {
-  position: absolute; right: calc(3% + 6px); bottom: 118px;
+  position: absolute; left: calc(3% + 6px + env(safe-area-inset-left, 0px)); top: 36%; bottom: auto;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.55);
 }
 .fuel-gauge { display: flex; align-items: stretch; gap: 5px; }
 .fuel-cap { position: absolute; top: -26px; left: 50%; transform: translateX(-50%); font-size: 20px; line-height: 1; }
 .fuel-track {
-  position: relative; width: 26px; height: 190px; border-radius: 14px; overflow: hidden;
+  position: relative; width: 26px; height: clamp(120px, 26vh, 190px); border-radius: 14px; overflow: hidden;
   border: 2px solid rgba(255,255,255,.55); background: rgba(8, 12, 24, .55);
   box-shadow: 0 6px 18px rgba(0,0,0,.4);
 }
@@ -382,18 +388,36 @@ body.touch-mode #gameWrap {
   box-shadow: none;
 }
 
+/* ONE sizing system for the touch controls: every button size and every offset below is
+   derived from these variables, so phones, tablets and foldables scale together. */
+body.touch-mode {
+  --tc-pad: clamp(10px, 2vmin, 20px);      /* screen-edge padding */
+  --tc-gap: clamp(8px, 1.6vmin, 14px);     /* space between buttons */
+  --pedal-w: clamp(64px, 10vmin, 88px);
+  --pedal-h: clamp(80px, 13vmin, 108px);   /* ACCEL pedal height */
+  --boost-size: clamp(64px, 10vmin, 88px);
+  --steer-size: clamp(60px, 9vmin, 80px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --pedals-bottom: calc(var(--tc-pad) + var(--safe-b));
+  --boost-bottom: calc(var(--pedals-bottom) + var(--pedal-h) + var(--tc-gap));
+  --pod-bottom: calc(var(--boost-bottom) + var(--boost-size) + 8px);
+}
+
 #touchControls { position: absolute; inset: 0; z-index: 12; pointer-events: none; }
 .touch-steer {
   position: absolute; pointer-events: none;
-  left: calc(3% + env(safe-area-inset-left, 0px));
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  display: flex; gap: 10px;
+  left: calc(var(--tc-pad) + var(--safe-l));
+  bottom: var(--pedals-bottom);
+  display: flex; gap: var(--tc-gap);
 }
 .touch-pedals {
   position: absolute; pointer-events: none;
-  right: calc(6px + env(safe-area-inset-right, 0px));
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  display: flex; gap: 10px; align-items: flex-end;
+  right: calc(var(--tc-pad) + var(--safe-r));
+  bottom: var(--pedals-bottom);
+  display: flex; gap: var(--tc-gap); align-items: flex-end;
 }
 .touch-btn {
   pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none;
@@ -406,57 +430,93 @@ body.touch-mode #gameWrap {
 }
 .touch-btn.active { transform: scale(.93); background: rgba(0, 212, 255, .30); border-color: rgba(255,255,255,.85); }
 #touchLeft, #touchRight {
-  width: 60px; height: 60px; border-radius: 50%; font-size: 2.1rem; font-weight: 400; line-height: 1;
+  width: var(--steer-size); height: var(--steer-size); border-radius: 50%;
+  font-size: clamp(1.8rem, 5vmin, 2.6rem); font-weight: 400; line-height: 1;
   padding-bottom: 6px; /* optically center the chevron glyph */
 }
-#touchBrake { width: 64px; height: 64px; border-radius: 14px; font-size: .68rem; letter-spacing: .08em; color: #ff9a8a; }
-#touchAccel { width: 64px; height: 80px; border-radius: 14px; font-size: .68rem; letter-spacing: .08em; color: #8dffb8; }
+#touchBrake { width: var(--pedal-w); height: var(--pedal-w); border-radius: 14px; font-size: clamp(.6rem, 1.5vmin, .8rem); letter-spacing: .08em; color: #ff9a8a; }
+#touchAccel { width: var(--pedal-w); height: var(--pedal-h); border-radius: 14px; font-size: clamp(.6rem, 1.5vmin, .8rem); letter-spacing: .08em; color: #8dffb8; }
 #touchBrake.active { background: rgba(255, 90, 90, .32); }
 #touchAccel.active { background: rgba(60, 230, 140, .32); }
 
-/* Touch layout: one subtle bottom row on the right - BRAKE -> BOOST -> ACCEL (small transparent
-   buttons, bottom-aligned), elongated rocket centered exactly above BOOST; LONG HORIZONTAL race
-   map across the top-center under the distance (START left -> FINISH right). */
+/* Touch layout - the standard mobile-racer layout: steering under the LEFT thumb; under the
+   RIGHT thumb a clean pedal pair (BRAKE left, ACCEL big in the corner) with BOOST stacked above
+   ACCEL and the charge pod above BOOST. Every offset comes from the sizing variables above. */
+body.touch-mode #touchBrake { margin-right: 0; } /* pedals are a plain pair - no reserved slot */
 body.touch-mode #boostBtn {
-  right: calc(6px + env(safe-area-inset-right, 0px) + 64px + 10px); /* left of ACCEL, right of BRAKE */
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  width: 56px; height: 56px; padding: 0; border-radius: 50%; line-height: 1; /* clean circle, same family as the steering buttons */
+  right: calc(var(--tc-pad) + var(--safe-r)); /* right edge, directly above ACCEL */
+  bottom: var(--boost-bottom);                /* clears the ACCEL pedal */
+  width: var(--boost-size); height: var(--boost-size); padding: 0; border-radius: 50%; line-height: 1;
   display: flex; align-items: center; justify-content: center;
   background: rgba(8, 12, 24, .42); border: 1.5px solid rgba(255,255,255,.5);
-  animation: none; box-shadow: 0 4px 12px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18); backdrop-filter: blur(2px);
+  animation: none;
+  box-shadow: 0 4px 12px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.18);
+  backdrop-filter: blur(2px);
+  transition: transform .08s ease, background .12s ease, border-color .12s ease, box-shadow .2s ease;
+}
+/* Charge ring around BOOST: --charge (0..1) is written by updateBoostGauge() in game.js */
+body.touch-mode #boostBtn::before {
+  content: ""; position: absolute; inset: -5px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(#ffd75e calc(var(--charge, 0) * 360deg), rgba(255,255,255,.16) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+}
+body.touch-mode #boostBtn:hover { transform: none; }
+body.touch-mode #boostBtn:active { transform: scale(.93); }
+/* Ready to fire (>= LV1 banked): the button lights up in the game's cyan->violet accent */
+body.touch-mode #boostBtn:not(:disabled) {
+  background: linear-gradient(135deg, #00d4ff, #533483);
+  border-color: rgba(255,255,255,.9);
+  animation: boostPulse 1.2s ease-in-out infinite alternate;
 }
 body.touch-mode .boost-text { display: none; } /* phones: icon only, no BOOST word */
-body.touch-mode .boost-icon { font-size: 1.3rem; }
-body.touch-mode #touchBrake { margin-right: 76px; } /* leave the BOOST circle slot (56px + gaps) between BRAKE and ACCEL */
-body.touch-mode #rocketGauge {
-  right: calc(6px + env(safe-area-inset-right, 0px));
-  bottom: calc(12px + 76px + env(safe-area-inset-bottom, 0px));
-}
-body.touch-mode .fuel-track { height: 118px; width: 22px; }
-body.touch-mode #rocketState { max-width: 92px; line-height: 1.2; } /* wrap: never slides under ACCEL */
-body.touch-mode #rocketState { max-width: 92px; text-align: center; line-height: 1.2; } /* wrap: never slides under ACCEL */
-body.touch-mode #raceMap {
-  left: 50%; right: auto; transform: translateX(-50%);
-  top: calc(3% + 82px + env(safe-area-inset-top, 0px)); bottom: auto;
-  width: min(480px, 58vw); height: 42px; padding: 5px 12px;
-}
-body.touch-mode .race-map-title { flex-direction: row; justify-content: space-between; font-size: .58rem; }
-body.touch-mode .race-map-end { position: absolute; top: 24px; margin: 0; font-size: .52rem; }
-body.touch-mode .end-start { left: 12px; }
-body.touch-mode .end-finish { right: 12px; }
-body.touch-mode #raceMapTrack { flex: none; width: auto; height: 8px; margin: 7px 34px 0; }
-body.touch-mode #raceMapFill { left: 0; right: auto; top: 0; bottom: auto; height: 100%; width: 0%; }
-body.touch-mode .hud-bl { bottom: calc(12px + 72px + env(safe-area-inset-bottom, 0px)); }
-body.touch-mode #offroadWarn { bottom: calc(12px + 72px + 52px + env(safe-area-inset-bottom, 0px)); }
+body.touch-mode .boost-icon { font-size: clamp(1.3rem, 3vmin, 1.9rem); }
 
-/* Small landscape phones: compact right-edge stack (map -> rocket -> BOOST -> pedals), no overlaps */
+/* Charge pod: one compact glass pill on the LEFT edge - mini vertical fuel bar | LV + CHARGE BOOST */
+body.touch-mode #rocketGauge {
+  left: calc(var(--tc-pad) + var(--safe-l));
+  right: auto;
+  bottom: var(--pod-bottom); /* same vertical band as before, parked on the left side */
+  display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto;
+  column-gap: clamp(6px, 1.2vmin, 9px); align-items: center;
+  padding: clamp(5px, 1vmin, 8px) clamp(9px, 1.6vmin, 13px) clamp(5px, 1vmin, 8px) clamp(7px, 1.2vmin, 10px);
+  border-radius: 14px;
+  background: rgba(8, 12, 24, .5); border: 1px solid rgba(255,255,255,.16);
+  box-shadow: 0 6px 18px rgba(0,0,0,.35);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+body.touch-mode .fuel-gauge { grid-row: 1 / 3; align-items: center; }
+body.touch-mode .fuel-cap { display: none; } /* the BOOST button already carries the rocket icon */
+body.touch-mode .fuel-track { width: 10px; height: clamp(26px, 6vmin, 38px); border-width: 1.5px; border-radius: 6px; }
+body.touch-mode .fuel-ticks { display: none; } /* level number is in the LV label - no cramped 5..1 column */
+body.touch-mode #rocketLevelLabel { grid-column: 2; grid-row: 1; text-align: left; font-size: clamp(.8rem, 2.1vmin, 1.05rem); line-height: 1.1; }
+body.touch-mode #rocketState { grid-column: 2; grid-row: 2; max-width: none; text-align: left; font-size: clamp(.48rem, 1.3vmin, .62rem); letter-spacing: .14em; line-height: 1.1; white-space: nowrap; }
+body.touch-mode #rocketGauge.boosting { border-color: rgba(255,215,94,.55); box-shadow: 0 0 18px rgba(255,140,26,.45); }
+
+/* Top HUD on touch: respect the notch, tighten the centre column, keep the map in the flow */
+body.touch-mode .hud-tl { top: calc(2% + var(--safe-t)); left: calc(3% + var(--safe-l)); }
+body.touch-mode .hud-tr { top: calc(2% + var(--safe-t)); right: calc(3% + var(--safe-r)); }
+body.touch-mode .hud-tc { top: calc(2% + var(--safe-t)); width: min(480px, 52vw); gap: 2px; }
+body.touch-mode #raceMap { height: 40px; padding: 4px 10px; margin-top: 3px; }
+body.touch-mode .race-map-title { font-size: .58rem; }
+body.touch-mode .race-map-end { font-size: .52rem; }
+body.touch-mode #raceMapTrack { height: 8px; margin: 7px 34px 0; }
+
+/* Bottom-left HUD clears the steering cluster */
+body.touch-mode .hud-bl { bottom: calc(var(--pedals-bottom) + var(--steer-size) + 6px); }
+body.touch-mode #offroadWarn { bottom: calc(var(--pedals-bottom) + var(--steer-size) + 6px + 40px); }
+
+/* Small landscape phones: compact HUD; everything still fits top-to-bottom */
 @media (pointer: coarse) and (max-height: 500px) {
-  /* Race map sits top-center under the (now compact) distance cluster */
-  body.touch-mode #raceMap { top: calc(2% + 68px + env(safe-area-inset-top, 0px)); height: 42px; }
-  body.touch-mode .hud-tc { width: min(300px, 42vw); }
+  body.touch-mode .hud-tc { width: min(420px, 46vw); }
   body.touch-mode #hudDist { font-size: clamp(.85rem, 2vw, 1.1rem); }
   body.touch-mode .progress-track { height: 6px; margin: 3px 0 2px; }
   body.touch-mode #hudSpeed { font-size: clamp(1.5rem, 4vw, 2rem); }
+  body.touch-mode #raceMap { height: 36px; padding: 3px 10px; }
+  body.touch-mode .race-map-title { font-size: .52rem; }
+  body.touch-mode .race-map-end { top: 20px; font-size: .46rem; }
+  body.touch-mode #raceMapTrack { height: 7px; margin: 6px 32px 0; }
+  body.touch-mode #rocketState { letter-spacing: .1em; }
   /* Menus must FIT a landscape phone height without scrolling */
   body.touch-mode .menu-card { padding: 12px 16px; max-height: calc(100dvh - 12px); overflow-y: auto; }
   body.touch-mode .menu-card.small { min-width: min(420px, 92vw); }

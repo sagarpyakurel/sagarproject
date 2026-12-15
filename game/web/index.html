@@ -44,6 +44,13 @@
         <div id="hudDist">0.00 / 10 MI</div>
         <div class="progress-track"><div id="progressFill"></div></div>
         <div id="hudZone">Countryside</div>
+        <!-- Live race map: flows directly under the distance cluster, so it can never overlap it -->
+        <div id="raceMap">
+          <div class="race-map-title"><span>LIVE MAP</span><span id="raceMapPct">0%</span></div>
+          <div class="race-map-end end-finish">FINISH</div>
+          <div id="raceMapTrack"><div id="raceMapFill"></div></div>
+          <div class="race-map-end end-start">START</div>
+        </div>
       </div>
 
       <div class="hud-tr">
@@ -57,13 +64,6 @@
 
       <div class="hud-bl">
         <div class="hud-stat"><span class="hud-label">POSITION</span><span id="hudPosNow">10th</span></div>
-      </div>
-
-      <div id="raceMap">
-        <div class="race-map-title"><span>LIVE MAP</span><span id="raceMapPct">0%</span></div>
-        <div class="race-map-end end-finish">FINISH</div>
-        <div id="raceMapTrack"><div id="raceMapFill"></div></div>
-        <div class="race-map-end end-start">START</div>
       </div>
 
       <div id="rocketGauge">

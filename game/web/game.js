@@ -3107,6 +3107,7 @@ function updateRocketGauge(force) {
   lastGaugeKey = key;
   const fillEl = $('boostFill');
   if (fillEl) fillEl.style.height = (total / BOOST_MAX * 100).toFixed(1) + '%';
+  boostBtn.style.setProperty('--charge', (total / BOOST_MAX).toFixed(3)); // mobile charge ring around BOOST (0..1)
   $('rocketLevelLabel').textContent = boostActive ? 'LV ' + boostLevelActive : 'LV ' + (Math.round(banked * 10) / 10); // LV 2.4-style readout: the part-filled amount is visible, not just whole levels
   $('rocketState').textContent = boostActive ? 'BOOSTING!' : (ready ? 'READY' : 'CHARGE BOOST');
   $('rocketGauge').classList.toggle('boosting', boostActive);
