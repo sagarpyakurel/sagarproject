@@ -2,7 +2,7 @@
    (home-screen) copy opens instantly and single-player works offline.
    Bump CACHE_VERSION whenever game assets change materially, otherwise returning
    players may keep an older shell until the cache name changes. */
-const CACHE_VERSION = 'ebr-pwa-v87'; // bumped for the updated menu subtitle/descriptions
+const CACHE_VERSION = 'ebr-pwa-v88'; // bumped for MP hit FX parity and the premium visual polish
 const PRECACHE = [
   './',
   './index.html',

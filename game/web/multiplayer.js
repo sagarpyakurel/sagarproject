@@ -638,6 +638,13 @@
       c.group.position.set(tpSnap.x, snap.absY, tpSnap.z);
       c.group.rotation.y = snap.yaw;
       c.group.rotation.x = snap.pitch;
+      if (c.mpHitFxT > 0) { // knocked-away tumble after a hit (visual only - snapshots keep the truth)
+        c.mpHitFxT -= dt;
+        const k = Math.max(0, c.mpHitFxT / 0.75);
+        c.group.position.y += Math.sin((1 - k) * Math.PI) * 2.5;
+        c.group.rotation.z += (1 - k) * 6;
+        c.group.rotation.x += (1 - k) * 1.5;
+      }
       c.wheels.forEach((w) => { w.rotation.x -= (snap.speed * dt) / 0.42; });
       c.state = snap.flying ? 'flying' : 'racing';
       if (c.glowMat) c.glowMat.opacity += ((snap.boost > 0 ? 0.55 : 0) - c.glowMat.opacity) * dampFactor(8, dt);
@@ -665,11 +672,54 @@
       latVel: 0, peer, comp: c || null // latVel filled by pair loop from peer.prevLanePos
     };
   }
+  // ---------- Hit impact FX: sparks + the victim's car tumbling, on EVERY screen (same feel as single player) ----------
+  const hitSparkGeo = new THREE.BoxGeometry(0.18, 0.18, 0.6);
+  const hitSparks = [];
+  for (let i = 0; i < 16; i++) {
+    const m = new THREE.Mesh(hitSparkGeo, new THREE.MeshBasicMaterial({ color: 0xffb347, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+    m.visible = false;
+    scene.add(m);
+    hitSparks.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.45 });
+  }
+  function burstSparks(x, y, z) {
+    let n = 0;
+    for (const p of hitSparks) {
+      if (p.active) continue;
+      if (n++ >= 10) break;
+      p.active = true; p.life = p.maxLife = 0.35 + Math.random() * 0.25;
+      p.mesh.position.set(x, y + 0.8, z);
+      p.mesh.visible = true;
+      const a = Math.random() * Math.PI * 2, sp = 4 + Math.random() * 10;
+      p.vx = Math.cos(a) * sp; p.vz = Math.sin(a) * sp; p.vy = 4 + Math.random() * 9;
+      p.mesh.material.color.setHex(Math.random() < 0.5 ? 0xffb347 : 0xff5030);
+      p.mesh.material.opacity = 1;
+      p.mesh.scale.setScalar(0.6 + Math.random());
+    }
+  }
+  function updateHitSparks(dt) {
+    for (const p of hitSparks) {
+      if (!p.active) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.active = false; p.mesh.visible = false; continue; }
+      p.mesh.position.x += p.vx * dt; p.mesh.position.z += p.vz * dt; p.mesh.position.y += p.vy * dt;
+      p.vy -= 22 * dt;
+      p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
+      p.mesh.rotation.x += dt * 8; p.mesh.rotation.z += dt * 6;
+    }
+  }
   function applyHitOutcome(msg) {
     if (processedHits.has(msg.id)) return;
     processedHits.add(msg.id);
     if (processedHits.size > 300) processedHits.delete(processedHits.values().next().value);
     window.__mpLastHit = { striker: msg.strikerSeat, victim: msg.victimSeat, at: Math.floor(nowSynced()) };
+    // Same impact read as single player: the victim's car tumbles away with sparks on EVERY screen.
+    const vSlot = slotForSeat(msg.victimSeat);
+    if (vSlot) {
+      vSlot.mpHitFxT = 0.75;
+      const tpV = trackPoint(vSlot.dist, vSlot.lanePos);
+      burstSparks(tpV.x, vSlot.absY, tpV.z);
+      if (Math.abs(vSlot.dist - playerDist) < 80) addShake(0.18);
+    }
     if (msg.strikerSeat === mySeat) {
       addBoostCharge(2); // +2 levels on the one continuous meter (clamped at BOOST_MAX, fractions kept)
       activateBoost(); // spends all held charge: LV2 or higher (MP striker rule)
@@ -893,7 +943,7 @@
       return;
     }
     if (phase !== 'racing') return;
-    try { interpolateRemotes(dtSim); detectHits(dtSim); } catch (e) { window.__mpErr = String(e && e.stack || e); }
+    try { interpolateRemotes(dtSim); detectHits(dtSim); updateHitSparks(dtSim); } catch (e) { window.__mpErr = String(e && e.stack || e); }
     // airborne transition events (tighten slow-mo agreement)
     const airNow = !grounded || state === 'flyingoff';
     if (airNow !== prevLocalAirborne) { prevLocalAirborne = airNow; transport.broadcast({ type: 'airborne', on: airNow }); }

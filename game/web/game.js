@@ -304,6 +304,17 @@ function makeRoadTexture(style) {
     for (let i = 0; i < 5; i++) { const cx = 51.2 + i * 102.4; g.fillRect(cx - 34, 0, 20, 256); g.fillRect(cx + 14, 0, 20, 256); }
   }
   if (st.seam) { g.fillStyle = st.seam; for (let y = 0; y < 256; y += 64) g.fillRect(0, y, 512, 3); } // city concrete panel seams
+  // premium wear: fine cracks and slightly polished edges
+  g.strokeStyle = style === 'dirt' || style === 'sand' ? 'rgba(70,50,30,0.20)' : 'rgba(0,0,0,0.22)';
+  for (let i = 0; i < 7; i++) {
+    g.lineWidth = 0.8 + Math.random() * 1.2;
+    g.beginPath();
+    let x = Math.random() * 512, y = Math.random() * 256;
+    g.moveTo(x, y);
+    for (let k = 0; k < 5; k++) { x += (Math.random() - 0.5) * 40; y += Math.random() * 30; g.lineTo(x, y); }
+    g.stroke();
+  }
+  g.fillStyle = 'rgba(255,255,255,0.045)'; g.fillRect(0, 0, 22, 256); g.fillRect(490, 0, 22, 256);
   g.globalAlpha = style === 'dirt' || style === 'sand' ? 0.75 : 1;
   g.fillStyle = st.edge; g.fillRect(8, 0, 8, 256); g.fillRect(496, 0, 8, 256); // edges
   g.globalAlpha = st.dashAlpha; g.fillStyle = st.dash;
@@ -1488,9 +1499,7 @@ function buildCarMesh(color, isPlayer, variant, number) {
   const group = new THREE.Group();
   group.rotation.order = 'YXZ'; // vehicle axes: yaw outermost, then pitch, then roll - pitch/roll stay correct at EVERY heading (default 'XYZ' made pitch heading-dependent: inverted/no-op on half the circular lap, digging the body into uphills)
   const wheelList = [];
-  const bodyMat = isPlayer
-    ? new THREE.MeshPhysicalMaterial({ color, roughness: 0.3, metalness: 0.5, clearcoat: 0.8, clearcoatRoughness: 0.25 })
-    : new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.4 });
+  const bodyMat = new THREE.MeshPhysicalMaterial({ color, roughness: isPlayer ? 0.3 : 0.32, metalness: isPlayer ? 0.5 : 0.45, clearcoat: isPlayer ? 0.8 : 0.65, clearcoatRoughness: 0.25 }); // premium clear-coat paint on every car
   const body = new THREE.Mesh(CAR_BODY_GEO, bodyMat);
   body.scale.set(wid, hei, len);
   group.add(body);
@@ -3743,5 +3752,5 @@ zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
 updateHUD();
-{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v87 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
+{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v88 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
 animate();
