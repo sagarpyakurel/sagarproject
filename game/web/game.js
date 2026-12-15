@@ -3,9 +3,9 @@
    obstacle/boost/scoring systems, HTML HUD. Delta-time based. */
 
 // ---------- Constants ----------
-const TOTAL_MILES = 20; // 2 laps x 10 miles per lap
+let TOTAL_MILES = 20; // set per race in resetRace: RACER (level 1) is ONE 10-mile lap, PRO/ELITE are 2 laps (20 mi)
 const METERS_PER_MILE = 400;              // arcade scale: race length = TOTAL_MILES * METERS_PER_MILE units
-const TOTAL_DIST = TOTAL_MILES * METERS_PER_MILE;
+let TOTAL_DIST = TOTAL_MILES * METERS_PER_MILE;
 const LAP_DIST = 4000; // one lap = 10 miles; the race is 2 laps = 20 miles on a closed circular circuit
 const ROAD_WIDTH = 25;
 const ROAD_HALF = ROAD_WIDTH / 2;
@@ -1229,6 +1229,188 @@ function updateCrowd(dt, t) {
   crowdArmIM.instanceMatrix.needsUpdate = true;
 }
 
+// ---------- Infield park (the middle of the circuit - a whole little world seen from the air) ----------
+const infieldActors = { peopleRing: null, monkeys: [], riders: [] };
+const PARK_Y = -0.5;
+(function buildInfield() {
+  const park = new THREE.Mesh(new THREE.CircleGeometry(300, 48), new THREE.MeshStandardMaterial({ color: 0x4f9e4f, roughness: 1 }));
+  park.rotation.x = -Math.PI / 2; park.position.y = PARK_Y; scene.add(park);
+  const put = (geo, x, z, ry, sc) => { const m = new THREE.Mesh(geo, mergedMat); m.position.set(x, PARK_Y, z); if (ry) m.rotation.y = ry; if (sc) m.scale.setScalar(sc); scene.add(m); return m; };
+
+  // lake with sandy shore and a small wooden pier
+  const lake = new THREE.Mesh(new THREE.CircleGeometry(55, 36), new THREE.MeshStandardMaterial({ color: 0x2e7fb8, roughness: 0.15, metalness: 0.1 }));
+  lake.rotation.x = -Math.PI / 2; lake.position.set(-110, PARK_Y + 0.05, 60); scene.add(lake);
+  const shore = new THREE.Mesh(new THREE.RingGeometry(55, 62, 36), new THREE.MeshStandardMaterial({ color: 0xd8c08a, roughness: 1 }));
+  shore.rotation.x = -Math.PI / 2; shore.position.set(-110, PARK_Y + 0.02, 60); scene.add(shore);
+  put(mergeColored([
+    BP(BOXG(3.5, 0.22, 6), 0, 0.11, 0, 0x8a6238),
+    BP(BOXG(0.2, 0.9, 0.2), -1.5, -0.35, -2), BP(BOXG(0.2, 0.9, 0.2), 1.5, -0.35, -2), BP(BOXG(0.2, 0.9, 0.2), -1.5, -0.35, 2), BP(BOXG(0.2, 0.9, 0.2), 1.5, -0.35, 2)
+  ]), -110, 60 - 52, Math.PI / 2, 2.0);
+
+  // school with a red roof, windows, door and flag
+  put(mergeColored([
+    BP(BOXG(14, 4, 8), 0, 2, 0, 0xe8e2d0),
+    BP(prismGeo(15, 2.2, 8.6), 0, 4, 0, 0xb03a30),
+    BP(BOXG(4, 3.2, 4), 8.5, 1.6, 0, 0xe8e2d0),
+    BP(BOXG(4.4, 1.0, 4.4), 8.5, 3.8, 0, 0xb03a30),
+    BP(BOXG(1.6, 2.2, 0.1), 8.5, 1.2, -2.05, 0x4a3520),
+    BP(BOXG(1.4, 1.2, 0.1), -5, 2.4, -4.05, 0x2c3542), BP(BOXG(1.4, 1.2, 0.1), -1.4, 2.4, -4.05, 0x2c3542), BP(BOXG(1.4, 1.2, 0.1), 2.2, 2.4, -4.05, 0x2c3542), BP(BOXG(1.4, 1.2, 0.1), 5.8, 2.4, -4.05, 0x2c3542),
+    BP(CYLG(0.05, 0.05, 6, 6), 12, 3, 0, 0xffffff),
+    BP(BOXG(1.6, 1.0, 0.06), 12.9, 5.4, 0, 0xffd75e)
+  ]), 120, -90, 0.6, 2.2);
+
+  // playground: swing set, slide, sandbox
+  put(mergeColored([
+    BP(BOXG(0.15, 3, 0.15), -3, 1.5, 0, 0xff8c1a), BP(BOXG(0.15, 3, 0.15), 3, 1.5, 0, 0xff8c1a),
+    BP(BOXG(6.2, 0.16, 0.16), 0, 3, 0, 0xff8c1a),
+    BP(BOXG(0.05, 1.6, 0.05), -1.4, 2.2, 0, 0x333333), BP(BOXG(0.05, 1.6, 0.05), 1.4, 2.2, 0, 0x333333),
+    BP(BOXG(1.0, 0.1, 0.5), -1.4, 1.35, 0, 0x00a8e8), BP(BOXG(1.0, 0.1, 0.5), 1.4, 1.35, 0, 0xe83b3b),
+    BP(BOXG(1.2, 0.12, 5), 6.5, 1.2, 0, 0xffd75e, -0.35),
+    BP(BOXG(0.12, 1.8, 0.12), 6.5, 0.9, -2.6, 0x9aa0a8), BP(BOXG(0.12, 0.1, 0.12), 6.5, 1.8, -1.4, 0x9aa0a8),
+    BP(BOXG(6, 0.3, 4), -6, 0.15, 4, 0xd8c08a)
+  ]), 60, -150, -0.4, 2.0);
+
+  // people walking around the lake (the ring slowly rotates)
+  function personGeo(shirt) {
+    return mergeColored([
+      BP(BOXG(0.14, 0.5, 0.14), -0.1, 0.25, 0, 0x2c3542), BP(BOXG(0.14, 0.5, 0.14), 0.1, 0.25, 0, 0x2c3542),
+      BP(BOXG(0.36, 0.5, 0.2), 0, 0.75, 0, shirt),
+      BP(BOXG(0.1, 0.42, 0.12), -0.24, 0.72, 0, shirt), BP(BOXG(0.1, 0.42, 0.12), 0.24, 0.72, 0, shirt),
+      BP(SPHG(0.14, 7), 0, 1.15, 0, 0xd8b08a),
+      BP(SPHG(0.15, 7), 0, 1.26, 0, 0x2c2320, 0, 0, 0, 1, 0.6, 1)
+    ]);
+  }
+  const ring = new THREE.Group();
+  ring.position.set(-110, PARK_Y, 60);
+  const shirts = [0xe83b3b, 0x2a6ad2, 0xffd75e, 0x3ddc68];
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const m = new THREE.Mesh(personGeo(shirts[i % 4]), mergedMat);
+    m.position.set(Math.cos(a) * 72, 0, Math.sin(a) * 72);
+    m.rotation.y = -a + Math.PI / 2;
+    m.scale.setScalar(2.2);
+    ring.add(m);
+  }
+  scene.add(ring);
+  infieldActors.peopleRing = ring;
+
+  // cows eating grass
+  const cowGeo = mergeColored([
+    BP(BOXG(0.7, 0.6, 1.2), 0, 0.8, 0, 0xf2f0ea),
+    BP(BOXG(0.72, 0.3, 0.5), 0, 0.75, 0.2, 0x2c2320),
+    BP(BOXG(0.4, 0.36, 0.45), 0, 0.58, -0.75, 0xf2f0ea),
+    BP(BOXG(0.12, 0.1, 0.1), -0.14, 0.7, -0.95, 0xf2f0ea), BP(BOXG(0.12, 0.1, 0.1), 0.14, 0.7, -0.95, 0xf2f0ea),
+    BP(new THREE.ConeGeometry(0.05, 0.2, 5), -0.12, 0.85, -0.88, 0xf2f0ea), BP(new THREE.ConeGeometry(0.05, 0.2, 5), 0.12, 0.85, -0.88, 0xf2f0ea),
+    BP(CYLG(0.08, 0.08, 0.5, 6), -0.22, 0.25, -0.4, 0x2c2320), BP(CYLG(0.08, 0.08, 0.5, 6), 0.22, 0.25, -0.4, 0x2c2320),
+    BP(CYLG(0.08, 0.08, 0.5, 6), -0.22, 0.25, 0.4, 0x2c2320), BP(CYLG(0.08, 0.08, 0.5, 6), 0.22, 0.25, 0.4, 0x2c2320),
+    BP(BOXG(0.06, 0.5, 0.06), 0, 0.85, 0.65, 0x2c2320)
+  ]);
+  put(cowGeo, 30, 150, 2.4, 2.6); put(cowGeo, 48, 168, -0.7, 2.4);
+
+  // monkeys playing (bobbing)
+  const monkeyGeo = mergeColored([
+    BP(SPHG(0.16, 7), 0, 0.4, 0, 0x8a5a30),
+    BP(SPHG(0.12, 7), 0, 0.62, 0, 0x8a5a30),
+    BP(SPHG(0.05, 6), -0.1, 0.68, 0, 0xd8b08a), BP(SPHG(0.05, 6), 0.1, 0.68, 0, 0xd8b08a),
+    BP(BOXG(0.05, 0.3, 0.05), -0.12, 0.55, 0, 0x8a5a30, 0, 0, 0.7), BP(BOXG(0.05, 0.3, 0.05), 0.12, 0.55, 0, 0x8a5a30, 0, 0, -0.7),
+    BP(BOXG(0.05, 0.35, 0.05), -0.08, 0.18, 0, 0x8a5a30), BP(BOXG(0.05, 0.35, 0.05), 0.08, 0.18, 0, 0x8a5a30),
+    BP(new THREE.TorusGeometry(0.18, 0.03, 5, 8, Math.PI), 0, 0.4, 0.16, 0x8a5a30, Math.PI / 2, 0, 0)
+  ]);
+  [[-40, -170, 1.8], [-18, -188, 1.5]].forEach(([x, z, sc], i) => {
+    const m = put(monkeyGeo, x, z, 0, sc * 2.2);
+    m.userData.baseY = PARK_Y;
+    infieldActors.monkeys.push(m);
+  });
+
+  // horse riders circling in the field
+  const horseGeo = mergeColored([
+    BP(BOXG(0.5, 0.55, 1.3), 0, 0.85, 0, 0x7a4a24),
+    BP(BOXG(0.3, 0.5, 0.35), 0, 1.2, -0.65, 0x7a4a24, 0.3),
+    BP(BOXG(0.28, 0.3, 0.5), 0, 1.45, -0.9, 0x7a4a24),
+    BP(BOXG(0.08, 0.25, 0.08), -0.1, 1.6, -0.75, 0x5e3d24), BP(BOXG(0.08, 0.25, 0.08), 0.1, 1.6, -0.75, 0x5e3d24),
+    BP(CYLG(0.09, 0.09, 0.7, 6), -0.18, 0.35, -0.45, 0x5e3d24), BP(CYLG(0.09, 0.09, 0.7, 6), 0.18, 0.35, -0.45, 0x5e3d24),
+    BP(CYLG(0.09, 0.09, 0.7, 6), -0.18, 0.35, 0.45, 0x5e3d24), BP(CYLG(0.09, 0.09, 0.7, 6), 0.18, 0.35, 0.45, 0x5e3d24),
+    BP(BOXG(0.1, 0.5, 0.1), 0, 0.85, 0.7, 0x2c2320),
+    BP(BOXG(0.3, 0.45, 0.25), 0, 1.35, 0.05, 0xd23b2e),
+    BP(SPHG(0.12, 7), 0, 1.7, 0.05, 0xd8b08a),
+    BP(BOXG(0.1, 0.35, 0.1), -0.2, 1.3, 0.05, 0x2c3542), BP(BOXG(0.1, 0.35, 0.1), 0.2, 1.3, 0.05, 0x2c3542),
+    BP(BOXG(0.1, 0.35, 0.1), -0.22, 1.45, 0.2, 0xd23b2e), BP(BOXG(0.1, 0.35, 0.1), 0.22, 1.45, 0.2, 0xd23b2e),
+    BP(SPHG(0.1, 6), 0, 1.85, 0.05, 0x2c2320, 0, 0, 0, 1, 0.5, 1)
+  ]);
+  [0, Math.PI].forEach((a0, i) => {
+    const m = put(horseGeo, Math.cos(a0) * 210, Math.sin(a0) * 210, 0, 2.4);
+    m.userData.a0 = a0;
+    infieldActors.riders.push(m);
+  });
+
+  // scattered trees + a bench
+  for (let i = 0; i < 14; i++) {
+    const a = i * 2.4, r = 120 + (i * 37) % 140;
+    const m = new THREE.Mesh(GEO.pine, PROP_LIB.treeDark.mat);
+    m.position.set(Math.cos(a) * r, PARK_Y, Math.sin(a) * r);
+    m.scale.setScalar(2.2);
+    scene.add(m);
+  }
+  put(mergeColored([BP(BOXG(2.4, 0.15, 0.6), 0, 0.5, 0, 0x8a6238), BP(BOXG(0.15, 0.5, 0.5), -1.1, 0.25, 0, 0x5a6068), BP(BOXG(0.15, 0.5, 0.5), 1.1, 0.25, 0, 0x5a6068)]), -60, 110, 0.4, 2.0);
+
+  // ---- farm corner: barn, farmhouse, windmill, silo ----
+  put(GEO.barn, -150, -120, 0.7, 2.4);
+  put(GEO.house, -120, -155, 2.1, 2.6);
+  put(GEO.windmill, 170, 90, -0.4, 2.2);
+  put(mergeColored([BP(CYLG(1.1, 1.25, 6, 10), 0, 3, 0, 0x9aa0a8), BP(new THREE.ConeGeometry(1.45, 1.2, 10), 0, 6.6, 0, 0x6a7076)]), -172, -95, 0, 2.0);
+
+  // ---- duck pond ----
+  const pond = new THREE.Mesh(new THREE.CircleGeometry(30, 24), new THREE.MeshStandardMaterial({ color: 0x2e7fb8, roughness: 0.15, metalness: 0.1 }));
+  pond.rotation.x = -Math.PI / 2; pond.position.set(80, PARK_Y + 0.04, 120); scene.add(pond);
+
+  // ---- animals ----
+  const sheepGeo = mergeColored([
+    BP(SPHG(0.55, 8), 0, 0.75, 0, 0xf2f0ea, 0, 0, 0, 1.2, 0.9, 0.95),
+    BP(BOXG(0.3, 0.32, 0.4), 0.75, 0.7, 0, 0x2c2320),
+    BP(CYLG(0.06, 0.06, 0.45, 5), 0.4, 0.22, 0.25, 0x2c2320), BP(CYLG(0.06, 0.06, 0.45, 5), -0.4, 0.22, 0.25, 0x2c2320),
+    BP(CYLG(0.06, 0.06, 0.45, 5), 0.4, 0.22, -0.25, 0x2c2320), BP(CYLG(0.06, 0.06, 0.45, 5), -0.4, 0.22, -0.25, 0x2c2320)
+  ]);
+  const pigGeo = mergeColored([
+    BP(SPHG(0.5, 8), 0, 0.6, 0, 0xe8a0a8, 0, 0, 0, 1.25, 0.9, 1.0),
+    BP(SPHG(0.28, 7), 0.6, 0.6, 0, 0xf0b0b8),
+    BP(CYLG(0.12, 0.14, 0.18, 7), 0.85, 0.55, 0, 0xd88a94, 0, 0, Math.PI / 2),
+    BP(new THREE.ConeGeometry(0.1, 0.22, 5), 0.5, 0.85, 0.18, 0xd88a94), BP(new THREE.ConeGeometry(0.1, 0.22, 5), 0.5, 0.85, -0.18, 0xd88a94),
+    BP(CYLG(0.07, 0.07, 0.4, 5), 0.35, 0.2, 0.3, 0xd88a94), BP(CYLG(0.07, 0.07, 0.4, 5), -0.35, 0.2, 0.3, 0xd88a94),
+    BP(CYLG(0.07, 0.07, 0.4, 5), 0.35, 0.2, -0.3, 0xd88a94), BP(CYLG(0.07, 0.07, 0.4, 5), -0.35, 0.2, -0.3, 0xd88a94)
+  ]);
+  const chickenGeo = mergeColored([
+    BP(SPHG(0.22, 7), 0, 0.35, 0, 0xf5f2ea, 0, 0, 0, 1.1, 0.9, 1.0),
+    BP(SPHG(0.14, 7), 0.2, 0.55, 0, 0xf5f2ea),
+    BP(BOXG(0.08, 0.1, 0.06), 0.34, 0.55, 0, 0xff8c1a),
+    BP(BOXG(0.04, 0.14, 0.1), 0.2, 0.7, 0, 0xff3b30),
+    BP(CYLG(0.025, 0.025, 0.2, 4), -0.08, 0.12, 0, 0xff8c1a), BP(CYLG(0.025, 0.025, 0.2, 4), 0.08, 0.12, 0, 0xff8c1a)
+  ]);
+  const duckGeo = mergeColored([
+    BP(SPHG(0.24, 7), 0, 0.3, 0, 0xffd75e, 0, 0, 0, 1.2, 0.8, 1.0),
+    BP(SPHG(0.12, 7), 0.22, 0.55, 0, 0x2e8f46),
+    BP(BOXG(0.12, 0.05, 0.08), 0.34, 0.55, 0, 0xff8c1a)
+  ]);
+  const dogGeo = mergeColored([
+    BP(BOXG(0.35, 0.3, 0.7), 0, 0.35, 0, 0x8a6a48),
+    BP(SPHG(0.16, 7), 0, 0.5, -0.42, 0x8a6a48),
+    BP(BOXG(0.06, 0.18, 0.1), -0.1, 0.62, -0.38, 0x5e4630), BP(BOXG(0.06, 0.18, 0.1), 0.1, 0.62, -0.38, 0x5e4630),
+    BP(CYLG(0.05, 0.05, 0.3, 5), -0.1, 0.15, 0.25, 0x8a6a48), BP(CYLG(0.05, 0.05, 0.3, 5), 0.1, 0.15, 0.25, 0x8a6a48),
+    BP(CYLG(0.05, 0.05, 0.3, 5), -0.1, 0.15, -0.25, 0x8a6a48), BP(CYLG(0.05, 0.05, 0.3, 5), 0.1, 0.15, -0.25, 0x8a6a48),
+    BP(BOXG(0.06, 0.06, 0.25), 0, 0.42, 0.42, 0x8a6a48)
+  ]);
+  [[-20, 120], [-5, 135], [15, 150]].forEach(([x, z]) => put(sheepGeo, x, z, x * 0.1, 3.2));
+  [[-60, 60], [-45, 40]].forEach(([x, z]) => put(pigGeo, x, z, x * 0.2, 2.6));
+  [[-100, 20], [-92, 8], [-108, 12]].forEach(([x, z]) => put(chickenGeo, x, z, x, 2.4));
+  [[62, 112], [70, 126], [90, 130]].forEach(([x, z]) => put(duckGeo, x, z, x, 2.0));
+  put(dogGeo, -70, 100, 1.2, 2.2);
+})();
+function updateInfield(dt) {
+  const t = clock.elapsedTime;
+  if (infieldActors.peopleRing) infieldActors.peopleRing.rotation.y += dt * 0.06; // people strolling
+  infieldActors.monkeys.forEach((m, i) => { m.position.y = m.userData.baseY + Math.abs(Math.sin(t * 3 + i)) * 0.6; m.rotation.y += dt * 1.5; }); // monkeys playing
+  infieldActors.riders.forEach((r, i) => { const a = r.userData.a0 + t * 0.05 * (i ? -1 : 1); r.position.set(Math.cos(a) * 210, PARK_Y, Math.sin(a) * 210); r.rotation.y = -a + (i ? Math.PI / 2 : -Math.PI / 2); }); // horse riders circling
+}
+
 // ---------- Car ----------
 // Sports-car body: extruded side profile (front faces -Z), beveled edges
 const CAR_BODY_GEO = (() => {
@@ -2237,6 +2419,7 @@ function updateAudio() {
   if (musicGain) musicGain.gain.setTargetAtTime(soundLive ? 0.35 : 0, t, 0.1); // same music level in every screen
   engineOsc.frequency.setTargetAtTime(50 + speed * 1.5, t, 0.1);
   engineGain.gain.setTargetAtTime(soundLive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'over') ? 0.045 : 0, t, 0.12);
+
   noiseGain.gain.setTargetAtTime(soundLive && boostActive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'fallingoff') ? 0.1 : 0, t, 0.08);
   if (windGain) windGain.gain.setTargetAtTime(soundLive && !grounded && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'fallingoff') ? 0.1 + Math.min(0.12, Math.abs(vy) * 0.008) : 0, t, 0.09);
   if (passGain) {
@@ -2489,6 +2672,10 @@ function collectFuelPlayer() { // called from updateCar after moving: drive thro
 }
 
 function resetRace() {
+  // Race length by level: RACER = a single lap; PRO and ELITE = 2 laps (the default / multiplayer length).
+  const raceLaps = (!mpMode && difficulty === 1) ? 1 : 2;
+  TOTAL_MILES = raceLaps * (LAP_DIST / METERS_PER_MILE);
+  TOTAL_DIST = raceLaps * LAP_DIST;
   skidMarks.forEach((m) => { m.dist = -9999; m.mesh.visible = false; });
   playerDist = 0; playerX = LANE_X[2]; speed = 0; // middle lane of 5
   obstaclesCrossed = 0; boostCharge = 0;
@@ -2673,7 +2860,7 @@ function renderReport(rank, authoritative) { // final REPORT panel: standings on
   });
 }
 function endRace(victory) {
-  if (boostActive) stopBoost(); // race over: kill the boost loop so its noise can't drone behind results/lobby
+  if (boostActive) stopBoost();
   const rank = 1 + competitors.filter((c) => c.state !== 'idle' && c.dist > playerDist).length; // no score is calculated: the race result is the rank
   $('endTitle').textContent = victory ? 'REPORT' : 'GAME OVER';
   if (victory && !mpMode && gameLevel < 8) {
@@ -3020,15 +3207,15 @@ function updateCar(dt) {
   const controlFactor = 1 - Math.min(0.7, Math.abs(yawSpinVel) * 0.18); // spinning out: steering authority drops until recovered
   const airDriftingNow = !grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 12; // air-drift spin (see charge block)
   playerX += steerSmooth * lateralSpeed * (grounded ? 1 : (airDriftingNow ? 0 : 0.75)) * controlFactor * dt; // while air-drifting the car keeps its forward momentum only - the spin adds no sideways/circular travel // more steering authority in the air too
-  playerX += playerLatVel * dt;
-  if (isDrifting()) {
-    const slideTargetVel = steerSmooth * speed * 0.18; // momentum builds gently toward the turn direction (left turn -> slide left)
-    driftLatVel += (slideTargetVel - driftLatVel) * dampFactor(6, dt);
-  } else {
-    driftLatVel *= Math.exp(-2.5 * dt); // inertia: the slide carries on briefly after brake/turn is released
-  }
-  playerX += driftLatVel * dt;
-  playerLatVel *= Math.exp(-(grounded ? 3 : 0.8) * dt);
+    playerX += playerLatVel * dt;
+    if (isDrifting()) {
+      const slideTargetVel = steerSmooth * speed * 0.18; // momentum builds gently toward the turn direction (left turn -> slide left)
+      driftLatVel += (slideTargetVel - driftLatVel) * dampFactor(6, dt);
+    } else {
+      driftLatVel *= Math.exp(-2.5 * dt); // inertia: the slide carries on briefly after brake/turn is released
+    }
+    playerX += driftLatVel * dt;
+    playerLatVel *= Math.exp(-(grounded ? 3 : 0.8) * dt);
   playerX = Math.max(-(ROAD_HALF + 2.4), Math.min(ROAD_HALF + 2.4, playerX));
 
   // Tunnel deck state (this frame): 2 = roof deck, 1 = mid glass ledge, 0 = road. Elevated decks are exempt from cliff/splash/off-road rules and earn bonus boost.
@@ -3046,7 +3233,7 @@ function updateCar(dt) {
   // Water ravine: grounded in the river itself (flight fell short) = splash, tumble and respawn before the lip ramp
   if (grounded && !onRoofNow && inSplashZone(playerDist)) { startPlayerFall(playerDist - 38); return; }
 
-  // Off-road shoulder: past the outer lane edge drains boost power in real time (a tunnel roof is a surface, not a shoulder)
+  // Off-road shoulder: past the outer lane edge drains boost power in real time (a tunnel roof is a surface, not a shoulder; flying is above it all)
   isOffroad = !onRoofNow && Math.abs(playerX) > ROAD_HALF - 0.9;
   if (isOffroad) {
     // Drain 1 boost level per second off the same continuous meter - the sidebar fill
@@ -3235,7 +3422,7 @@ function updateFadeIn(obj, dt) {
 function updateWorld(dt) {
   // Recycle road chunks behind the player
   chunks.forEach((chunk) => {
-    if (chunk.baseDist + CHUNK_LEN < playerDist - 120) {
+    if (chunk.baseDist + CHUNK_LEN < playerDist - 400) { // 400 units of road kept behind: the view backwards works too
       chunk.baseDist += CHUNK_COUNT * CHUNK_LEN;
       rebuildChunk(chunk);
     }
@@ -3403,6 +3590,7 @@ function animate() {
   updateCrowd(dt, t); // roadside crowd cheering (recycles ahead of the player)
   updateDriftSmoke(simDt); // drift smoke puffs follow sim time (slow-mo coherent)
   updateFuels(dt, t); // spin/bob/pulse the fuel canisters
+  updateInfield(dt); // infield park: strolling people, playing monkeys, circling riders
   waterTex.offset.y -= dt * 0.05; // river flow: scroll the water texture along the ravine
   if (state !== 'paused') updateFaders(simDt); // animations follow the same time scale as physics
   updateCamera(dt, t);
@@ -3555,5 +3743,5 @@ zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
 updateHUD();
-{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v78 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
+{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v87 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
 animate();

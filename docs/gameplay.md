@@ -193,7 +193,7 @@ In every environment you will also find: all scenery types (trees, mountains, ro
 
 ## Levels (single player)
 
-SINGLE PLAYER opens a **zigzag level map** (levels 1-3, all open). A level sets the difficulty, then the world grid lets you race any of the 8 worlds inside it. The **owner's table** drives everything (speeds are the HUD's displayed numbers; the internal unit is displayed / 2.4):
+SINGLE PLAYER opens a **zigzag level map** (levels 1-3, all open). **RACER (level 1) is a single 10-mile lap**; PRO and ELITE race the full 2-lap 20 miles. A level sets the difficulty, then the world grid lets you race any of the 8 worlds inside it. The **owner's table** drives everything (speeds are the HUD's displayed numbers; the internal unit is displayed / 2.4):
 
 | Parameter | Level 1 (RACER) | Level 2 (PRO) | Level 3 (ELITE) |
 | --- | --- | --- | --- |
@@ -258,7 +258,7 @@ Technical details, file map, and tuning constants: see [Architecture](architectu
 
 | Thing | Value |
 | --- | --- |
-| Miles | 20 (2 laps × 10 mi × 400 units/mi = 8,000 units) |
+| Miles | RACER: 10 (1 lap) · PRO/ELITE and multiplayer: 20 (2 laps × 10 mi × 400 units/mi = 8,000 units) |
 | High tier top speed | Per level (SP): player 190/210/230 displayed, rivals 152/203/220 displayed · Multiplayer neutral 62 internal |
 | Drive stages | 60% / 80% / 100% of 62 = 37.2 / 49.6 / 62; unlock: hold top speed ~0.7s; drop a stage below previous cap − 14 |
 | Acceleration | Player 36/50/62 by drive stage, 48 boosting · Rivals 62 up / 48 down |

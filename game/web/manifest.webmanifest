@@ -1,7 +1,7 @@
 {
   "name": "Extreme Boost Racing – 3D Arcade Car Racing Game",
   "short_name": "Boost Racing",
-  "description": "Fast 3D arcade car racing in your browser: drift, spin, boost and jump across 8 worlds and 5 difficulty levels.",
+  "description": "Fast 3D arcade car racing in your browser: drift, spin, boost and jump across 8 worlds and 3 difficulty levels.",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",
