@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="web/icons/icon-192.png" width="110" alt="Extreme Boost Racing icon" />
+  <img src="web/icons/icon-192.png" width="110" alt="Rocket Drift icon" />
 </p>
 
-<h1 align="center">Extreme Boost Racing</h1>
+<h1 align="center">Rocket Drift</h1>
 
-<p align="center">Fast 3D arcade car racing in your browser - drift, spin, boost and jump across 8 worlds.<br/>Race solo against 6 rivals or go online with friends. No installs, no build step.</p>
+<p align="center">Fast 3D arcade racing in your browser - drift, spin and fly across 8 worlds.<br/>Race solo against 6 rivals or go online with friends. No installs, no build step.</p>
 
-![Extreme Boost Racing](web/images/worlds/sunset-city.jpg)
+![Rocket Drift](web/images/worlds/sunset-city.jpg)
 
 ## Features
 

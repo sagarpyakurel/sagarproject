@@ -1,8 +1,8 @@
-/* Extreme Boost Racing service worker: caches the game shell so the installed
+/* Rocket Drift service worker: caches the game shell so the installed
    (home-screen) copy opens instantly and single-player works offline.
    Bump CACHE_VERSION whenever game assets change materially, otherwise returning
    players may keep an older shell until the cache name changes. */
-const CACHE_VERSION = 'ebr-pwa-v92'; // bumped for the multiplayer ELITE car + menu redesign
+const CACHE_VERSION = 'ebr-pwa-v93'; // bumped for the Rocket Drift rename
 const PRECACHE = [
   './',
   './index.html',

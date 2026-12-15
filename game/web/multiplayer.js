@@ -1,4 +1,4 @@
-/* Extreme Boost Racing — multiplayer (2-3 players, PeerJS/WebRTC).
+/* Rocket Drift — multiplayer (2-3 players, PeerJS/WebRTC).
    Loaded after game.js. All game globals (state, playerDist, resetRace, ...)
    are shared lexical bindings from game.js and are used directly here.
    Single-player never touches this file's logic unless a room is created/joined. */

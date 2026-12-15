@@ -1,4 +1,4 @@
-# Extreme Boost Racing – 20 Miles (2 Laps of 10)
+# Rocket Drift – 20 Miles (2 Laps of 10)
 
 A simple 3D browser racing game in Three.js — 7 cars (you + 6 rivals), 5 wide lanes, a closed circular circuit raced for 2 laps (20 miles total, 10 per lap), boost earned by driving well and hitting cars, no score — rank only.
 

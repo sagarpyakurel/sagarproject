@@ -1,4 +1,4 @@
-/* EXTREME BOOST RACING - 10 MILES (2 LAPS, CIRCULAR CIRCUIT)
+/* ROCKET DRIFT - 10 MILES (2 LAPS, CIRCULAR CIRCUIT)
    Lightweight Three.js arcade racer: procedural road, 8 environments,
    obstacle/boost/scoring systems, HTML HUD. Delta-time based. */
 
@@ -3212,7 +3212,7 @@ function refreshMobileUi() {
       const sub = $('rotateSubtext');
       if (sub) sub.textContent = (mpMode && (state === 'playing' || state === 'countdown'))
         ? 'The multiplayer race is live — rotate back to landscape to keep driving.'
-        : 'Extreme Boost Racing is played in landscape';
+        : 'Rocket Drift is played in landscape';
       clearTouchControls();
       if (!mpMode && state === 'playing') pauseRace(); // SP auto-pauses; MP races never pause, the overlay only covers the view
     }
@@ -3936,5 +3936,5 @@ zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
 updateHUD();
-{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v92 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
+{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v93 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
 animate();

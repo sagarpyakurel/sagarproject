@@ -1,7 +1,7 @@
 {
-  "name": "Extreme Boost Racing – 3D Arcade Car Racing Game",
-  "short_name": "Boost Racing",
-  "description": "Fast 3D arcade car racing in your browser: drift, spin, boost and jump across 8 worlds and 3 difficulty levels.",
+  "name": "Rocket Drift – 3D Drift & Racing Game",
+  "short_name": "Rocket Drift",
+  "description": "Fast 3D arcade racing in your browser: drift, spin and fly across 8 worlds, charge your rocket boost and race rivals or friends online.",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",
