@@ -26,7 +26,7 @@ const DIFFICULTIES = [
   // overtake = chance to attempt a pass when blocked, avoid = chance to brake / not merge recklessly,
   // react = reaction delay in seconds (decision cadence).
   { name: 'RACER', desc: 'Fair fight', playerTop: 190, botTop: 152, botAccel: 0.60, botBrake: 0.55, ai: 3, overtake: 0.45, avoid: 0.60, react: 0.7 },
-  { name: 'PRO', desc: 'Bots get serious', playerTop: 210, botTop: 203, botAccel: 0.80, botBrake: 0.80, ai: 4, overtake: 0.75, avoid: 0.85, react: 0.4 },
+  { name: 'PRO', desc: 'Serious rivals', playerTop: 210, botTop: 203, botAccel: 0.80, botBrake: 0.80, ai: 4, overtake: 0.75, avoid: 0.85, react: 0.4 },
   { name: 'ELITE', desc: 'Elite rivals', playerTop: 230, botTop: 220, botAccel: 0.95, botBrake: 0.95, ai: 5, overtake: 0.95, avoid: 1.00, react: 0.2 }
 ];
 function diffCfg() { return DIFFICULTIES[Math.max(0, Math.min(DIFFICULTIES.length - 1, difficulty - 1))]; }
@@ -3049,7 +3049,6 @@ function refreshTouchUi() {
 }
 function refreshMobileUi() {
   const touch = isTouchMode();
-  document.body.classList.toggle('web-ui', !isNativeApp()); // back-to-portfolio link shows on web/PWA, never in the native app
   document.body.classList.toggle('touch-mode', touch); // every mobile CSS rule is scoped under this class
   const portrait = window.innerHeight > window.innerWidth;
   const overlay = $('rotateOverlay');

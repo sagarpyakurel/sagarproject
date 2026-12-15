@@ -2,8 +2,7 @@
 
 A simple 3D browser racing game in Three.js — 7 cars (you + 6 rivals), 5 wide lanes, a closed circular circuit raced for 2 laps (20 miles total, 10 per lap), boost earned by driving well and hitting cars, no score — rank only.
 
-> **Full documentation lives in [`../../docs/`](../../docs/README.md)** — this file is only the game-folder landing page.
-> Gameplay rules: [Gameplay](../../docs/gameplay.md) · Online multiplayer: [Multiplayer](../../docs/multiplayer.md) · Tech/deploy: [Architecture](../../docs/architecture.md)
+> **Full documentation lives in the project [README](../README.md)** - this file is only the game-folder landing page.
 
 ## Play it
 
@@ -16,7 +15,7 @@ python3 -m http.server 8000
 # then open http://localhost:8000/game/web/
 ```
 
-Multiplayer (2–6 players, room codes) needs the site served over http/https — see [Multiplayer](../../docs/multiplayer.md).
+Multiplayer (2–6 players, room codes) needs the site served over http/https — see the [Multiplayer steps in the main README](../README.md#play-multiplayer).
 
 ## Controls
 
