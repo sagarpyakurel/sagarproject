@@ -243,7 +243,28 @@ function seededRand(seed) {
 }
 
 // ---------- Three.js setup ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// Friendly stop when the browser cannot create a WebGL context (old browser, GPU
+// blocklist, hardware acceleration off). Without this the page dies with a cascade
+// of errors on a blank screen.
+function showWebGLError() {
+  const wrap = document.createElement('div');
+  wrap.id = 'webglError';
+  wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#05070f;color:#fff;font-family:"Segoe UI",Tahoma,sans-serif;text-align:center;padding:24px';
+  wrap.innerHTML = '<div style="max-width:520px">' +
+    '<h1 style="font-size:1.5rem;margin:0 0 12px;color:#00d4ff">3D GRAPHICS COULD NOT START</h1>' +
+    '<p style="line-height:1.6;margin:0 0 8px">This game needs WebGL and your browser could not create a 3D context.</p>' +
+    '<p style="line-height:1.6;margin:0;color:#a9b4c7">Try updating Chrome or Firefox, enabling hardware acceleration, or closing other 3D-heavy tabs, then reload.</p>' +
+    '</div>';
+  document.body.appendChild(wrap);
+}
+let renderer;
+let scene = null; // declared before the guard so other scripts can safely check it if WebGL fails
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (err) {
+  showWebGLError();
+  throw err; // stop this script: everything below needs a live renderer
+}
 // Adaptive resolution (perf plan Phase 1): phones cap at 1.5x (retina 2x = 4x pixels, thermal throttle city),
 // desktop up to 2x; the animate loop dynamically steps the ratio down/up to hold frame budget.
 const coarsePointer0 = window.matchMedia('(pointer: coarse)').matches;
@@ -257,7 +278,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('scene').appendChild(renderer.domElement);
 
-const scene = new THREE.Scene();
+scene = new THREE.Scene(); // (declared nullable above the WebGL guard)
 scene.background = new THREE.Color(ZONES[0].sky);
 scene.fog = new THREE.Fog(ZONES[0].sky, 60, ZONES[0].fogFar);
 
@@ -1868,7 +1889,7 @@ function launchPlayerFromRearHit(c) {
 }
 function respawnPlayer() {
   playerDist = Math.max(2, hitDist - 8); // just behind the hit spot (the car that hit you is already further ahead)
-  playerX = hitLaneX;
+  playerX = Math.max(-(ROAD_HALF - 1.5), Math.min(ROAD_HALF - 1.5, hitLaneX)); // never respawn back onto the shoulder/edge - always inside the drivable road
   speed = speedCapacity() * 0.6; vy = 0; grounded = true; airTime = 0;
   carAbsY = roadY(playerDist);
   steerSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0;
@@ -2384,17 +2405,21 @@ function updateCompetitors(dt) {
 }
 
 // ---------- Audio (simple WebAudio engine, no assets) ----------
-let audioCtx = null, engineOsc = null, engineGain = null, noiseGain = null, windGain = null, passGain = null, skidGain = null;
+let audioCtx = null, engineOsc = null, engineOsc2 = null, engineSub = null, engineFilter = null, engineGain = null, noiseGain = null, windGain = null, passGain = null, skidGain = null;
 function initAudio() {
   if (audioCtx) { if (audioCtx.state === 'suspended') audioCtx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   audioCtx = new AC();
-  const filter = audioCtx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420;
+  // Engine: saw + detuned square + sub sine through a speed-tracking lowpass (fuller than the old bare saw)
+  engineFilter = audioCtx.createBiquadFilter(); engineFilter.type = 'lowpass'; engineFilter.frequency.value = 420; engineFilter.Q.value = 0.9;
   engineGain = audioCtx.createGain(); engineGain.gain.value = 0;
   engineOsc = audioCtx.createOscillator(); engineOsc.type = 'sawtooth'; engineOsc.frequency.value = 55;
-  engineOsc.connect(filter); filter.connect(engineGain); engineGain.connect(audioCtx.destination);
-  engineOsc.start();
+  engineOsc2 = audioCtx.createOscillator(); engineOsc2.type = 'square'; engineOsc2.frequency.value = 55.5; engineOsc2.detune.value = 7;
+  engineSub = audioCtx.createOscillator(); engineSub.type = 'sine'; engineSub.frequency.value = 27.5;
+  engineOsc.connect(engineFilter); engineOsc2.connect(engineFilter); engineSub.connect(engineFilter);
+  engineFilter.connect(engineGain); engineGain.connect(audioCtx.destination);
+  engineOsc.start(); engineOsc2.start(); engineSub.start();
   const len = audioCtx.sampleRate * 1;
   const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
   const data = buf.getChannelData(0);
@@ -2426,8 +2451,12 @@ function updateAudio() {
   const t = audioCtx.currentTime;
   const soundLive = soundOn && state !== 'paused'; // nothing audible while paused, whatever is active
   if (musicGain) musicGain.gain.setTargetAtTime(soundLive ? 0.35 : 0, t, 0.1); // same music level in every screen
-  engineOsc.frequency.setTargetAtTime(50 + speed * 1.5, t, 0.1);
-  engineGain.gain.setTargetAtTime(soundLive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'over') ? 0.045 : 0, t, 0.12);
+  const rpm = 50 + speed * 1.5;
+  engineOsc.frequency.setTargetAtTime(rpm, t, 0.1);
+  if (engineOsc2) engineOsc2.frequency.setTargetAtTime(rpm * 2.01, t, 0.1); // harmonic grit
+  if (engineSub) engineSub.frequency.setTargetAtTime(rpm * 0.5, t, 0.1);   // sub rumble
+  if (engineFilter) engineFilter.frequency.setTargetAtTime(360 + speed * 11 + (keys.accel ? 220 : 0) + (boostActive ? 520 : 0), t, 0.12); // opens with throttle / boost
+  engineGain.gain.setTargetAtTime(soundLive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'over') ? 0.03 : 0, t, 0.12);
 
   noiseGain.gain.setTargetAtTime(soundLive && boostActive && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'fallingoff') ? 0.1 : 0, t, 0.08);
   if (windGain) windGain.gain.setTargetAtTime(soundLive && !grounded && (state === 'playing' || state === 'countdown' || state === 'respawning' || state === 'flyingoff' || state === 'fallingoff') ? 0.1 + Math.min(0.12, Math.abs(vy) * 0.008) : 0, t, 0.09);
@@ -2441,7 +2470,7 @@ function updateAudio() {
 }
 // ---------- Music: one continuous procedural loop (menu / lobby / race / REPORT share it, never restarts between screens) ----------
 let musicGain = null, musicTimer = null, musicNextTime = 0, musicStep = 0, musicNoiseBuf = null;
-const MUS_BPM = 112;
+const MUS_BPM = 116; // a touch quicker than before: more drive in menus and races
 const MUS_CHORDS = [ // Am - F - C - G (vi-IV-I-V), synthwave drive
   { root: 55.00, arp: 220.00, tones: [0, 3, 7, 12] },
   { root: 43.65, arp: 174.61, tones: [0, 4, 7, 12] },
@@ -2473,18 +2502,78 @@ function musHat(time, vol) {
   g.gain.setValueAtTime(vol, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
   src.connect(f); f.connect(g); g.connect(musicGain); src.start(time); src.stop(time + 0.06);
 }
+function musSnare(time, vol) {
+  // noise crack + short pitched body: the backbeat that makes the loop feel like a song
+  const src = audioCtx.createBufferSource(); src.buffer = musicNoiseBuf;
+  const f = audioCtx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 1.2;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+  src.connect(f); f.connect(g); g.connect(musicGain); src.start(time); src.stop(time + 0.14);
+  const o = audioCtx.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(190, time); o.frequency.exponentialRampToValueAtTime(120, time + 0.08);
+  const og = audioCtx.createGain();
+  og.gain.setValueAtTime(vol * 0.9, time); og.gain.exponentialRampToValueAtTime(0.001, time + 0.1);
+  o.connect(og); og.connect(musicGain); o.start(time); o.stop(time + 0.12);
+}
+function musSub(time, freq) {
+  const o = audioCtx.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(freq, time); o.frequency.exponentialRampToValueAtTime(freq * 0.7, time + 0.18);
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(0.45, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.2);
+  o.connect(g); g.connect(musicGain); o.start(time); o.stop(time + 0.22);
+}
+function musPad(time, chord, dur) {
+  // slow-attack chord bed: fills the space between the bass and the arp
+  chord.tones.forEach((semi, i) => {
+    const o = audioCtx.createOscillator(); o.type = i ? 'triangle' : 'sine';
+    o.frequency.value = chord.root * 2 * Math.pow(2, semi / 12);
+    const f = audioCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+    const g = audioCtx.createGain();
+    const v = 0.05 / (i + 1);
+    g.gain.setValueAtTime(0.0001, time);
+    g.gain.linearRampToValueAtTime(v, time + dur * 0.25);
+    g.gain.linearRampToValueAtTime(0.0001, time + dur);
+    o.connect(f); f.connect(g); g.connect(musicGain);
+    o.start(time); o.stop(time + dur + 0.02);
+  });
+}
+function musFill(time) {
+  // 4 quick descending toms fill the last beat of every 4th bar
+  const stepDur = 60 / MUS_BPM / 4;
+  for (let i = 0; i < 4; i++) {
+    const t = time + i * stepDur;
+    const o = audioCtx.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(340 - i * 55, t);
+    o.frequency.exponentialRampToValueAtTime(150 - i * 15, t + 0.07);
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    o.connect(g); g.connect(musicGain); o.start(t); o.stop(t + 0.1);
+  }
+}
 function scheduleMusicStep(step, time) {
-  const chord = MUS_CHORDS[Math.floor(step / 16) % MUS_CHORDS.length];
+  const bar = Math.floor(step / 16);
+  const chord = MUS_CHORDS[bar % MUS_CHORDS.length];
   const s16 = step % 16;
-  if (s16 % 4 === 0) musKick(time);
-  if (s16 % 2 === 0) musTone(chord.root * Math.pow(2, MUS_BASS_PAT[(s16 / 2) | 0] / 12), time, 0.24, 'sawtooth', 0.5, 650); // driving bass 8ths
+  const breath = bar % 8 === 7; // every 8th bar breathes: no drums/bass, chord swells
+  if (s16 === 0) musPad(time, chord, (60 / MUS_BPM / 4) * 16); // one pad per bar follows the chord
+  if (!breath) {
+    if (s16 % 4 === 0) { musKick(time); musSub(time, chord.root); }
+    if (s16 === 4 || s16 === 12) musSnare(time, 0.16); // backbeat: the groove's spine
+    if (s16 % 2 === 0) musTone(chord.root * Math.pow(2, MUS_BASS_PAT[(s16 / 2) | 0] / 12), time, 0.24, 'sawtooth', 0.5, 650); // driving bass 8ths
+  }
   const arpSemi = chord.tones[MUS_ARP_PAT[step % 8]];
   musTone(chord.arp * Math.pow(2, arpSemi / 12), time, 0.13, 'triangle', 0.16); // bright 16th arpeggio
+  if (boostActive) musTone(chord.arp * 2 * Math.pow(2, arpSemi / 12), time, 0.09, 'square', 0.045); // boost: octave sparkle layer
   if (s16 % 4 === 2) musHat(time, 0.16); else if (s16 % 2 === 1) musHat(time, 0.05); // hats: offbeats + ghost 16ths
+  if (bar % 4 === 3 && s16 >= 12) musFill(time); // fill into the next phrase
 }
 function startMusic() {
   if (!audioCtx || musicTimer) return;
-  if (!musicGain) { musicGain = audioCtx.createGain(); musicGain.gain.value = 0.35; musicGain.connect(audioCtx.destination); }
+  if (!musicGain) {
+    musicGain = audioCtx.createGain(); musicGain.gain.value = 0.35;
+    const comp = audioCtx.createDynamicsCompressor(); // keeps the busier loop from clipping
+    musicGain.connect(comp); comp.connect(audioCtx.destination);
+  }
   if (!musicNoiseBuf) {
     const len = audioCtx.sampleRate;
     musicNoiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
@@ -2577,6 +2666,49 @@ function landSound() {
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
   o.connect(g); g.connect(audioCtx.destination);
   o.start(t); o.stop(t + 0.22);
+}
+function boostLaunchSound() {
+  // rising whoosh when a boost burst fires: saw sweep through an opening lowpass
+  if (!audioCtx || !soundOn) return;
+  const t = audioCtx.currentTime;
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain(), f = audioCtx.createBiquadFilter();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(880, t + 0.45);
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(300, t); f.frequency.exponentialRampToValueAtTime(2800, t + 0.4);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.05); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+  o.connect(f); f.connect(g); g.connect(audioCtx.destination);
+  o.start(t); o.stop(t + 0.55);
+}
+function jumpSound() {
+  // short upward air whoosh when a ramp launches the car
+  if (!audioCtx || !soundOn) return;
+  const t = audioCtx.currentTime;
+  const len = Math.floor(audioCtx.sampleRate * 0.28);
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = audioCtx.createBufferSource(); src.buffer = buf;
+  const f = audioCtx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.1;
+  f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(1800, t + 0.22);
+  const g = audioCtx.createGain(); g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+  src.connect(f); f.connect(g); g.connect(audioCtx.destination); src.start(t);
+}
+function countdownBeep(num) {
+  if (!audioCtx || !soundOn) return;
+  if (num === 0) { beep(880, 0.5, 'square', 0.1); beep(1318, 0.5, 'triangle', 0.06); } // GO: bright two-note hit
+  else beep(440, 0.16, 'square', 0.12);
+}
+function finishFanfare() {
+  if (!audioCtx || !soundOn) return;
+  const t0 = audioCtx.currentTime + 0.05;
+  [[523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.34], [783.99, 0.5], [1046.5, 0.6]].forEach(([fr, off]) => {
+    const t = t0 + off;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'triangle'; o.frequency.value = fr;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + 0.4);
+  });
 }
 function refreshSoundButtons() {
   $('soundBtn').innerHTML = (soundOn ? '&#128266;' : '&#128263;') + ' SOUND: ' + (soundOn ? 'ON' : 'OFF');
@@ -2746,6 +2878,7 @@ function hidePanel(el) { el.classList.add('hidden'); }
 function startRace() {
   if (finishRedirectTimer) { clearTimeout(finishRedirectTimer); finishRedirectTimer = null; }
   tryLandscapeLock(); // phones: first START tap tries fullscreen + landscape lock (silent if unavailable)
+  safeStore.set(RACED_KEY, '1'); // from now on SINGLE PLAYER races in one tap
   initAudio();
   resetRace();
   state = 'countdown';
@@ -2771,7 +2904,7 @@ function updateCountdown(dt) {
     el.textContent = num === 0 ? 'GO!' : String(num);
     el.classList.toggle('go', num === 0);
     el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
-    beep(num === 0 ? 880 : 440, num === 0 ? 0.35 : 0.16, 'square', 0.12);
+    countdownBeep(num);
   }
   if (countdownT <= -0.4) {
     el.classList.add('hidden');
@@ -2781,7 +2914,7 @@ function updateCountdown(dt) {
 }
 
 // ---------- First-time tutorial (animated hints; pauses the race, RETURN TO GAME resumes) ----------
-// Shown once per step to a brand-new player (persisted after all three), never in multiplayer.
+// ONE combined card on the first race, then never again (persisted), never in multiplayer.
 const TUTORIAL_KEY = 'extremeBoostRacingTutorialDone';
 let tutorialDone = safeStore.get(TUTORIAL_KEY) === '1';
 const tutorialShown = { start: false, spin: false, drift: false };
@@ -2793,8 +2926,8 @@ function showTutorial(step) {
   const title = $('tutorialTitle'), keysEl = $('tutorialKeys'), note = $('tutorialNote');
   if (step === 'start') {
     title.textContent = 'READY TO RACE';
-    keysEl.innerHTML = tutorialKey('W', '&uarr; ACCEL', 'green') + '<span class="tarrow rev">&larr;</span>' + tutorialKey('A', '&larr; LEFT', 'turn') + tutorialKey('D', 'RIGHT &rarr;', 'turn') + '<span class="tarrow">&rarr;</span>';
-    note.textContent = 'Hold the accelerator to go. Tap left / right to steer between the lanes. On a phone: the on-screen ACCEL and \u2039 \u203A buttons do the same.';
+    keysEl.innerHTML = tutorialKey('W', '&uarr; ACCEL', 'green') + tutorialKey('A D', '&larr; &rarr; STEER', 'turn') + tutorialKey('S', '&darr; BRAKE \u00b7 DRIFT', 'brake') + tutorialKey('SPACE', 'BOOST', '');
+    note.textContent = 'Drift (BRAKE + steer) and spins in the air charge BOOST \u2014 SPACE or the rocket button spends it. On a phone: ACCEL, BRAKE, \u2039 \u203A and the rocket do the same.';
   } else if (step === 'spin') {
     title.textContent = 'UPHILL AHEAD \u2014 SPIN!';
     keysEl.innerHTML = tutorialKey('S', '&darr; BRAKE', 'brake') + tutorialKey('A', '&larr; / &rarr;', 'turn') + '<span class="tspin-ring">\u21BB</span>';
@@ -2810,7 +2943,7 @@ function closeTutorial() {
   hidePanel($('tutorialOverlay'));
   if (state !== 'tutorial') return;
   state = 'playing'; // resume the race exactly where it froze
-  if (tutorialShown.start && tutorialShown.spin && tutorialShown.drift) { tutorialDone = true; safeStore.set(TUTORIAL_KEY, '1'); }
+  tutorialDone = true; safeStore.set(TUTORIAL_KEY, '1'); // one combined card = onboarding complete: no mid-race pauses after this
 }
 function pauseRace() {
   if (mpMode) { // multiplayer races never pause: ESC toggles the Resume/Leave menu only
@@ -2887,6 +3020,7 @@ function finishRace() {
   finished = true;
   state = 'over';
   speedLines.classList.remove('active');
+  finishFanfare();
   endRace(true);
 }
 
@@ -2901,6 +3035,7 @@ function activateBoost() {
   maxBoostLevel = Math.max(maxBoostLevel, lvl);
   speedLines.classList.add('active');
   boostTimerWrap.classList.add('on');
+  boostLaunchSound();
   updateRocketGauge(true);
 }
 function stopBoost() {
@@ -2926,7 +3061,7 @@ window.addEventListener('keydown', (e) => {
     if (state === 'menu') {
       if (!$('levelSelect').classList.contains('hidden')) { pendingRaceStart = true; $('levelContinueBtn').click(); }
       else if (!$('difficultySelect').classList.contains('hidden')) { openWorldSelect(true); }
-      else openDifficultyMap();
+      else openStartFlow();
     }
     else if (state === 'over') startRace();
   }
@@ -2952,7 +3087,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { keys.accel = keys.brake = keys.left = keys.right = false; if (state === 'playing') pauseRace(); }
 });
 
-$('startBtn').addEventListener('click', () => openDifficultyMap()); // SINGLE PLAYER -> LEVEL map (1-5) -> world grid -> race
+$('startBtn').addEventListener('click', () => openStartFlow()); // SINGLE PLAYER: straight into a race after the first run, else LEVEL map -> world grid
 $('howBtn').addEventListener('click', () => { initAudio(); showPanel(howTo); });
 $('howCloseBtn').addEventListener('click', () => hidePanel(howTo));
 $('soundBtn').addEventListener('click', () => { initAudio(); toggleSound(); });
@@ -3293,7 +3428,8 @@ function updateCar(dt) {
   else if (boostActive) target = levelTop(3) * BOOST_MUL[boostLevelActive];
   else if (keys.accel) target = levelTop(driveLevel);
   else target = 0; // foot off the accelerator: natural coast-down (below), not an immediate stop
-  if (isOffroad && !keys.brake) target = Math.min(target, speedCapacity() * 0.85); // noticeable shoulder slow-down at every level
+  // Shoulder slow-down - but never while steering back toward the road, so you can always power out of the edge
+  if (isOffroad && !keys.brake && steerTarget * Math.sign(playerX) >= 0) target = Math.min(target, speedCapacity() * 0.85); // noticeable shoulder slow-down at every level
   // Responsive build-up when accelerating; braking stays responsive (90/s), but
   // releasing the accelerator coasts down naturally at 16/s instead of stopping dead (README §9)
   let rate;
@@ -3326,12 +3462,17 @@ function updateCar(dt) {
     // launch vy ~-180 and SNAPPED the car to the road in one frame (the unsmooth tunnel landing).
     // Treat a large surface discontinuity as flat and let the edge-drop branch start a clean ballistic fall.
     const slopeBackNow = Math.abs(sAhead - sBehind) > 1.5 ? 0 : (sAhead - sBehind) / 5; // BACKWARD slope of the driven surface (road/deck)
+    // Launch only once the ramp stops RISING ahead of the car. Launching at the foot of the
+    // uphill let the flight sink into the still-climbing road (the car disappeared inside the
+    // ramp, worst at the road edge). While climbing, stay glued; the crest itself gives the jump.
+    const stillClimbing = surfAt(playerDist + 6) > sAhead + 0.03;
     vy = slopeBackNow * Math.max(speed, 0) * 1.3; // launch factor: faster car = noticeably higher/longer flight (was bare slope*speed)
     flightLevel = flightLevelForSpeed(speed); // flight tier by launch speed: slow = LV1, medium = LV2, fast = LV3
     if (vy > FLIGHT_LEVELS[flightLevel].vyCap) vy = FLIGHT_LEVELS[flightLevel].vyCap; // HARD flight cap: launch vy (hence max rise) can never exceed this tier - LV3 is the highest flight possible
     carAbsY += vy * dt;
-    if (carAbsY > surfY + 0.02 && vy > 0.5) {
+    if (!stillClimbing && carAbsY > surfY + 0.02 && vy > 0.5) {
       grounded = false; airTime = 0; flightTurnAccum = 0; // launched: fresh flight-turn accounting
+      if (vy > 6) jumpSound(); // a real ramp launch, not a tiny crest hop
     } else if (surfY < carAbsY - 0.5) {
       grounded = false; airTime = 0; flightTurnAccum = 0; vy = Math.min(vy, 0); // drove off a sharp edge (tunnel roof exit / far lip): become airborne and fall, never snap down
     } else {
@@ -3342,6 +3483,7 @@ function updateCar(dt) {
     flightTurnAccum += Math.abs(steerSmooth) * dt; // turning effort this flight (gates the landing ladder)
     vy -= 36 * dt;
     carAbsY += vy * dt;
+    if (carAbsY < surfY) carAbsY = surfY; // climbing flight: never sink into the road/ramp from below (ride its surface instead)
     if (carAbsY <= surfY && vy <= 0) { // descending only: rising through a roof plane must not snap-land
       carAbsY = surfY; grounded = true; landTimer = 0.3;
       if (airSpinAngle) { // landed mid-spin: fold into spinAngle normalised to [-pi, pi]; the grounded settle below unwinds any partial turn
@@ -3631,6 +3773,23 @@ function refreshDifficultyMap() {
   const title = $('worldSelectTitle');
   if (title) title.textContent = 'SELECT YOUR WORLD \u00b7 LEVEL ' + difficulty;
 }
+// ---------- Quick start: returning players race in one tap ----------
+const RACED_KEY = 'extremeBoostRacingRaced';
+function hasRacedBefore() { return safeStore.get(RACED_KEY) === '1'; }
+function refreshQuickPick() {
+  const b = $('quickPickBtn');
+  if (!b) return;
+  const zone = ZONES[(gameLevel - 1) % ZONES.length];
+  b.innerHTML = '\u270E LV ' + difficulty + ' \u00b7 ' + String(zone.name || ('WORLD ' + gameLevel)).toUpperCase() + ' \u00b7 CHANGE';
+}
+function openStartFlow() {
+  if (!hasRacedBefore()) { openDifficultyMap(); return; } // very first time: pick level + world once
+  hidePanel(mainMenu);
+  zoneIndex = zoneAt(0); applyZone(zoneIndex); // honour any world change made since the last race
+  startRace();
+}
+$('quickPickBtn').addEventListener('click', () => openDifficultyMap()); // CHANGE: reopen the level map
+
 function openDifficultyMap() {
   hidePanel(mainMenu);
   showPanel($('difficultySelect'));
@@ -3640,6 +3799,7 @@ function selectDifficulty(n) {
   difficulty = Math.min(DIFFICULTIES.length, Math.max(1, n));
   safeStore.set(DIFFICULTY_KEY, String(difficulty));
   refreshDifficultyMap();
+  refreshQuickPick();
 }
 // (level-node click listeners are attached when refreshDifficultyMap renders them)
 $('diffBackBtn').addEventListener('click', () => { hidePanel($('difficultySelect')); showPanel(mainMenu); });
@@ -3661,6 +3821,7 @@ function selectLevel(n) {
   gameLevel = Math.min(8, Math.max(1, n));
   safeStore.set(LEVEL_KEY, String(gameLevel));
   refreshMenuLevel();
+  refreshQuickPick();
 }
 document.querySelectorAll('.level-btn').forEach((b) => {
   b.addEventListener('click', () => selectLevel(parseInt(b.dataset.level, 10)));
@@ -3674,6 +3835,7 @@ $('levelContinueBtn').addEventListener('click', () => {
 });
 $('levelBackBtn').addEventListener('click', () => {
   gameLevel = levelBeforeSelect; // BACK discards any world change made on this screen
+  refreshMenuLevel(); refreshQuickPick();
   safeStore.set(LEVEL_KEY, String(gameLevel));
   refreshMenuLevel();
   zoneIndex = zoneAt(0);
@@ -3694,8 +3856,7 @@ function refreshRacerLabels() {
 }
 function saveRacerName() {
   const input = $('racerNameInput');
-  const value = input.value.trim();
-  if (!value) { input.placeholder = 'Please enter a name!'; input.focus(); return; }
+  const value = input.value.trim() || 'RACER'; // empty is fine: default name, never a dead end before the menu
   racerName = value;
   try {
     safeStore.set(NAME_KEY, racerName); // never throws (see safeStore) - but keep the transition unconditional regardless
@@ -3747,10 +3908,11 @@ if (racerName) {
 }
 refreshRacerLabels();
 refreshMenuLevel();
+refreshQuickPick();
 refreshDifficultyMap();
 zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
 updateHUD();
-{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v88 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
+{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v89 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
 animate();

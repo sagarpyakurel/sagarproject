@@ -678,7 +678,7 @@
   for (let i = 0; i < 16; i++) {
     const m = new THREE.Mesh(hitSparkGeo, new THREE.MeshBasicMaterial({ color: 0xffb347, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
     m.visible = false;
-    scene.add(m);
+    if (typeof scene !== 'undefined' && scene) scene.add(m); // scene is absent when WebGL failed to start (game.js shows the error screen)
     hitSparks.push({ mesh: m, active: false, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.45 });
   }
   function burstSparks(x, y, z) {

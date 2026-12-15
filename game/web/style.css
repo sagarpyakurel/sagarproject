@@ -254,6 +254,7 @@ body {
 .main-menu-btns { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem .8rem; width: min(520px, 86vw); margin: 1.4rem auto 0; }
 .main-menu-btns .btn { min-width: 0; width: 100%; }
 .main-menu-btns .btn-start { grid-column: 1 / -1; padding: 18px 30px; font-size: 1.2rem; }
+.quick-pick { grid-column: 1 / -1; justify-self: center; margin-top: -.35rem; }
 .main-menu-btns .btn-mp, .main-menu-btns .btn-join { padding: 16px 12px; }
 .mp-wrap { grid-column: 1 / -1; }
 .mp-wrap .btn { width: 100%; }

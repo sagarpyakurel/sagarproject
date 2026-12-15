@@ -2,7 +2,7 @@
    (home-screen) copy opens instantly and single-player works offline.
    Bump CACHE_VERSION whenever game assets change materially, otherwise returning
    players may keep an older shell until the cache name changes. */
-const CACHE_VERSION = 'ebr-pwa-v88'; // bumped for MP hit FX parity and the premium visual polish
+const CACHE_VERSION = 'ebr-pwa-v89'; // bumped for the CrazyGames upload pass (WebGL error screen, SW iframe guard, name prompt)
 const PRECACHE = [
   './',
   './index.html',

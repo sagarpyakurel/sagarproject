@@ -194,6 +194,7 @@
         <div class="racer-row"><p id="menuRacer" class="best-score"></p><button id="editNameBtn" class="mini-btn" type="button">&#9998; EDIT</button></div>
         <div class="menu-btns main-menu-btns">
           <button id="startBtn" class="btn btn-primary btn-start" type="button">SINGLE PLAYER</button>
+          <button id="quickPickBtn" class="mini-btn quick-pick" type="button">&#9998; LV 1 &middot; COUNTRYSIDE &middot; CHANGE</button>
           <div class="mp-wrap" id="mpWrap">
             <button id="mpMultiBtn" class="btn btn-primary btn-mp" type="button">MULTIPLAYER</button>
             <div class="mp-submenu" id="mpSubMenu">
@@ -293,7 +294,10 @@
   <script src="game.js"></script>
   <script src="multiplayer.js"></script>
   <script>
-    if ('serviceWorker' in navigator) {
+    // PWA service worker = offline play + instant installed-app opens on the standalone site.
+    // Skip it when embedded (CrazyGames iframe): there the portal must always serve the fresh build,
+    // and a cached shell would only hide updates from players and reviewers.
+    if ('serviceWorker' in navigator && window.self === window.top) {
       // register + FORCE an update check on every load, so a stale controlling worker can never trap this page on an old shell
       window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').then((reg) => { reg.update().catch(() => {}); }).catch(() => {}); });
     }
