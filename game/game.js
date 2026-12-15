@@ -3936,5 +3936,5 @@ zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
 updateHUD();
-{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v93 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
+{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v94 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
 animate();

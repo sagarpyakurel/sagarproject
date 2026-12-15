@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="web/icons/icon-192.png" width="110" alt="Rocket Drift icon" />
+  <img src="icons/icon-192.png" width="110" alt="Rocket Drift icon" />
 </p>
 
 <h1 align="center">Rocket Drift</h1>
 
 <p align="center">Fast 3D arcade racing in your browser - drift, spin and fly across 8 worlds.<br/>Race solo against 6 rivals or go online with friends. No installs, no build step.</p>
 
-![Rocket Drift](web/images/worlds/sunset-city.jpg)
+![Rocket Drift](images/worlds/sunset-city.jpg)
 
 ## Features
 
@@ -56,7 +56,7 @@
 
 ## Play single player
 
-1. Open `web/index.html` in a browser (double-clicking the file works for single player).
+1. Open `index.html` in a browser (double-clicking the file works for single player).
 2. Enter your racer name the first time.
 3. Press **SINGLE PLAYER**.
 4. Choose a level: **RACER** (one 10-mile lap), **PRO** or **ELITE** (full 2 laps, 20 miles).
@@ -82,7 +82,7 @@ From the project root:
 python3 -m http.server 8000
 ```
 
-Then open [http://localhost:8000/web/](http://localhost:8000/web/) in your browser.
+Then open [http://localhost:8000/game/](http://localhost:8000/game/) in your browser.
 (Any static server works - for example `npx serve`.)
 
 ## Install as an app (PWA)
@@ -93,16 +93,16 @@ Open the game in a browser and use "Add to Home Screen" / the install icon. The 
 
 ```
 game/
-└── web/
-    ├── index.html              Game page, HUD, menus
-    ├── style.css               HUD / menu / mobile styling
-    ├── game.js                 Entire single-player simulation (worlds, cars, AI, boost, audio)
-    ├── multiplayer.js          Online rooms: lobby, sync, captain-arbitrated hits
-    ├── sw.js                   Service worker (offline shell cache)
-    ├── manifest.webmanifest    PWA manifest
-    ├── vendor/                 three.min.js (Three.js 0.160.0) + peerjs.min.js (PeerJS 1.5.4)
-    ├── icons/                  App icons
-    └── images/worlds/          World preview pictures
+├── README.md                   Full game documentation (this file)
+├── index.html                  Game page, HUD, menus
+├── style.css                   HUD / menu / mobile styling
+├── game.js                     Entire single-player simulation (worlds, cars, AI, boost, audio)
+├── multiplayer.js              Online rooms: lobby, sync, captain-arbitrated hits
+├── sw.js                       Service worker (offline shell cache)
+├── manifest.webmanifest        PWA manifest
+├── vendor/                     three.min.js (Three.js 0.160.0) + peerjs.min.js (PeerJS 1.5.4)
+├── icons/                      App icons
+└── images/worlds/              World preview pictures
 ```
 
 ## Tech

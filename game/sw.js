@@ -2,7 +2,7 @@
    (home-screen) copy opens instantly and single-player works offline.
    Bump CACHE_VERSION whenever game assets change materially, otherwise returning
    players may keep an older shell until the cache name changes. */
-const CACHE_VERSION = 'ebr-pwa-v93'; // bumped for the Rocket Drift rename
+const CACHE_VERSION = 'ebr-pwa-v94'; // bumped for the move from /game/web/ to /game/
 const PRECACHE = [
   './',
   './index.html',
