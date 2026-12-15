@@ -144,8 +144,8 @@
       <div class="menu-card small">
         <h2>JOIN MULTIPLAYER ROOM</h2>
         <p class="how-note">Enter the 4-digit code shown big in your captain's lobby.</p>
-        <input id="mpCodeInput" class="name-input" maxlength="4" inputmode="numeric" placeholder="CODE" autocomplete="off" style="text-align:center;font-size:1.5rem;letter-spacing:.35em">
-        <p id="mpJoinError" class="how-note" style="color:#ff8a7a"></p>
+        <input id="mpCodeInput" class="name-input" maxlength="4" inputmode="numeric" placeholder="CODE" autocomplete="off">
+        <p id="mpJoinError" class="how-note form-error"></p>
         <div class="menu-btns horizontal">
           <button id="mpJoinBackBtn" class="btn btn-secondary" type="button">&#9664; BACK</button>
           <button id="mpJoinGoBtn" class="btn btn-primary" type="button">JOIN &#9654;</button>
@@ -155,21 +155,26 @@
 
     <!-- Multiplayer lobby -->
     <div id="mpLobby" class="overlay hidden">
-      <div class="menu-card small">
+      <div class="menu-card small lobby-card">
         <h2>MULTIPLAYER LOBBY</h2>
-        <p class="how-note">ROOM CODE <strong id="mpRoomCode">------</strong>
-          <button id="mpCopyCodeBtn" class="btn btn-secondary" type="button" style="min-width:0;padding:4px 14px">COPY</button></p>
+        <div class="room-code-row">
+          <span class="room-code-label">ROOM CODE</span>
+          <strong id="mpRoomCode">------</strong>
+          <button id="mpCopyCodeBtn" class="mini-btn" type="button">COPY</button>
+        </div>
         <p id="mpJoinTimer" class="how-note"></p>
         <ul id="mpPlayerList"></ul>
         <div id="mpEnvPick" class="hidden">
           <p class="how-note" id="mpEnvPickLabel">CAPTAIN: CHOOSE THE WORLD</p>
           <div id="mpEnvGrid" class="level-grid"></div>
         </div>
-        <p id="mpLobbyStatus" class="how-note">Waiting for players…</p>
+        <p id="mpLobbyStatus" class="how-note"></p>
         <div class="menu-btns">
-          <button id="mpEditNameBtn" class="btn btn-secondary" type="button">&#9998; EDIT NAME</button>
           <button id="mpReadyBtn" class="btn btn-primary" type="button" disabled>READY</button>
-          <button id="mpLeaveBtn" class="btn btn-secondary" type="button">LEAVE ROOM</button>
+          <div class="btn-row">
+            <button id="mpEditNameBtn" class="btn btn-secondary" type="button">&#9998; EDIT NAME</button>
+            <button id="mpLeaveBtn" class="btn btn-secondary" type="button">LEAVE ROOM</button>
+          </div>
         </div>
       </div>
     </div>
@@ -188,23 +193,28 @@
 
     <!-- Main menu -->
     <div id="mainMenu" class="overlay hidden">
-      <div class="menu-card">
-        <h1 class="game-title">EXTREME BOOST<br />RACING</h1>
-        <p class="game-subtitle">3D ARCADE CAR RACING &bull; 8 WORLDS &bull; 3 LEVELS &bull; 10-20 MILES</p>
-        <div class="racer-row"><p id="menuRacer" class="best-score"></p><button id="editNameBtn" class="mini-btn" type="button">&#9998; EDIT</button></div>
+      <div class="menu-card menu-main">
+        <header class="menu-head">
+          <h1 class="game-title">EXTREME BOOST<br />RACING</h1>
+          <p class="game-subtitle">3D ARCADE RACING &bull; 8 WORLDS &bull; 3 LEVELS</p>
+        </header>
+        <div class="racer-row">
+          <span class="racer-chip"><span class="racer-chip-label">RACER</span><p id="menuRacer" class="best-score"></p></span>
+          <button id="editNameBtn" class="mini-btn" type="button">&#9998; EDIT</button>
+        </div>
         <div class="menu-btns main-menu-btns">
           <button id="startBtn" class="btn btn-primary btn-start" type="button">SINGLE PLAYER</button>
-          <button id="quickPickBtn" class="mini-btn quick-pick" type="button">&#9998; LV 1 &middot; COUNTRYSIDE &middot; CHANGE</button>
+          <button id="quickPickBtn" class="quick-pick" type="button"><!-- filled by refreshQuickPick() in game.js --></button>
           <div class="mp-wrap" id="mpWrap">
-            <button id="mpMultiBtn" class="btn btn-primary btn-mp" type="button">MULTIPLAYER</button>
+            <button id="mpMultiBtn" class="btn btn-secondary btn-mp" type="button">MULTIPLAYER</button>
             <div class="mp-submenu" id="mpSubMenu">
               <button id="mpCreateBtn" class="btn btn-secondary" type="button">CREATE GROUP</button>
               <button id="mpJoinBtn" class="btn btn-secondary btn-join" type="button">JOIN GROUP</button>
             </div>
           </div>
-          <button id="howBtn" class="btn btn-secondary" type="button">HOW TO PLAY</button>
-          <button id="soundBtn" class="btn btn-secondary" type="button">&#128266; SOUND: ON</button>
-          <p id="mpMenuError" class="how-note" style="color:#ff8a7a"></p>
+          <button id="howBtn" class="btn btn-ghost" type="button">HOW TO PLAY</button>
+          <button id="soundBtn" class="btn btn-ghost" type="button">&#128266; SOUND: ON</button>
+          <p id="mpMenuError" class="how-note menu-error"></p>
         </div>
       </div>
     </div>

@@ -17,7 +17,7 @@ const LEVEL_RATES = [0, 36, 50, 62];       // acceleration rate per speed level 
 // SINGLE PLAYER picks LEVEL 1-5, then a world (all 8 worlds exist inside every level). The level scales BOTH sides,
 // but the relationship follows the owner's spec: L1 bots clearly weaker ... L3 equal speed with slightly slower bot
 // acceleration and bot boost like ours ... L4 equal strength ... L5 bots a little faster than the player.
-// Multiplayer ignores difficulty entirely (humans, neutral 62).
+// Multiplayer always races with the ELITE car, so every player has the same speed, boost and handling.
 const DISPLAY_SPEED = 2.4; // the HUD shows speed x 2.4 - the owner's speed table is written in DISPLAYED numbers, so internal top = table / 2.4
 const DIFFICULTIES = [
   // OWNER'S TABLE (replaces every earlier speed/boost level rule). Speeds are displayed numbers.
@@ -30,14 +30,16 @@ const DIFFICULTIES = [
   { name: 'ELITE', desc: 'Elite rivals', playerTop: 230, botTop: 220, botAccel: 0.95, botBrake: 0.95, ai: 5, overtake: 0.95, avoid: 1.00, react: 0.2 }
 ];
 function diffCfg() { return DIFFICULTIES[Math.max(0, Math.min(DIFFICULTIES.length - 1, difficulty - 1))]; }
-function speedCapacity() { return mpMode ? 62 : diffCfg().playerTop / DISPLAY_SPEED; } // player drive top from the table (displayed numbers -> internal); multiplayer stays neutral 62
-function botTopSpeed() { return mpMode ? 62 : diffCfg().botTop / DISPLAY_SPEED; } // rival cruise top from the table
+const ELITE_CFG = DIFFICULTIES[DIFFICULTIES.length - 1]; // multiplayer baseline: the ELITE car, identical for every player
+function raceCfg() { return mpMode ? ELITE_CFG : diffCfg(); }
+function speedCapacity() { return raceCfg().playerTop / DISPLAY_SPEED; } // player drive top from the table (displayed numbers -> internal); multiplayer = ELITE
+function botTopSpeed() { return raceCfg().botTop / DISPLAY_SPEED; } // rival cruise top from the table
 function addBotCharge(c, amount, cap) { // rival charge (same rules as the player, clamped)
   const lim = cap == null ? BOOST_MAX : cap;
   if ((c.boostCharge || 0) >= lim || !(amount > 0)) return;
   c.boostCharge = Math.min(lim, (c.boostCharge || 0) + amount);
 }
-const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // player drive stages: 60% / 80% / 100% of the fixed 62 top speed
+const LEVEL_FRACTIONS = [0, 0.6, 0.8, 1];  // player drive stages: 60% / 80% / 100% of the car's top speed
 function levelTop(dl) { return speedCapacity() * (LEVEL_FRACTIONS[dl] || 1); }
 const BOOST_MUL = [0, 1.25, 1.45, 1.65, 1.85, 2.05];   // boost multipliers for levels 1..5 (controllable, not extreme)
 const BOOST_TIME = [0, 2, 3, 5, 6, 8];           // seconds per boost level 1..5
@@ -1937,7 +1939,7 @@ function setupMultiplayerGrid(seats) {
     c.mpHuman = true; c.mpSeat = s.seat;
     c.state = 'racing'; c.finished = false; c.dist = distForSeat(s.seat);
     c.laneIdx = laneForSeat(s.seat); c.lanePos = LANE_X[c.laneIdx];
-    c.speed = 0; c.baseSpeed = speedCapacity(); c.tierFactor = 1; // MP: neutral 62, same as every human
+    c.speed = 0; c.baseSpeed = speedCapacity(); c.tierFactor = 1; // MP: the same ELITE car for every human
     c.boostCharge = 0; c.boostT = 0; c.boostMul = 0; c.hitCd = 0; c.thirdTimer = 0; c.thirdBoostUsed = false;
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0;
     c.approachStriker = null; c.prevLanePos = c.lanePos; c.countedPass = false;
@@ -2926,8 +2928,13 @@ function showTutorial(step) {
   const title = $('tutorialTitle'), keysEl = $('tutorialKeys'), note = $('tutorialNote');
   if (step === 'start') {
     title.textContent = 'READY TO RACE';
-    keysEl.innerHTML = tutorialKey('W', '&uarr; ACCEL', 'green') + tutorialKey('A D', '&larr; &rarr; STEER', 'turn') + tutorialKey('S', '&darr; BRAKE \u00b7 DRIFT', 'brake') + tutorialKey('SPACE', 'BOOST', '');
-    note.textContent = 'Drift (BRAKE + steer) and spins in the air charge BOOST \u2014 SPACE or the rocket button spends it. On a phone: ACCEL, BRAKE, \u2039 \u203A and the rocket do the same.';
+    if (isTouchMode()) { // phone: show the on-screen buttons by their real labels, not keyboard keys
+      keysEl.innerHTML = tutorialKey('ACCEL', 'HOLD', 'green') + tutorialKey('\u2039 \u203A', 'STEER', 'turn') + tutorialKey('BRAKE', 'DRIFT', 'brake') + tutorialKey('&#128640;', 'BOOST', '');
+      note.textContent = 'Drift (BRAKE + steer) or spin in the air to charge BOOST \u2014 the rocket button spends it.';
+    } else {
+      keysEl.innerHTML = tutorialKey('W', '&uarr; ACCEL', 'green') + tutorialKey('A D', '&larr; &rarr; STEER', 'turn') + tutorialKey('S', '&darr; BRAKE \u00b7 DRIFT', 'brake') + tutorialKey('SPACE', 'BOOST', '');
+      note.textContent = 'Drift (BRAKE + steer) or spin in the air to charge BOOST \u2014 SPACE spends it.';
+    }
   } else if (step === 'spin') {
     title.textContent = 'UPHILL AHEAD \u2014 SPIN!';
     keysEl.innerHTML = tutorialKey('S', '&darr; BRAKE', 'brake') + tutorialKey('A', '&larr; / &rarr;', 'turn') + '<span class="tspin-ring">\u21BB</span>';
@@ -3101,6 +3108,18 @@ $('menuBtnE').addEventListener('click', () => { if (mpMode) endMenuToLobby(); el
 $('hudSoundBtn').addEventListener('click', () => { initAudio(); toggleSound(); });
 boostBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); activateBoost(); });
 boostBtn.addEventListener('click', (e) => { e.preventDefault(); activateBoost(); });
+
+// MULTIPLAYER swap: mouse users get it on hover (CSS); touch/keyboard users toggle it with a tap.
+{ const mpWrapEl = $('mpWrap');
+  if (mpWrapEl) {
+    $('mpMultiBtn').addEventListener('click', () => {
+      if (window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches) return; // desktop: hover already shows the pair
+      mpWrapEl.classList.toggle('mp-open');
+    });
+    ['mpCreateBtn', 'mpJoinBtn'].forEach((id) => { const el = $(id); if (el) el.addEventListener('click', () => mpWrapEl.classList.remove('mp-open')); });
+    document.addEventListener('pointerdown', (e) => { if (!mpWrapEl.contains(e.target)) mpWrapEl.classList.remove('mp-open'); });
+  }
+}
 
 // ---------- Mobile touch controls, landscape lock & rotate overlay ----------
 // Touch is an input method only: the buttons below feed the same `keys` object as the
@@ -3780,7 +3799,10 @@ function refreshQuickPick() {
   const b = $('quickPickBtn');
   if (!b) return;
   const zone = ZONES[(gameLevel - 1) % ZONES.length];
-  b.innerHTML = '\u270E LV ' + difficulty + ' \u00b7 ' + String(zone.name || ('WORLD ' + gameLevel)).toUpperCase() + ' \u00b7 CHANGE';
+  const world = String(zone.name || ('WORLD ' + gameLevel)).toUpperCase();
+  b.innerHTML = '<span class="qp-icon">&#127937;</span>' +
+    '<span class="qp-body"><span class="qp-kicker">NEXT RACE</span><span class="qp-value">LV ' + difficulty + ' &middot; ' + world + '</span></span>' +
+    '<span class="qp-action">CHANGE &#9656;</span>';
 }
 function openStartFlow() {
   if (!hasRacedBefore()) { openDifficultyMap(); return; } // very first time: pick level + world once
@@ -3914,5 +3936,5 @@ zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
 updateHUD();
-{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v89 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
+{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v92 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
 animate();
