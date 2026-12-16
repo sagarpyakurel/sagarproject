@@ -1,0 +1,449 @@
+:root {
+  color-scheme: light;
+  --ink: #202b2a;
+  --muted: #64716c;
+  --paper: #f8f5f0;
+  --card: #fffdfa;
+  --accent: #bd6d55;
+  --line: #e3ded6;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--sans);
+  line-height: 1.65;
+}
+
+a {
+  color: inherit;
+}
+
+.topbar,
+main,
+footer {
+  width: min(1120px, calc(100% - 64px));
+  margin-inline: auto;
+}
+
+.topbar {
+  height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+
+.wordmark {
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 750;
+  letter-spacing: -0.08em;
+  text-decoration: none;
+}
+
+.wordmark span {
+  color: var(--accent);
+}
+
+.back-link {
+  color: var(--muted);
+  font-size: 0.88rem;
+  text-decoration: none;
+}
+
+.back-link span {
+  margin-right: 0.45rem;
+  color: var(--accent);
+}
+
+.intro {
+  min-height: 550px;
+  padding: 92px 7.5% 88px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  align-items: center;
+  gap: 8%;
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+
+.intro-copy,
+.profile-card {
+  position: relative;
+  z-index: 1;
+}
+
+.eyebrow,
+.card-label,
+.entry-kicker,
+.section-index {
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.19em;
+  text-transform: uppercase;
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 25px;
+}
+
+.eyebrow-line {
+  width: 34px;
+  height: 1px;
+  background: var(--accent);
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(4.2rem, 8vw, 7rem);
+  font-weight: 400;
+  letter-spacing: -0.065em;
+  line-height: 0.96;
+}
+
+h1 span {
+  color: var(--accent);
+  font-style: italic;
+}
+
+.degree-line {
+  margin: 28px 0 0;
+  font-size: clamp(1rem, 1.8vw, 1.25rem);
+  font-weight: 600;
+}
+
+.degree-line span {
+  padding-inline: 0.35em;
+  color: var(--accent);
+}
+
+.intro-note {
+  max-width: 380px;
+  margin: 12px 0 26px;
+  color: var(--muted);
+  font-family: var(--serif);
+  font-size: 1.1rem;
+  font-style: italic;
+}
+
+.print-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+  border: 1px solid #d5c9be;
+  border-radius: 2px;
+  color: var(--ink);
+  background: transparent;
+  font-size: 0.82rem;
+  font-weight: 650;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.print-link:hover,
+.print-link:focus-visible {
+  border-color: var(--ink);
+  color: #fffdfa;
+  background: var(--ink);
+}
+
+.print-link span {
+  color: var(--accent);
+  font-size: 1.1rem;
+}
+
+.profile-card {
+  padding: 32px;
+  border: 1px solid #e8e1d8;
+  background: var(--card);
+  box-shadow: 0 24px 70px rgba(62, 49, 37, 0.08);
+}
+
+.monogram {
+  width: 64px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 35px;
+  border-radius: 50%;
+  color: #fffaf4;
+  background: var(--ink);
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  letter-spacing: 0.05em;
+}
+
+.card-label {
+  margin: 0 0 9px;
+  font-size: 0.63rem;
+}
+
+.profile-card h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.85rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.school {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.card-rule {
+  height: 1px;
+  margin: 28px 0 15px;
+  background: var(--line);
+}
+
+.card-footnote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.decor {
+  position: absolute;
+  border: 1px solid rgba(189, 109, 85, 0.18);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.decor-one {
+  width: 380px;
+  height: 380px;
+  top: -225px;
+  right: 3%;
+}
+
+.decor-two {
+  width: 240px;
+  height: 240px;
+  bottom: -180px;
+  left: 34%;
+}
+
+.content,
+.education {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 8%;
+  padding: 75px 7.5%;
+  border-bottom: 1px solid var(--line);
+}
+
+.section-index {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 11px;
+  font-size: 0.64rem;
+  letter-spacing: 0.16em;
+}
+
+.section-index span {
+  width: 30px;
+  height: 1px;
+  background: #d6c6b8;
+}
+
+.profile-copy h2 {
+  margin: 0 0 19px;
+  font-family: var(--serif);
+  font-size: clamp(2rem, 4vw, 3.3rem);
+  font-weight: 400;
+  letter-spacing: -0.04em;
+  line-height: 1.15;
+}
+
+.profile-copy h2 em {
+  color: var(--accent);
+  font-weight: 400;
+}
+
+.profile-copy p {
+  max-width: 620px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.education {
+  border-bottom: 0;
+}
+
+.education-entry {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  background: rgba(255, 253, 250, 0.65);
+}
+
+.education-mark {
+  width: 58px;
+  height: 58px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fffaf4;
+  background: #53665d;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.entry-kicker {
+  margin: 0 0 2px;
+  font-size: 0.6rem;
+}
+
+.education-entry h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 400;
+}
+
+.entry-school {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+
+.entry-icon {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 1.5rem;
+}
+
+footer {
+  display: flex;
+  justify-content: space-between;
+  padding: 22px 0 30px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+@media (max-width: 760px) {
+  .topbar,
+  main,
+  footer {
+    width: min(100% - 40px, 560px);
+  }
+
+  .topbar {
+    height: 70px;
+  }
+
+  .intro {
+    min-height: 0;
+    grid-template-columns: 1fr;
+    gap: 42px;
+    padding: 65px 4px 55px;
+  }
+
+  h1 {
+    font-size: clamp(4rem, 17vw, 6rem);
+  }
+
+  .profile-card {
+    max-width: 420px;
+  }
+
+  .content,
+  .education {
+    grid-template-columns: 1fr;
+    gap: 25px;
+    padding: 48px 4px;
+  }
+
+  .section-index {
+    padding-top: 0;
+  }
+
+  .education-entry {
+    gap: 15px;
+    padding: 18px 15px;
+  }
+
+  .education-mark {
+    width: 48px;
+    height: 48px;
+    font-size: 0.69rem;
+  }
+
+  .education-entry h2 {
+    font-size: 1.25rem;
+  }
+}
+
+@media print {
+  :root {
+    --paper: #ffffff;
+  }
+
+  body {
+    background: #fff;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .topbar,
+  .print-link,
+  footer {
+    display: none;
+  }
+
+  main {
+    width: 100%;
+  }
+
+  .intro {
+    min-height: 0;
+    padding: 45px 7.5%;
+  }
+
+  .content,
+  .education {
+    padding-block: 35px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
