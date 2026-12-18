@@ -92,6 +92,7 @@
   let allLoadedFlag = false;
   let envIndex = -1;
   let clockOffset = 0;
+  let bestRtt = Infinity; // lowest round-trip seen: the least path-asymmetry error for the clock offset
   let pongCount = 0;
   let joinDeadline = 0; // captain-clock ms when the 100s join window closes (0 = none)
   let pingTimer = null;
@@ -230,7 +231,7 @@
   async function createRoom(size) {
     if (typeof Peer === 'undefined') { menuError('Multiplayer library failed to load — check your connection and refresh.'); return; }
     cleanupTransport();
-    phase = 'creating'; roomSize = MAX_PLAYERS; isCaptain = true; mySeat = 0; clockOffset = 0; pongCount = 0; joinDeadline = 0;
+    phase = 'creating'; roomSize = MAX_PLAYERS; isCaptain = true; mySeat = 0; clockOffset = 0; bestRtt = Infinity; pongCount = 0; joinDeadline = 0;
     transport = makeTransport();
     wireTransport();
     showLobby('Creating room…');
@@ -256,7 +257,7 @@
     if (code.length < 4) { if (errEl) errEl.textContent = 'Enter the room code from your captain.'; return; }
     if (typeof Peer === 'undefined') { if (errEl) errEl.textContent = 'Multiplayer library failed to load — check your connection and refresh.'; return; }
     cleanupTransport();
-    phase = 'joining'; roomCode = code; isCaptain = false; clockOffset = 0; pongCount = 0;
+    phase = 'joining'; roomCode = code; isCaptain = false; clockOffset = 0; bestRtt = Infinity; pongCount = 0;
     transport = makeTransport();
     wireTransport();
     showLobby('Connecting…');
@@ -363,7 +364,13 @@
         const now = nowRaw();
         const rtt = now - msg.ct;
         const offset = (msg.st + rtt / 2) - now;
-        pongCount++; clockOffset += (offset - clockOffset) * (pongCount <= 4 ? 0.5 : 0.12); // fast lock-on, then gentle: big 1s jumps shift render time and make remotes flicker
+        pongCount++;
+        // NTP-style: only low-RTT samples update the offset - a slow sample's queueing delay
+        // is asymmetric junk that skews the shared clock (and with it the countdown timing).
+        if (rtt <= bestRtt + 30) {
+          bestRtt = Math.min(bestRtt, rtt);
+          clockOffset += (offset - clockOffset) * (pongCount <= 4 ? 0.5 : 0.12); // fast lock-on, then gentle: big 1s jumps shift render time and make remotes flicker
+        }
         break;
       }
       case 'ready':
@@ -640,12 +647,14 @@
       c.group.rotation.x = snap.pitch;
       if (c.mpHitFxT > 0) { // knocked-away tumble after a hit (visual only - snapshots keep the truth)
         c.mpHitFxT -= dt;
-        const k = Math.max(0, c.mpHitFxT / 0.75);
-        c.group.position.y += Math.sin((1 - k) * Math.PI) * 2.5;
-        c.group.rotation.z += (1 - k) * 6;
-        c.group.rotation.x += (1 - k) * 1.5;
+        const k = Math.max(0, c.mpHitFxT / 0.75); // 1 -> 0 across the effect
+        c.group.position.y += Math.sin(k * Math.PI) * 2.5;
+        c.group.rotation.z = (1 - k) * Math.PI * 2; // exactly one full roll that ends flat (was += forever: the car stayed tilted for the rest of the race)
+        c.group.rotation.x += Math.sin(k * Math.PI) * 1.5;
+      } else {
+        c.group.rotation.z = -(c._steerVis || 0) * 0.08; // normal steering lean; also clears any leftover tumble tilt
       }
-      c.wheels.forEach((w) => { w.rotation.x -= (snap.speed * dt) / 0.42; });
+      c.wheels.forEach((w) => { w.rotation.x -= Math.min(0.45, (snap.speed * dt) / 0.42); });
       c.state = snap.flying ? 'flying' : 'racing';
       if (c.glowMat) c.glowMat.opacity += ((snap.boost > 0 ? 0.55 : 0) - c.glowMat.opacity) * dampFactor(8, dt);
       if (c.tailMat) c.tailMat.emissiveIntensity = snap.braking ? 4.2 : 1.3;
@@ -1044,6 +1053,7 @@
     onFinishRedirect: resetLobbyForRematch,
     debug: () => ({
       phase, isCaptain, mySeat, roomSize, roomCode, envIndex,
+      clock: { offsetMs: +clockOffset.toFixed(1), synced: +nowSynced().toFixed(1), wall: Date.now(), goAt: +goAtSynced.toFixed(1) },
       seats: seats.map((s) => ({ seat: s.seat, name: s.name, peerId: s.peerId, ready: readySet.has(s.peerId), loaded: loadedSet.has(s.peerId), left: !!s.left })),
       peers: [...peers.values()].map((p) => ({ peerId: p.peerId, seat: p.seat, name: p.name, left: p.left, dist: p.lastSnap ? p.lastSnap.dist : 0, lane: p.lastSnap ? +p.lastSnap.lane.toFixed(1) : 0, speed: p.lastSnap ? Math.round(p.lastSnap.speed) : 0, approach: p.approach, hitCd: +(p.hitCd || 0).toFixed(2) })),
       pairs: [...pairApproach.entries()].map(([k, v]) => k + '=' + v.strikerSeat + '/cool' + v.cool.toFixed(2) + '/rel' + v._rel + '/lane' + v._lane + '/v' + v._vert + '/a' + v._air + '/clr' + v._clrA + ',' + v._clrB),

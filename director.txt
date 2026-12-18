@@ -1,0 +1,452 @@
+ROCKET DRIFT - BLENDER DIRECTOR (premium rebuild)
+=================================================
+
+MISSION
+-------
+Rebuild the game's entire 3D look inside Blender from an empty scene, as a
+premium-quality production: cars, circular track, 8 worlds, props, lighting, FX
+and cameras. The GAME LOGIC IS FROZEN - every gameplay rule stays exactly as it
+is in game.js. Only the visual side is allowed to change.
+
+PERMISSIONS (from the owner)
+----------------------------
+- You may DELETE and rebuild anything game-related: the Blender scene, and any
+  superseded visual file inside the game folder.
+- You may NOT touch: game.js gameplay logic, the portfolio at the repo root,
+  or the RaceGame/ upload copy (only regenerate it after an approved change).
+- The final say on look: the owner. Show a "look" render after every step.
+
+HOW TO USE
+----------
+Paste ONE step at a time into OpenCode (Blender MCP connected). After each step:
+run it, take a look, compare with the checklist, fix, then continue.
+Never run two steps at once.
+
+============================================================
+CANONICAL NUMBERS - read from game.js (do not change them)
+============================================================
+Scale           1 Blender unit = 1 game unit. 400 units = 1 mile.
+Lap             LAP_DIST = 4000 (one lap = 10 miles). Race = 1 lap (RACER)
+                or 2 laps (PRO/ELITE/multiplayer) = 20 miles.
+Road            ROAD_WIDTH = 25, ROAD_HALF = 12.5.
+Lanes           LANE_X = [-10, -5, 0, 5, 10]  (5 lanes, 5 units apart).
+Track shape     Circle radius R(a) = 636 + 96*sin(2a+0.7) + 56*sin(3a+2.1)
+                         + 24*sin(5a+4.0),  a = lap angle (0..2pi).
+Elevation       roadY(a) = 0.9*sin(2a) + 0.35*sin(4a+0.8) + downhillBump
+                (gentle swell; nearly flat by design).
+Downhills       at 1000 and 3000: drop 8 over 70 units, then a 400-unit rise.
+Ramps (JUMPS)   [600, 1240, 1600, 1960, 2600, 2840, 3600]
+                600 & 2600 launch over water ravines,
+                1240/1960/2840 are TUNNEL PORTAL ramps (crest at the mouth
+                launches fast cars onto the glass roof),
+                1600 & 3600 are plain flight ramps.
+Mountain cliff  left edge beyond ROAD_HALF+1.5 falls ~15 units into a valley.
+Cars            Player + 6 rivals. Shared body geometry, variant factors
+                len/wid/hei/wheel and spoiler/stripe per car.
+Rival colors    0x2f7de1, 0x28b463, 0xf4d03f, 0xaf7ac5, 0xf39c12, 0x1abc9c
+UI accent       cyan #00d4ff - violet #533483 - gold #ffd75e
+
+WORLD PALETTE (ZONES, exact values)
+----------------------------------
+#  World         sky       ground    hemiSky   hemiGnd   sun       fog   road
+1  Countryside   87ceeb    58b368    bfe3ff    5a8f5a    fff2d9    420   dirt
+2  Forest        7fbfa5    2e7d46    bfe8d2    1f4d2a    eaffea    300   dirt
+3  Desert        ffd27a    e0b56a    ffe6b0    c9a25e    ffdf9e    400   sand
+4  Mountain      9db8d9    8a7f72    cfe0f5    6b6259    ffffff    330   asphalt
+5  Snow          dfeef7    f2f7fa    ffffff    dfe8f0    ffffff    430   snow
+6  Tropical      63d6c5    2fae72    d2ffe9    3d8b5f    fff6c9    380   asphalt
+7  Sunset City   f7a35c    6b6f78    ffc98a    4a5262    ffb36b    390   city
+8  Neon Night    120826    232733    6a5acd    1b1035    9d7bff    430   city
+
+============================================================
+STYLE BIBLE - what "premium" means here
+============================================================
+- Silhouette first: every car, prop and building must read at chase distance
+  (camera ~8-12 units behind, 3-4 up).
+- One dominant hue + one accent per world, taken from the palette above.
+- Materials tell the story: clear-coat car paint, real glass canopy, emissive
+  lights, matte asphalt with subtle roughness breakup, soft shadows.
+- Details live at the edges: tire treads, brake discs, exhaust tips, spoiler
+  end plates, antenna fins, window trim. Never greeble the middle.
+- Lighting: sun + hemisphere + fog per world; golden-hour key for beauty shots.
+- Budget: game-port assets < 60k tris (browser budget). The Blender showcase itself is a
+  design source and may run higher - the current count is documented in the acceptance pass.
+
+============================================================
+STEP 0 - SPEC SHEET FIRST (no Blender changes)
+============================================================
+PROMPT:
+"Read game.js and produce a compact spec table for the 3D rebuild: ROAD_WIDTH,
+LANE_X, LAP_DIST, METERS_PER_MILE, the track radius formula, roadY elevation,
+JUMPS, DOWNHILLS, the ZONES palette (sky/ground/hemi/sun/fog/road/layout/props),
+COMPETITOR_COLORS, COMP_VARIANTS, and buildCarMesh part list (body, stripe,
+canopy, skirts, canards, vents, fin, diffuser, grille, splitter, headlights,
+taillights, spoiler, wheels, plate). Keep every value exactly as in the code."
+
+DONE: spec table written; nothing changed in Blender.
+
+============================================================
+STEP 1 - EMPTY THE STAGE
+============================================================
+PROMPT:
+"Delete every object in the scene (Cube, Light, Camera) and purge orphan data.
+Create collections: Cars, Track, Worlds, Props, FX, Lights, Cameras. Set units
+to meters, clip end 5000, world background #05070f. Keep no default objects."
+
+DONE: empty scene, 7 empty collections, dark world.
+
+============================================================
+STEP 2 - MATERIAL LIBRARY (shared, named, exact hex)
+============================================================
+PROMPT:
+"Create Principled BSDF materials, named and colored exactly:
+UI: Mat_Cyan 00d4ff, Mat_Violet 533483, Mat_Gold ffd75e.
+Paint: Mat_Paint_Player (hero red-orange, metallic .5, roughness .3, clearcoat 1),
+Mat_Paint_Rival1..6 (the 6 rival hexes, metallic .45, roughness .32, clearcoat .8).
+Trim: Mat_CarDark (near-black, roughness .5), Mat_Glass_Canopy (transmission .9,
+roughness .05), Mat_Glass_Tunnel (transmission .6, cyan tint).
+Lights: Mat_Headlight (emissive white strength 8), Mat_Taillight (emissive ff2a2a
+strength 5), Mat_Neon_Cyan / Mat_Neon_Pink (emissive).
+Surfaces: Mat_Asphalt (dark grey, roughness .85), Mat_Dirt, Mat_Sand, Mat_Snow,
+Mat_CityAsphalt, Mat_Line_White, Mat_Grass, Mat_StartCheck (checkered texture)."
+
+DONE: 20+ materials, correct hex, grouped in a Materials collection.
+
+============================================================
+STEP 3 - HERO CAR MASTER (the player)
+============================================================
+PROMPT:
+"Model the player car as a low-poly arcade supercar matching buildCarMesh:
+overall ~4.6 long x 2.1 wide x 1.2 high. Parts, all separate named objects:
+- Car_Player_Body: chunky wedge body, wide haunches, low nose.
+- Car_Player_Canopy: smooth glass bubble (scaled sphere), sitting low at 0.98h.
+- Car_Player_Stripe: hood + roof + rear stripe in white.
+- Car_Player_Skirts x2, Canards x2, HoodVents x2, RoofFin, RearDiffuser,
+  Grille, FrontSplitter - all in Mat_CarDark.
+- Car_Player_Headlights x2 (emissive white), Taillights x2 (emissive red).
+- Car_Player_Spoiler: tall rear wing with end plates.
+- Car_Player_Plate: white plate with black '1' on the rear.
+Bevel edges 0.02-0.04 for highlights. Apply scale. Origin at ground contact.
+Target < 3k tris."
+
+DONE: reads as a race car at 12 units, clean topology, all names present.
+
+============================================================
+STEP 4 - WHEELS, BRAKES, SUSPENSION (reusable)
+============================================================
+PROMPT:
+"Build one wheel: tire (rounded cylinder, dark rubber, tread grooves), metallic
+rim with 5 spokes, brake disc + caliper, lug nuts. ~700 tris. Duplicate to
+Wheel_FL/FR/RL/RR, parent to the body, sit exactly on the ground plane
+(z=0), slight camber. Add a simple A-arm suspension and coil springs in
+Mat_CarDark behind each wheel."
+
+DONE: 4 wheels grounded, spinning pivot at hub center, suspension visible.
+
+============================================================
+STEP 5 - RIVALS AND LIVERY SYSTEM
+============================================================
+PROMPT:
+"Duplicate the hero car 6 times: Car_Rival_A..F in the 6 rival colors.
+Apply the COMP_VARIANTS factors (len/wid/hei/wheel, spoiler on/off, stripe
+white/black/gold). Plates '2'..'7'. Then arrange the start grid exactly like
+setupMultiplayerGrid: 5 lanes (LANE_X), captain back-center, rivals filling
+front row center-out, cars 12 units ahead where the game does it."
+
+DONE: 7 distinct cars, correct colors/plates, grid matches the game.
+
+============================================================
+STEP 6 - TRACK CENTERLINE AND ROAD MESH
+============================================================
+PROMPT:
+"Create the centerline as a curve from the game formula: for a in 0..2pi,
+x = R(a)*cos(a), y = roadY(a), z = R(a)*sin(a) with
+R(a) = 636 + 96*sin(2a+0.7) + 56*sin(3a+2.1) + 24*sin(5a+4.0) and
+roadY = 0.9*sin(2a) + 0.35*sin(4a+0.8) + the downhill bump (drop 8 over 70 at
+1000 and 3000, rise back over 400). Sample every 4 units (1000 points), closed,
+smooth. Then build the road ribbon 25 wide (ROAD_WIDTH) around it: Mesh_Road
+with 5 lane grooves, white edge lines, dashed lane dividers (5 lanes at
+LANE_X). Split into 8 sections of 500 units, one per world, each with its own
+road material (dirt/dirt/sand/asphalt/snow/asphalt/city/city)."
+
+DONE: closed loop, seam perfectly smooth, width 25, 8 material zones.
+
+============================================================
+STEP 7 - RAMPS, GLASS TUNNELS, CLIFF, RAVINES
+============================================================
+PROMPT:
+"At JUMPS [600,1240,1600,1960,2600,2840,3600] add ramp wedges rising ~1.5 over
+their run with warning stripes: 600 and 2600 over water ravines (add the ravine
++ water plane below), 1240/1960/2840 tunnel portals, 1600/3600 plain flight
+ramps. For the 3 tunnel portals build glass tunnels (Mat_Glass_Tunnel) with a
+mid ledge and a driveable roof deck at the ramp crest height. In the Mountain
+section add the left cliff: terrain falls ~15 units beyond ROAD_HALF+1.5, with
+guardrail posts. Add the 2 downhills as smooth drops."
+
+DONE: ramps at exact positions, 3 glass tunnels with roofs, cliff + water.
+
+============================================================
+STEP 8 - START/FINISH + CHECKPOINTS
+============================================================
+PROMPT:
+"At distance 0 build the start/finish gantry: two pylons, overhead banner with
+checkered pattern and 'ROCKET DRIFT', start-line paint. Add slim checkpoint
+arches at every 500 units (matching world borders). Add roadside distance
+markers every 1000 units. Keep all of it non-invasive (no colliders in the
+game's Lanes)."
+
+DONE: gantry at the seam, 8 checkpoints, readable title.
+
+============================================================
+STEP 9 - WORLDS 1-4
+============================================================
+PROMPT:
+"Populate sections 1-4 with each world's own prop pool (never mix worlds):
+1 Countryside (0-500): house, barn, tree, bush, rock, flower, garden, well,
+  stonewall, logpile, cart, scarecrow, pond, church, windmill.
+2 Forest (500-1000): treeDark x4 weight, tree, bush, rock, house, logfall,
+  stump, mushroom, campfire, signpost.
+3 Desert (1000-1500): cactus x3, sandRock, rock, adobe, dune, mesa, deadbush,
+  bones, barrel, shack, hoodoo, oasis, milestone, fenceOld.
+4 Mountain (1500-2000): mountain, rock x3, treeDark, house, barn, sheep,
+  altitude sign, hairpin sign, layby sign, waterfall.
+Place props at lateral >= ROAD_HALF+4.9 (never on the road), aligned to the
+track tangent when they are roadside structures, random-free feel via a seeded
+pattern. 120-180 objects per world, each prop < 250 tris."
+
+DONE: four clearly different worlds, road always clear.
+
+============================================================
+STEP 10 - WORLDS 5-8
+============================================================
+PROMPT:
+"Populate sections 5-8 the same way:
+5 Snow (2000-2500): treeWhite x3, mountainSnow, rock, houseSnow, cabinLit,
+  snowman, pond, rocksnow, snowplow, icicle, snowpile, skilift.
+6 Tropical (2500-3000): palm x3, tree, bush, flowerbush, hut, banana, bamboo,
+  torch, hammock, surfboard, coconuts, parrot, fruittree, lantern, rock.
+7 Sunset City (3000-3500): building, building2, neonYellow, lamp, billboard,
+  light beam.
+8 Neon Night (3500-4000): neonCyan, neonPink, building2 x2 - dark city, glowing
+  signs, wet-looking asphalt.
+Same clearance rules and triangle budget as step 9."
+
+DONE: 8 distinct worlds around the loop.
+
+============================================================
+STEP 11 - ROADSIDE LIFE
+============================================================
+PROMPT:
+"Add the small life details: 5 glowing fuel canisters per lap on the road
+(orange emissive), cheering crowd clusters with simple people, one propeller
+plane circling overhead (animated), and the infield park at the circle center:
+strolling people, playing monkeys, circling riders. Animate plane propeller +
+orbit and any spinning element with keyframes. Total < 8k tris."
+
+DONE: animated plane, populated infield, fuel cans on the track.
+
+============================================================
+STEP 12 - LIGHTING AND ATMOSPHERE PER WORLD
+============================================================
+PROMPT:
+"For each of the 8 sections create a lighting rig matching its ZONES entry
+(exact sky/ground/sun/fog): a Sun light (angle to match the mood: warm low for
+Countryside/Sunset City, green shade Forest, harsh Desert, cold Mountain,
+soft Snow, golden Tropical, neon Night), a Hemisphere light with hemiSky/hemiGnd,
+and scene fog with far = fogFar. Neon Night gets emissive signage as practical
+lights. Also build a neutral 'studio' rig for beauty renders of the cars."
+
+DONE: 8 distinct moods, no black or blown-out section.
+
+============================================================
+STEP 13 - FX LAYER
+============================================================
+PROMPT:
+"Add the game's effect vocabulary as reusable assets: drift smoke puffs (soft
+sprite planes), spark burst particles (hit effect), boost flame cone with
+cyan-violet gradient, speed-line streaks. One collection FX, all named
+Fx_DriftSmoke, Fx_SparkBurst, Fx_BoostFlame, Fx_SpeedLines. Keep them uncached
+from the beauty render except when asked."
+
+DONE: 4 FX assets ready to instance.
+
+============================================================
+STEP 14 - CAMERAS AND BEAUTY STILLS
+============================================================
+PROMPT:
+"Create Cam_Chase (behind the player car at 8-12 units, 3-4 up, slight down
+tilt), Cam_Menu (slow orbit around the hero car), Cam_Cinematic (low front
+three-quarter hero shot). Frame each with the car as focus and the world
+readable. Render 3 stills at 1920x1080 to crazygame/blender/ and name them
+still-chase.png, still-menu.png, still-cinematic.png."
+
+DONE: 3 good-looking stills the owner can approve.
+
+============================================================
+STEP 15 - POLISH AND ACCEPTANCE PASS
+============================================================
+PROMPT:
+"Compare renders with the game screenshots side by side. Fix proportions,
+colors, prop density, lighting. Then: apply all transforms, delete hidden or
+duplicate objects, purge orphans, name every object, verify < 60k tris total.
+Render the 3 stills again and list every difference from the game as a change
+list with 'gameplay impact: none'."
+
+DONE: 3 approved renders, clean outliner, budget met, change list.
+
+============================================================
+STEP 16 - BACK TO THE GAME (only if the owner approves the change list)
+============================================================
+PROMPT:
+"Convert only the APPROVED differences into game.js primitive code (three.js
+shapes), keeping every gameplay constant and rule untouched. Re-run the game
+in Chrome, verify 0 console errors, desktop + mobile, and regenerate
+RaceGame/ from game/. Do not touch the portfolio."
+
+DONE: approved visuals in game, tests green, RaceGame updated.
+
+============================================================
+ORDER SUMMARY
+============================================================
+0 spec -> 1 empty -> 2 materials -> 3 hero car -> 4 wheels -> 5 rivals/grid
+-> 6 track -> 7 ramps/tunnels/cliff -> 8 gantry -> 9 worlds 1-4 -> 10 worlds 5-8
+-> 11 life -> 12 lights -> 13 FX -> 14 cameras/stills -> 15 polish
+-> 16 back to game (approval required).
+
+Task: Upgrade the Entire 3D Racing Game to Photorealistic AAA Graphics
+
+Act as a senior AAA game graphics engineer, Blender 3D artist, and Three.js/WebGL rendering specialist.
+
+I want to transform my existing racing game from cartoonish, low-poly graphics into a highly realistic, photorealistic 3D racing experience.
+
+1. Visual Direction
+
+Use the visual quality and atmosphere of modern realistic racing games such as Forza Horizon.
+
+The environment must look like a real photograph or real-world driving scene, NOT a cartoon, mobile arcade game, low-poly game, or toy environment.
+
+2. Blender 3D Assets
+
+Create or source realistic 3D assets using Blender.
+
+Detailed sports cars with realistic proportions and body geometry.
+
+Physically based car paint, metallic surfaces, glass, rubber tires, headlights and taillights.
+
+Realistic trees with natural foliage and irregular branches.
+
+Detailed buildings, bridges, fences, roadside objects and mountains.
+
+Realistic terrain with grass, rocks, dirt and vegetation.
+
+Proper UV mapping and high-quality PBR textures.
+
+Export optimized assets in GLB/GLTF format for Three.js.
+
+3. Realistic Materials
+
+Use physically based rendering (PBR).
+
+Implement:
+
+Albedo/base color maps.
+
+Normal maps.
+
+Roughness maps.
+
+Metallic maps.
+
+Ambient occlusion maps where appropriate.
+
+Realistic glass and reflective surfaces.
+
+Avoid flat colors and primitive geometric materials.
+
+4. Lighting and Rendering
+
+Implement:
+
+HDR environment lighting.
+
+Realistic directional sunlight.
+
+Soft contact shadows.
+
+Ambient occlusion.
+
+Screen-space or environment-based reflections where appropriate.
+
+Tone mapping and color grading.
+
+Atmospheric perspective and distance fog.
+
+Realistic exposure and contrast.
+
+Use Three.js physically correct lighting and a suitable ACES tone-mapping configuration.
+
+5. Road and Environment
+
+Roads must have realistic asphalt textures, road markings, cracks, tire marks, road shoulders and natural surroundings.
+
+Every environment must have realistic depth, terrain variation, vegetation density and environmental details.
+
+Avoid repetitive trees, identical buildings and obvious procedural patterns.
+
+6. Camera and Effects
+
+Implement:
+
+Realistic chase camera.
+
+Natural camera movement and suspension response.
+
+Motion blur when appropriate.
+
+Wheel rotation.
+
+Tire smoke and dust.
+
+Realistic shadows and reflections.
+
+Headlights and brake lights.
+
+7. Performance
+
+This is a browser-based racing game.
+
+Optimize for:
+
+Three.js/WebGL.
+
+GLB/GLTF assets.
+
+Texture compression.
+
+Level of detail (LOD).
+
+Instanced rendering.
+
+Frustum culling.
+
+Efficient shadow rendering.
+
+GPU-friendly materials.
+
+Maintain smooth gameplay on ordinary laptops and mobile devices.
+
+8. Important Restrictions
+
+Do not change existing game mechanics, multiplayer functionality, controls, scoring, levels or race logic.
+
+Do not remove existing features.
+
+Do not replace realistic assets with primitive shapes.
+
+Do not use cartoon, anime, toy-like or low-poly aesthetics.
+
+Maintain the existing architecture wherever possible.
+
+First inspect the entire existing project, identify the rendering limitations, and create a graphics upgrade plan. Then implement the improvements incrementally.
+
+Prioritize visual realism over unnecessary visual effects.

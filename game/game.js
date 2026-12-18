@@ -1,18 +1,18 @@
-/* ROCKET DRIFT - 10 MILES (2 LAPS, CIRCULAR CIRCUIT)
+/* ROCKET DRIFT - 20 MILES PER LAP (CIRCULAR CIRCUIT)
    Lightweight Three.js arcade racer: procedural road, 8 environments,
    obstacle/boost/scoring systems, HTML HUD. Delta-time based. */
 
 // ---------- Constants ----------
-let TOTAL_MILES = 20; // set per race in resetRace: RACER (level 1) is ONE 10-mile lap, PRO/ELITE are 2 laps (20 mi)
+let TOTAL_MILES = 20; // set per race in resetRace: RACER (level 1) is ONE 20-mile lap, PRO/ELITE are 2 laps (40 mi)
 const METERS_PER_MILE = 400;              // arcade scale: race length = TOTAL_MILES * METERS_PER_MILE units
 let TOTAL_DIST = TOTAL_MILES * METERS_PER_MILE;
-const LAP_DIST = 4000; // one lap = 10 miles; the race is 2 laps = 20 miles on a closed circular circuit
-const ROAD_WIDTH = 25;
+const LAP_DIST = 8000; // one lap = 20 miles; the race is 2 laps = 40 miles on a closed circular circuit (doubled for longer runs between features)
+const ROAD_WIDTH = 34;
 const ROAD_HALF = ROAD_WIDTH / 2;
-const LANE_X = [-10, -5, 0, 5, 10]; // 5 wide racing lanes (5 units apart) -- roomy, not narrow/congested
+const LANE_X = [-14, -7, 0, 7, 14]; // 5 wide racing lanes (7 units apart) on the wider road
 const CHUNK_LEN = 40;
 const CHUNK_COUNT = 24;
-const LEVEL_RATES = [0, 36, 50, 62];       // acceleration rate per speed level (snappy but still progressive)
+const LEVEL_RATES = [0, 72, 50, 62];       // acceleration rate per speed level (stage 1 doubled: the car gets moving fast from the line)
 // ---------- Level (difficulty) system ----------
 // SINGLE PLAYER picks LEVEL 1-5, then a world (all 8 worlds exist inside every level). The level scales BOTH sides,
 // but the relationship follows the owner's spec: L1 bots clearly weaker ... L3 equal speed with slightly slower bot
@@ -25,15 +25,16 @@ const DIFFICULTIES = [
   // ai = intelligence 1-5 (lanes evaluated, merge checks, lane-judgement noise, look-ahead)
   // overtake = chance to attempt a pass when blocked, avoid = chance to brake / not merge recklessly,
   // react = reaction delay in seconds (decision cadence).
-  { name: 'RACER', desc: 'Fair fight', playerTop: 190, botTop: 152, botAccel: 0.60, botBrake: 0.55, ai: 3, overtake: 0.45, avoid: 0.60, react: 0.7 },
-  { name: 'PRO', desc: 'Serious rivals', playerTop: 210, botTop: 203, botAccel: 0.80, botBrake: 0.80, ai: 4, overtake: 0.75, avoid: 0.85, react: 0.4 },
-  { name: 'ELITE', desc: 'Elite rivals', playerTop: 230, botTop: 220, botAccel: 0.95, botBrake: 0.95, ai: 5, overtake: 0.95, avoid: 1.00, react: 0.2 }
+  { name: 'RACER', desc: 'Fair fight', playerTop: 190, botTop: 165, botAccel: 0.75, botBrake: 0.68, ai: 4, overtake: 0.6, avoid: 0.75, react: 0.4 },
+  // PRO and ELITE now share the same perfect skill set, and the rivals are 110% of the player's top speed.
+  { name: 'PRO', desc: 'Serious rivals', playerTop: 210, botTop: 231, botAccel: 1.1, botBrake: 1.05, ai: 5, overtake: 1.0, avoid: 1.0, react: 0.08 },
+  { name: 'ELITE', desc: 'Elite rivals', playerTop: 230, botTop: 253, botAccel: 1.15, botBrake: 1.1, ai: 5, overtake: 1.0, avoid: 1.0, react: 0.05 }
 ];
 function diffCfg() { return DIFFICULTIES[Math.max(0, Math.min(DIFFICULTIES.length - 1, difficulty - 1))]; }
 const ELITE_CFG = DIFFICULTIES[DIFFICULTIES.length - 1]; // multiplayer baseline: the ELITE car, identical for every player
 function raceCfg() { return mpMode ? ELITE_CFG : diffCfg(); }
-function speedCapacity() { return raceCfg().playerTop / DISPLAY_SPEED; } // player drive top from the table (displayed numbers -> internal); multiplayer = ELITE
-function botTopSpeed() { return raceCfg().botTop / DISPLAY_SPEED; } // rival cruise top from the table
+function speedCapacity() { return raceCfg().playerTop / DISPLAY_SPEED * 2; } // player drive top from the table (displayed numbers -> internal, doubled for a faster game); multiplayer = ELITE
+function botTopSpeed() { return raceCfg().botTop / DISPLAY_SPEED * 2; } // rival cruise top from the table
 function addBotCharge(c, amount, cap) { // rival charge (same rules as the player, clamped)
   const lim = cap == null ? BOOST_MAX : cap;
   if ((c.boostCharge || 0) >= lim || !(amount > 0)) return;
@@ -44,11 +45,11 @@ function levelTop(dl) { return speedCapacity() * (LEVEL_FRACTIONS[dl] || 1); }
 const BOOST_MUL = [0, 1.25, 1.45, 1.65, 1.85, 2.05];   // boost multipliers for levels 1..5 (controllable, not extreme)
 const BOOST_TIME = [0, 2, 3, 5, 6, 8];           // seconds per boost level 1..5
 const BOOST_MAX = 5;                             // the one boost limit: the meter is a single continuous value in [0, 5] (fractions included), clamped here - NO source (spin/drift/accel/hits) can ever push past LV5
-const SPIN_RAD_PER_LEVEL = Math.PI * 2.4;        // air-spin: 1 full round (2π rad) = +5/6 level, so exactly 6 rounds = LV5 (full) - owner calibration
-const DRIFT_DIST_PER_LEVEL = 20;                 // drift: 1 level per 20 units drifted (speed*dt while sliding)
+const SPIN_RAD_PER_LEVEL = Math.PI * 6;          // air-spin: 3 full rounds (6pi rad) = +1 boost level
+const DRIFT_DIST_PER_LEVEL = 20;                 // drift: 1 level per 20 units drifted (speed*dt while sliding), gained at half rate below
 const DRIVING_CHARGE_CAP = 2.5;                  // brake/turn/drift can only fill the meter up to here (drift max 2.5); spin has its own max (SPIN_CHARGE_CAP), fuel cans and hits go beyond
-const FUEL_PER_CAN = 1;                          // each road fuel can adds ONE boost level (5 cans in a lap = up to LV5)
-const SPIN_CHARGE_CAP = BOOST_MAX;               // spin can fill the meter all the way (6 rounds = LV5)
+const FUEL_PER_CAN = 2;                          // each road fuel can adds TWO boost levels (5 cans in a lap = up to LV5)
+const SPIN_CHARGE_CAP = BOOST_MAX;               // spin can fill the meter all the way (12 rounds = LV5)
 const SOUND_KEY = 'extremeBoostRacingSound';
 const NAME_KEY = 'extremeBoostRacingName';
 const LEVEL_KEY = 'extremeBoostRacingLevel';
@@ -86,6 +87,8 @@ let state = 'menu'; // menu | playing | paused | over
 let finished = false;
 let playerDist = 0, playerX = 0, speed = 0;
 let obstaclesCrossed = 0, boostCharge = 0; // PLAYER boost meter: ONE continuous float in [0, BOOST_MAX] - fractions are real charge and show on the gauge live (no separate integer+fraction pair)
+let lastPlaceT = 0, infectedState = false, infectedSavedColor = null, infectionT = 0, infectedOnce = false, infectTick = -1, infectedSavedBoost = 0; // last-place comeback: 10s last -> 7s "infected" window with full boost, once per race
+let accelCharge = 0; // 0..1 acceleration meter: fills with speed, bursts from drifting, 3 fuel cans fill it; boost only unlocks at 1
 let boostActive = false, boostTimeLeft = 0, boostLevelActive = 0, maxBoostLevel = 1;
 let trauma = 0, traumaT = 0, hitStopT = 0, fovKick = 0, prevDrifting = false; // game-feel juice state (trauma shake / hit-stop / fov kicks)
 function addShake(a) { trauma = Math.max(0, Math.min(1, trauma + a)); } // hits add trauma, they don't reset it
@@ -106,7 +109,11 @@ const DIFFICULTY_KEY = 'extremeBoostRacingDifficulty';
 let difficulty = Math.min(DIFFICULTIES.length, Math.max(1, parseInt(safeStore.get(DIFFICULTY_KEY) || '1', 10) || 1)); // default 1 (RACER); older stored values clamp into range
 const keys = { accel: false, brake: false, left: false, right: false };
 let steerSmooth = 0;
+let turnHold = 0; // persistent wheel angle: it only changes while the driver steers - no auto-straightening
+let carHeading = 0; // the car's own absolute heading: it turns freely, and its motion is projected onto the track frame
+let yawRateSmooth = 0; // smoothed turn rate (no jerky heading changes)
 let playerLatVel = 0, yawSpinVel = 0, spinAngle = 0;
+let spinSettleTarget = null; // one-time landing decision: which whole turn the spin settles to (45-deg rule), eased visibly
 let airSpinAngle = 0; // accumulated yaw from air-drift spins in flight (folded into spinAngle on landing)
 let flightTurnAccum = 0; // integrated |steer| this flight: landing ladder only pays if you actually turned in the air
 let playerLatVelNow = 0; // actual lateral velocity this step (steering + slide), used to decide who steered into whom
@@ -118,7 +125,9 @@ let fallFly = null; // local cliff-fall state in the Mountain world (drove off t
 // (no accelerator-hold state any more: accelerating does NOT charge boost - owner rule)
 let driftYawSmooth = 0; // smoothed visual slide yaw while brake+turn drifting
 let driftLatVel = 0; // inertia: sideways slide momentum (builds in a drift, decays after release)
+let driftTime = 0; // continuous drift seconds: the longer the slide, the more boost it earns
 let camXSmooth = null;
+let camHeadingSmooth = null; // smoothed camera heading (stable at any speed)
 let lookXSmooth = null, lookYSmooth = null, lookZSmooth = null, airCamBlend = 0; // smoothed look target + air-drift framing blend (camera-systems skill)
 let camZSmooth = null;
 let raceCamBlend = 0; // 0 = menu camera, 1 = chase camera (sweeps during countdown)
@@ -130,7 +139,7 @@ let offroadDrainAcc = 0;
 let totalDeducted = 0;
 let carAbsY = 0, vy = 0, grounded = true, airTime = 0, landTimer = 0, flightLevel = 3; // flightLevel: current flight tier (1 slow / 2 medium / 3 very high, by launch speed) - launch vy is capped to it
 let playerHitCd = 0;
-let driveLevel = 1, levelTimer = 0;
+let driveLevel = 1;
 let countdownT = 0, lastCountNum = -1;
 let respawnTimer = 0, hitDist = 0, hitLaneX = 0;
 let finishRedirectTimer = null; // legacy timer, still cleared on start/menu (results no longer auto-redirect)
@@ -162,13 +171,13 @@ function downhillBump(d) { // smooth descents: -8 over 70 units, then a long gen
   }
   return v;
 }
-const JUMPS = [600, 1240, 1600, 1960, 2600, 2840, 3600]; // ramp uphills per 4000-unit lap (positions scaled x2 from the old 2000 lap): 600/2600 launch over water ravines, 1240/1960/2840 are TUNNEL PORTAL ramps (crest at the tunnel mouth launches fast cars onto the roof), 1600/3600 plain flight ramps
-const GAP_RAMPS = [600, 2600]; // ramps whose crest launches over a WATER RAVINE (no bridge): road plunges to -12 with a river at WATER_Y, far side resumes - fly across on speed, too slow lands in the water (splash respawn)
+const JUMPS = [1200, 2480, 3200, 3920, 5200, 5680, 7200]; // ramp uphills per 8000-unit lap: 1200/5200 launch over water ravines, 2480/3920/5680 are TUNNEL PORTAL ramps (crest at the tunnel mouth launches fast cars onto the roof), 3200/7200 plain flight ramps
+const GAP_RAMPS = [1200, 5200]; // ramps whose crest launches over a WATER RAVINE (no bridge): road plunges to -12 with a river at WATER_Y, far side resumes - fly across on speed, too slow lands in the water (splash respawn)
 const WATER_Y = -10.6; // river surface height in the ravines (absolute y; ravine floor ~-12 plus swell)
-const DOWNHILLS = [1000, 3000]; // downhill stretches: drop 8 over 70 units (car pitches ~8deg nose-down, gravity feeds speed - prime boosting ground), then a long gentle 400-unit rise back
-const TUNNEL_RANGES = [[1240, 1560], [2840, 3160]]; // city-world tunnel sections (lap-local, 320 long = 8 chunks / 360u covered): building rows connect overhead with a transparent glass roof deck + mid ledge + glowing edges
+const DOWNHILLS = [2000, 6000]; // downhill stretches: drop 8 over 70 units (car pitches ~8deg nose-down, gravity feeds speed - prime boosting ground), then a long gentle 400-unit rise back
+const TUNNEL_RANGES = [[2480, 3120], [5680, 6320]]; // city-world tunnel sections (lap-local, 640 long): building rows connect overhead with a transparent glass roof deck + mid ledge + glowing edges
 function inTunnelRange(d) { const ld = lapFloat(d); return TUNNEL_RANGES.some(([a, b]) => ld >= a && ld <= b); }
-const MOUNTAIN_TUNNEL_RANGES = [[1960, 2280]]; // Mountain rock tunnel (same glass decks/strips, one per lap, 320 long)
+const MOUNTAIN_TUNNEL_RANGES = [[3920, 4560]]; // Mountain rock tunnel (same glass decks/strips, one per lap, 640 long)
 function inMountainTunnelRange(d) { const ld = lapFloat(d); return MOUNTAIN_TUNNEL_RANGES.some(([a, b]) => ld >= a && ld <= b); }
 const TUNNEL_ROOF_H = 11; // roof surface height above the base road line (launch-ramp crest is +7, so only a fast flight (vy>=~17, speed>=~55) can land on it - portal clearance at the crest is 11-7=4 > car height)
 const ROOF_BOOST_RATE = 1.5; // extra boost charge per second while driving ON a tunnel roof (reward for taking the roof line)
@@ -194,7 +203,7 @@ function inSplashZone(d) { const ld = lapFloat(d); return GAP_RAMPS.some((c) => 
 //   LV1 slow    (speed < 32):  vyCap 7  -> rises ~0.7 units, short hop
 //   LV2 medium  (speed < 52):  vyCap 13 -> rises ~2.3 units
 //   LV3 very high (speed >=52): vyCap 20 -> rises ~5.6 units (the maximum flight in the game)
-const FLIGHT_LEVELS = [null, { vyCap: 7 }, { vyCap: 13 }, { vyCap: 20 }];
+const FLIGHT_LEVELS = [null, { vyCap: 4 }, { vyCap: 8 }, { vyCap: 12 }]; // lower arcs: the flight should read as a long flat leap, not a balloon
 function flightLevelForSpeed(sp) { return sp < 32 ? 1 : (sp < 52 ? 2 : 3); }
 function jumpBump(d) {
   let h = 0;
@@ -219,7 +228,7 @@ function jumpBump(d) {
   return h;
 }
 function trackPointAtAngle(a) {
-  const R = 636 + 96 * Math.sin(2 * a + 0.7) + 56 * Math.sin(3 * a + 2.1) + 24 * Math.sin(5 * a + 4.0); // mean radius scaled so lap circumference ~= LAP_DIST (4000) - same curve shapes, gentler per-distance
+  const R = 1272 + 192 * Math.sin(2 * a + 0.7) + 112 * Math.sin(3 * a + 2.1) + 48 * Math.sin(5 * a + 4.0); // mean radius scaled so lap circumference ~= LAP_DIST (8000) - same curve shapes, gentler per-distance
   return { x: R * Math.sin(a), z: R * Math.cos(a) };
 }
 function trackPoint(d, lat) {
@@ -752,6 +761,51 @@ const PROP_LIB = {
   beam:        { geo: 'beam', mat: new THREE.MeshBasicMaterial({ color: 0x66d9ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), kind: 'beam' },
   steam:       { geo: 'steam', mat: new THREE.MeshBasicMaterial({ color: 0xe8f2f8, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }), kind: 'steam' }
 };
+
+// ---------- HD environment props (baked from the Blender rebuild; data in props-hd-data.js) ----------
+// Geometry swap with baked vertex colors: each prop keeps its kind, placement, scale and clearance rules.
+if (window.PROPS_HD) {
+  const hdGeoMatching = (data, refGeo) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(data.pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(data.nrm, 3));
+    if (data.col) g.setAttribute('color', new THREE.Float32BufferAttribute(data.col, 3));
+    g.setIndex(data.idx);
+    refGeo.computeBoundingBox();
+    const ref = refGeo.boundingBox;
+    g.computeBoundingBox();
+    const bb = g.boundingBox;
+    const minY = bb.min.y, h = bb.max.y - bb.min.y;
+    const k = (ref.max.y - ref.min.y) / Math.max(0.001, h);
+    g.scale(k, k, k);
+    g.translate(0, ref.min.y - minY * k, 0); // same base and height as the geometry it replaces
+    g.computeBoundingBox();
+    return g;
+  };
+  const hdMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0.05 });
+  const keepMat = { neonCyan: 1, neonPink: 1, neonYellow: 1 }; // emissive signs keep their glow material
+  let swapped = 0;
+  Object.keys(window.PROPS_HD).forEach((key) => {
+    const e = PROP_LIB[key];
+    if (!e || !GEO[e.geo]) return;
+    GEO['hd_' + key] = hdGeoMatching(window.PROPS_HD[key], GEO[e.geo]);
+    e.geo = 'hd_' + key;
+    if (!keepMat[key]) e.mat = hdMat;
+    swapped++;
+  });
+  console.log('[HD] swapped prop types:', swapped);
+  // free the replaced environment geometry: nothing references it anymore (PROP_LIB + the few static GEO.* uses keep theirs)
+  const keepGeo = new Set(Object.values(PROP_LIB).map((e) => e.geo));
+  ['barn', 'body', 'fuelCan', 'house', 'pine', 'wheels', 'windmill'].forEach((k) => keepGeo.add(k));
+  let freed = 0;
+  Object.keys(GEO).forEach((k) => {
+    if (keepGeo.has(k)) return;
+    if (GEO[k] && GEO[k].dispose) GEO[k].dispose();
+    delete GEO[k];
+    freed++;
+  });
+  console.log('[HD] freed old geometries:', freed);
+}
 
 function placeProp(mesh, key, dist, side, lateral, rng, align, scaleMul) {
   const e = PROP_LIB[key];
@@ -1495,12 +1549,12 @@ function buildWheel() {
 const plateTexCache = {};
 function plateTexture(label) {
   if (plateTexCache[label]) return plateTexCache[label];
-  const c = document.createElement('canvas'); c.width = 128; c.height = 80;
+  const c = document.createElement('canvas'); c.width = 160; c.height = 48;
   const g = c.getContext('2d');
-  g.fillStyle = '#f5f5f5'; g.fillRect(0, 0, 128, 80); // fully painted: plate is opaque (no transparent-border sorting shimmer)
-  g.strokeStyle = '#14181f'; g.lineWidth = 6; g.strokeRect(9, 9, 110, 62);
-  g.fillStyle = '#14181f'; g.font = '900 50px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(label, 64, 44);
+  g.fillStyle = '#f5f5f5'; g.fillRect(0, 0, 160, 48); // fully painted: plate is opaque (no transparent-border sorting shimmer)
+  g.strokeStyle = '#14181f'; g.lineWidth = 4; g.strokeRect(5, 5, 150, 38);
+  g.fillStyle = '#14181f'; g.font = '900 30px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(label, 80, 26);
   const tex = new THREE.CanvasTexture(c); tex.anisotropy = maxAniso; tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); // steady numbers at distance (no mip-level shimmer)
   tex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -1516,7 +1570,106 @@ function plateMaterial(label) {
   return mat;
 }
 const CAR_SCALE = 1.55; // every car (player + rivals): ~7.1 units long / 3.9 wide incl. wheels (lane spacing is 5) - big in frame, not toy-like (was 1.35)
+// ---------- HD car (baked from the Blender rebuild; data in car-hd-data.js) ----------
+// Same contract as the primitive car: { group, wheels, bodyMat, tailMat, glowMat, plate }.
+const CAR_HD_GEO = { body: {}, wheels: {} };
+function carHDGeometry(cache, key, part) {
+  if (cache[key]) return cache[key];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(part.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(part.nrm, 3));
+  g.setIndex(part.idx);
+  cache[key] = g;
+  return g;
+}
+function buildCarMeshHD(color, isPlayer, variant, number) {
+  const v = variant || {};
+  const wid = v.wid || 1, len = v.len || 1;
+  const D = window.CAR_HD;
+  const group = new THREE.Group();
+  group.rotation.order = 'YXZ';
+  const wheelList = [];
+  const paintMat = new THREE.MeshPhysicalMaterial({ color, roughness: isPlayer ? 0.3 : 0.32, metalness: isPlayer ? 0.5 : 0.45, clearcoat: isPlayer ? 0.8 : 0.65, clearcoatRoughness: 0.25 });
+  let tailMat = null;
+  const matCache = {};
+  const matFor = (name) => {
+    if (name === 'Mat_Paint_Player') return paintMat;
+    if (matCache[name]) return matCache[name];
+    const md = (D.mats && D.mats[name]) || {};
+    const col = md.color ? new THREE.Color(md.color[0], md.color[1], md.color[2]) : new THREE.Color(0x888888);
+    let m;
+    if (name === 'Mat_Taillight') {
+      m = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff2a2a, emissiveIntensity: 1.3 });
+      tailMat = m;
+    } else if ((md.transmission || 0) > 0.5) {
+      m = new THREE.MeshPhysicalMaterial({ color: col, metalness: 0, roughness: Math.min(0.1, md.roughness || 0.05), transparent: true, opacity: 0.3, depthWrite: false });
+    } else {
+      m = new THREE.MeshStandardMaterial({ color: col, metalness: md.metallic || 0, roughness: md.roughness == null ? 0.5 : md.roughness });
+      if ((md.emissionStrength || 0) > 0 && md.emission) {
+        m.emissive = new THREE.Color(md.emission[0], md.emission[1], md.emission[2]);
+        m.emissiveIntensity = 2.0;
+      }
+    }
+    matCache[name] = m;
+    return m;
+  };
+  const addPart = (parent, part, matName, cache, key) => {
+    const mesh = new THREE.Mesh(carHDGeometry(cache, key, part), matFor(matName));
+    mesh.castShadow = true;
+    if (matName === 'Mat_Taillight') mesh.userData.isTail = true;
+    if (matName === 'Mat_Glass_Canopy') mesh.userData.keepTransparent = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  Object.keys(D.parts).forEach((matName) => addPart(group, D.parts[matName], matName, CAR_HD_GEO.body, matName));
+  ['FL', 'FR', 'RL', 'RR'].forEach((tag) => {
+    const w = D.wheels[tag];
+    if (!w) return;
+    const wg = new THREE.Group();
+    wg.rotation.order = 'YXZ'; // steer around the hub first, then spin
+    wg.position.set(w.center[0], w.center[1], w.center[2]);
+    if (!CAR_HD_GEO.wheels[tag]) CAR_HD_GEO.wheels[tag] = {};
+    Object.keys(w.parts).forEach((matName) => addPart(wg, w.parts[matName], matName, CAR_HD_GEO.wheels[tag], matName));
+    group.add(wg);
+    wheelList.push(wg);
+  });
+  // spin markers: a bright tread block on every tire - the 5-spoke rim is too symmetric to read as motion
+  const markMat = new THREE.MeshStandardMaterial({ color: 0xffd75e, emissive: 0xffd75e, emissiveIntensity: 0.8 });
+  wheelList.forEach((wg) => {
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.1), markMat);
+    mark.position.set(0, 0.47, 0); // on the tire crown: orbits visibly with the spin
+    wg.add(mark);
+  });
+  let glowMat = null;
+  if (v.glow) {
+    glowMat = new THREE.MeshBasicMaterial({ color: 0x00d4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.8 * wid, 6.5 * len), glowMat);
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.set(0, 0.07, 4.6 * len);
+    glow.userData.isGlow = true;
+    group.add(glow);
+  }
+  // exhaust flames out of the tailpipes: yellow for a small boost, red for a big one (driven live)
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd75e, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+  [-0.25, 0.25].forEach((fx) => {
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.55, 8), flameMat);
+    flame.rotation.x = Math.PI / 2; // tip points backward
+    flame.position.set(fx, 0.3, 2.56);
+    flame.userData.keepTransparent = true;
+    group.add(flame);
+  });
+  let plateMesh = null;
+  if (number) {
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.55 * wid, 0.165), plateMaterial(String(number)));
+    plate.position.set(0, 0.45, 2.40); // real-plate size on the rear bumper
+    group.add(plate);
+    plateMesh = plate;
+  }
+  group.scale.set(CAR_SCALE * (0.8 + 0.2 * wid), CAR_SCALE, CAR_SCALE * (0.8 + 0.2 * len));
+  return { group, wheels: wheelList, bodyMat: paintMat, tailMat, glowMat, flameMat, plate: plateMesh };
+}
 function buildCarMesh(color, isPlayer, variant, number) {
+  if (window.CAR_HD) return buildCarMeshHD(color, isPlayer, variant, number);
   const v = variant || {};
   const wid = v.wid || 1, hei = v.hei || 1, len = v.len || 1, wheelS = v.wheel || 1;
   const group = new THREE.Group();
@@ -1634,6 +1787,7 @@ const playerParts = buildCarMesh(0xff5030, true, { stripe: 0xffffff, wheel: 1.05
 const car = playerParts.group;
 const wheels = playerParts.wheels;
 const playerTailMat = playerParts.tailMat;
+const playerFlameMat = playerParts.flameMat;
 scene.add(car);
 
 // Headlight beams (switched on at dusk/night zones)
@@ -1767,6 +1921,7 @@ function resetGroupOpacity(group) {
   group.traverse((o) => {
     if (!o.isMesh) return;
     if (o.userData.origMat) { o.material.dispose(); o.material = o.userData.origMat; delete o.userData.origMat; }
+    if (o.userData.keepTransparent) return; // HD glass keeps its own blend settings
     o.material.transparent = false;
     o.material.opacity = 1;
     if (o.userData.isTail) o.material.emissiveIntensity = 1.3;
@@ -1801,7 +1956,7 @@ for (let i = 0; i < BOT_COUNT; i++) {
   parts.group.visible = false;
   scene.add(parts.group);
   competitors.push({
-    group: parts.group, wheels: parts.wheels, bodyMat: parts.bodyMat, tailMat: parts.tailMat, glowMat: parts.glowMat, plateMesh: parts.plate, mpHuman: false, mpSeat: -1, mpTag: null,
+    group: parts.group, wheels: parts.wheels, bodyMat: parts.bodyMat, tailMat: parts.tailMat, glowMat: parts.glowMat, flameMat: parts.flameMat, plateMesh: parts.plate, mpHuman: false, mpSeat: -1, mpTag: null,
     number: i + 2,
     skill: 0.82 + Math.random() * 0.18, baseAggression: 0.7 + Math.random() * 0.6, aggression: 0.7, tierFactor: 1, thirdTimer: 0, thirdBoostUsed: false, // all rivals share one per-level top speed (no slow tiers among rivals)
     state: 'idle', dist: 0, lanePos: 0, laneIdx: 2, speed: 0, baseSpeed: DIFFICULTIES[2].botTop / DISPLAY_SPEED, targetSpeed: 50, // placeholder at load; resetRace sets the per-level value
@@ -1833,7 +1988,7 @@ function vehAheadInfo(c, laneXPos) {
 // Rival hits the player: rival gains a second-level boost (+2, activates LV2+), player loses one boost.
 // Rival hits rival: striker gains one full boost level; the victim does NOT lose its boost charge.
 function gainPlayerBoost() {
-  addBoostCharge(1); // +1 level on the one continuous meter (clamped at BOOST_MAX; any fraction already held is kept)
+  // fuel is the ONLY boost source now: hitting a rival no longer pays boost
   updateRocketGauge(true);
   flashDeduction('deduct-hit');
 }
@@ -1894,8 +2049,8 @@ function respawnPlayer() {
   playerX = Math.max(-(ROAD_HALF - 1.5), Math.min(ROAD_HALF - 1.5, hitLaneX)); // never respawn back onto the shoulder/edge - always inside the drivable road
   speed = speedCapacity() * 0.6; vy = 0; grounded = true; airTime = 0;
   carAbsY = roadY(playerDist);
-  steerSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0;
-  camXSmooth = null; camYSmooth = null; camZSmooth = null; lookXSmooth = null; lookYSmooth = null; lookZSmooth = null; airCamBlend = 0; camAirBlend = 0; timeScale = 1;
+  steerSmooth = 0; turnHold = 0; carHeading = trackPoint(playerDist, 0).yaw; yawRateSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; spinSettleTarget = null; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0; driftTime = 0;
+  camXSmooth = null; camHeadingSmooth = null; camYSmooth = null; camZSmooth = null; lookXSmooth = null; lookYSmooth = null; lookZSmooth = null; airCamBlend = 0; camAirBlend = 0; timeScale = 1;
   car.rotation.set(0, 0, 0);
   cancelFaders(car); // a fall/hit fade must never outlive the respawn (it would sink + hide the car again)
   resetGroupOpacity(car);
@@ -1929,6 +2084,7 @@ function setupMultiplayerGrid(seats) {
   playerDist = distForSeat(localSeat.seat); playerX = LANE_X[laneForSeat(localSeat.seat)]; speed = 0;
   carAbsY = roadY(playerDist); vy = 0; grounded = true; airTime = 0; landTimer = 0;
   car.rotation.set(0, heading0, 0);
+  carHeading = heading0; yawRateSmooth = 0;
   const tpCarPos = trackPoint(playerDist, playerX); car.position.set(tpCarPos.x, carAbsY, tpCarPos.z);
   car.visible = true;
   applySeatAppearance(playerParts, localSeat.seat);
@@ -2067,6 +2223,7 @@ function respawnCompetitor(c) {
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.respawnAt = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null; c.airSpinAngle = 0;
     resetGroupOpacity(c.group); refreshCarMats(c);
     if (c.glowMat) c.glowMat.opacity = 0;
+    if (c.flameMat) c.flameMat.opacity = 0;
     c.tailMat.emissiveIntensity = 1.3;
     c.absY = roadY(dist);
     const tpResp = trackPoint(dist, x);
@@ -2103,7 +2260,7 @@ function updateCompetitors(dt) {
       const tpCPos = trackPoint(c.dist, c.lanePos); c.group.position.set(tpCPos.x, c.absY, tpCPos.z);
       c.group.rotation.y = c.yaw;
       c.group.rotation.x = Math.atan2(c.vy, Math.max(c.speed, 1)) * 0.8;
-      c.wheels.forEach((w) => { w.rotation.x -= (c.speed * dt) / 0.42; });
+      c.wheels.forEach((w) => { w.rotation.x -= Math.min(0.45, (c.speed * dt) / 0.42); });
       c.tailMat.emissiveIntensity = 1.3;
       if (c.flyT > 0.8) { c.crashDist = c.dist; c.state = 'idle'; c.group.visible = false; c.respawnAt = clock.elapsedTime + 0.1; }
       return;
@@ -2121,7 +2278,7 @@ function updateCompetitors(dt) {
       const tpFinC = trackPoint(c.dist, c.lanePos);
       c.group.position.set(tpFinC.x, c.absY, tpFinC.z);
       c.group.rotation.set(0, tpFinC.yaw, 0);
-      c.wheels.forEach((w) => { w.rotation.x -= (c.speed * dt) / 0.42; });
+      c.wheels.forEach((w) => { w.rotation.x -= Math.min(0.45, (c.speed * dt) / 0.42); });
       c.tailMat.emissiveIntensity = c.speed > 1 ? 4.2 : 1.3;
       return;
     }
@@ -2194,6 +2351,10 @@ function updateCompetitors(dt) {
       }
     }
     if (c.glowMat) c.glowMat.opacity += ((c.boostT > 0 ? 0.55 : 0) - c.glowMat.opacity) * dampFactor(8, dt);
+    if (c.flameMat) { // rival exhaust fire: yellow small boost, red big boost
+      c.flameMat.color.setHex((c.boostMul || 0) >= 1.65 ? 0xff3b2a : 0xffd75e);
+      c.flameMat.opacity += ((c.boostT > 0 ? 0.9 : 0) - c.flameMat.opacity) * dampFactor(12, dt);
+    }
 
     // Third-place max boost (BOTS ONLY - never the human player): a rival 3s continuously in 3rd earns an activated LV3 boost, once per race
     if (c.tierFactor === 1) {
@@ -2215,8 +2376,17 @@ function updateCompetitors(dt) {
       if (c.avoidNow) target = Math.min(target, own.speed * (0.5 + 0.45 * cfg.botBrake)); // avoids the car ahead
       else target = Math.min(target, own.speed * 0.97); // failed the avoidance roll: keeps pushing into it
     }
+    // Competitive pacing: rivals stay near the player's speed - they ease off when the player is slow
+    // and push when the player is fast, so the race stays close at any skill level.
+    const pace = Math.max(c.baseSpeed * 0.85, Math.min(c.baseSpeed * 1.1, speed * 1.03));
+    target = Math.min(target, pace);
     c.braking = target < c.speed - 2;
-    const rateC = target > c.speed ? cfg.botAccel * LEVEL_RATES[3] : Math.max(20, cfg.botBrake * 90); // accel = % of YOUR max accel, brake = % of your 90/s straight braking
+    // Rivals fill the SAME acceleration meter as the player (speed-driven), instead of getting the full
+    // stage-3 acceleration from the first frame - that made them rocket away at the start.
+    c.accelMeter = Math.min(1, (c.accelMeter || 0) + (0.02 + 0.24 * Math.min(1, c.speed / Math.max(1, c.baseSpeed))) * dt); // fills a touch faster than the player: rivals stay competitive
+    const stageC = 1 + Math.min(2, Math.floor(c.accelMeter * 3 - 1e-6));
+    target = Math.min(target, c.baseSpeed * (LEVEL_FRACTIONS[stageC] || 1)); // stage-capped top speed, exactly like the player's drive stages
+    const rateC = target > c.speed ? cfg.botAccel * LEVEL_RATES[stageC] : Math.max(20, cfg.botBrake * 90); // accel = % of YOUR max accel, brake = % of your 90/s straight braking
     c.speed = target > c.speed ? Math.min(target, c.speed + rateC * dt) : Math.max(target, c.speed - rateC * dt);
     c.tailMat.emissiveIntensity = c.braking ? 4.2 : 1.3;
 
@@ -2245,7 +2415,7 @@ function updateCompetitors(dt) {
     const ramSameParity = !!(leaderC && c.wild && (leaderC.number % 2) === (c.number % 2));
     if (own.dist !== Infinity && own.gap < 9 && !own.leaderIsPlayer && !ramSameParity) c.dist = Math.max(prevDistC, Math.min(c.dist, own.dist - 9)); // never rear-end a rival leader (and never snap backwards); player leader: closing in is allowed and resolved as a hit below
     for (const f of fuels) { // rivals grab road fuel too (instant full meter, consumed unless already full; height-checked like the player)
-      if (!f.taken && (c.boostCharge || 0) < 5 && Math.abs(c.dist - (Math.floor(c.dist / LAP_DIST) * LAP_DIST + f.dist)) < 3.0 && Math.abs(c.lanePos - f.laneX) < 2.9 && (c.absY - roadY(f.dist)) < 4.0) { f.taken = true; f.group.visible = false; f.respawnT = FUEL_RESPAWN_S; c.boostCharge = Math.min(5, (c.boostCharge || 0) + FUEL_PER_CAN); break; }
+      if (!f.taken && (c.boostCharge || 0) < 5 && Math.abs(c.dist - (Math.floor(c.dist / LAP_DIST) * LAP_DIST + f.dist)) < 3.0 && Math.abs(c.lanePos - f.laneX) < 2.9 && Math.abs(c.absY - f.baseY) < 4.0) { f.taken = true; f.group.visible = false; f.respawnT = FUEL_RESPAWN_S; c.boostCharge = Math.min(5, (c.boostCharge || 0) + FUEL_PER_CAN); break; }
     }
     if (c.grounded) {
       c.vy = slopeBackC * Math.max(c.speed, 0) * 1.3; // same launch factor as the player
@@ -2265,13 +2435,13 @@ function updateCompetitors(dt) {
         const dirC = laneDelta !== 0 ? Math.sign(laneDelta) : (c.latVel >= 0 ? 1 : -1);
         const intenC = Math.max(0.55, Math.min(1, Math.abs(laneDelta) / 3)); // straight flights still spin at >=55% (showboat rounds), lane-change flights full rate
         const spinDeltaC = -dirC * intenC * spinRateC * dt;
-        c.airSpinAngle = (c.airSpinAngle || 0) + spinDeltaC;
-        addBotCharge(c, Math.abs(spinDeltaC) / SPIN_RAD_PER_LEVEL); // same as the player: +5/6 level per full round, 6 rounds = LV5 (x level multiplier)
+        c.airSpinAngle = (c.airSpinAngle || 0) + spinDeltaC; // visuals
+        addBotCharge(c, Math.abs(spinDeltaC) / SPIN_RAD_PER_LEVEL); // same as the player: 3 full rounds = +1 level
       }
       const surfC = Math.max(surfAtC(c.dist), surfAtC(c.dist + 2.2), surfAtC(c.dist - 2.2), surfAtC(c.dist + 3.8), surfAtC(c.dist - 3.8)); // axle + body-extreme surface for landings (roof included, descending only)
       if (c.absY <= surfC && c.vy <= 0) {
         c.absY = surfC; c.grounded = true; c.landTimer = 0.3; c.vy = 0; c.airTime = 0;
-        if (c.airSpinAngle) { c.yaw = (c.yaw || 0) + c.airSpinAngle; c.yaw -= Math.round(c.yaw / (Math.PI * 2)) * Math.PI * 2; c.airSpinAngle = 0; } // fold spin into yaw settle on landing
+        if (c.airSpinAngle) { c.yaw = settleAirSpin((c.yaw || 0) + c.airSpinAngle); c.airSpinAngle = 0; } // same 45-deg landing rule as the player
       }
     }
     const tpRace = trackPoint(c.dist, c.lanePos);
@@ -2286,7 +2456,7 @@ function updateCompetitors(dt) {
     if (c.wheels[0]) { c.wheels[0].rotation.y = wheelSteerC; c.wheels[1].rotation.y = wheelSteerC; }
     const targetPitchC = c.grounded ? Math.atan(dy) : Math.atan2(c.vy, Math.max(c.speed, 1)) * 0.8; // YXZ groups: +atan(dy) = nose up on uphill at every heading (see buildCarMesh)
     c.group.rotation.x += (targetPitchC - c.group.rotation.x) * dampFactor(16, dt);
-    c.wheels.forEach((w) => { w.rotation.x -= (c.speed * dt) / 0.42; });
+    c.wheels.forEach((w) => { w.rotation.x -= Math.min(0.45, (c.speed * dt) / 0.42); });
 
     if (!c.finished && c.dist >= TOTAL_DIST) {
       c.finished = true;
@@ -2726,7 +2896,7 @@ function toggleSound() {
 function boostLevel() { return boostLevelForCharge(boostCharge); }
 
 // ---------- Fuel canisters (road pickups: drive through to fill the boost meter to LV5 instantly) ----------
-const FUEL_COUNT = 10; // 10 fuel tanks per lap at different locations (one mesh each, shared across laps: 1 can = +1 boost level, plenty to fill LV5)
+const FUEL_COUNT = 42; // triple the tanks: 42 per lap (evenly spaced on the ground + the tunnel decks), one mesh each, shared across laps
 const FUEL_RESPAWN_S = 0.5; // consumed cans reappear after half a second
 const fuels = [];
 const fuelBeamMat = new THREE.MeshBasicMaterial({ color: 0xffa02a, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
@@ -2759,24 +2929,33 @@ function buildFuelMeshesOnce() {
     fuels.push({ group, can, beam, dist: 0, laneX: 0, taken: true, respawnT: 0, baseY: 0, phase: i * 1.7 });
   }
 }
-function randomFuelSpots() { // FUEL_COUNT tanks per lap, spread evenly over the drivable road (never in ravines/tunnels/on ramp crests)
+function randomFuelSpots() { // FUEL_COUNT tanks per lap: tunnel decks get their fixed cans, the rest are evenly spaced on the ground
+  const zone = ZONES[zoneAt(0)];
   const blocked = (p) => JUMPS.some((c) => Math.abs(p - c) < 60) || TUNNEL_RANGES.concat(MOUNTAIN_TUNNEL_RANGES).some(([a, b]) => p >= a - 70 && p <= b + 30);
+  const spots = [];
+  // inside tunnels: 3 cans on the 3rd floor (roof), 1 on the 2nd floor (mid ledge), ZERO on the ground - counts are always 1 or 3, never 2
+  const tunnelList = zone.layout === 'city' ? TUNNEL_RANGES : (zone.layout === 'mountain' ? MOUNTAIN_TUNNEL_RANGES : []);
+  tunnelList.forEach(([a, b]) => {
+    [a + 60, (a + b) / 2, b - 20].forEach((p, k) => spots.push({ p, laneX: [0, -7, 7][k % 3], h: 'roof' }));
+    spots.push({ p: a + 50, laneX: 0, h: 'mid' });
+  });
+  // ground cans for the rest of the lap, evenly spaced and snapped to legal spots
+  const groundCount = Math.max(0, FUEL_COUNT - spots.length);
   const allowed = [];
-  for (let p = 120; p <= LAP_DIST - 120; p += 10) if (!blocked(p)) allowed.push(p); // every legal spot on the lap
-  const stride = allowed.length / FUEL_COUNT; // shared out evenly regardless of count
-  const minSep = Math.min(150, stride * 10 * 0.8);
-  let picks = [];
-  for (let attempt = 0; attempt < 40; attempt++) { // jittered even spacing, redrawn until the minimum separation holds
-    picks = [];
-    for (let i = 0; i < FUEL_COUNT; i++) {
-      const center = (i + 0.5) * stride;
-      const jitter = (Math.random() - 0.5) * stride * 0.4;
-      picks.push(allowed[Math.max(0, Math.min(allowed.length - 1, Math.round(center + jitter)))]);
+  for (let p = 0; p < LAP_DIST; p += 10) if (!blocked(p)) allowed.push(p);
+  const stride = LAP_DIST / Math.max(1, groundCount);
+  const laneOrder = [0, -7, 7, -14, 14]; // centre first, then alternating outwards: every lane gets its share
+  for (let i = 0; i < groundCount; i++) {
+    const center = (i + 0.5) * stride;
+    let best = allowed[0], bestGap = Infinity;
+    for (const p of allowed) {
+      const gap = Math.abs(p - center);
+      const g = Math.min(gap, LAP_DIST - gap);
+      if (g < bestGap) { bestGap = g; best = p; }
     }
-    picks.sort((a, b) => a - b);
-    if (picks.every((p, i) => i === 0 || p - picks[i - 1] >= minSep)) break;
+    spots.push({ p: best, laneX: laneOrder[i % laneOrder.length], h: 0 });
   }
-  return picks.map((p) => ({ p, laneX: LANE_X[Math.floor(Math.random() * LANE_X.length)] }));
+  return spots;
 }
 function layoutFuels() {
   buildFuelMeshesOnce();
@@ -2784,7 +2963,13 @@ function layoutFuels() {
   fuels.forEach((f, i) => {
     const spot = spots[i];
     f.dist = spot.p; f.laneX = spot.laneX; f.taken = false; f.respawnT = 0;
-    const tp = trackPoint(f.dist, f.laneX); f.baseY = roadY(f.dist);
+    const tp = trackPoint(f.dist, f.laneX);
+    let baseY = roadY(f.dist);
+    if (spot.h) { // tunnel deck can: sit on the real glass surface
+      const ts = tunnelSurfacesAt(f.dist, ZONES[zoneAt(f.dist)], f.laneX);
+      if (ts) baseY = (spot.h === 'roof' ? ts.roof : ts.mid) || baseY;
+    }
+    f.baseY = baseY;
     f.group.position.set(tp.x, f.baseY, tp.z); f.group.rotation.y = tp.yaw; f.group.visible = true;
   });
 }
@@ -2797,14 +2982,15 @@ function updateFuels(dt, t) { // spin/bob/pulse the unconsumed canisters; consum
     f.beam.scale.set(pulse, 1, pulse);
   }
 }
-function collectFuelPlayer() { // called from updateCar after moving: drive through a canister -> +1 boost level
-  if (boostCharge >= BOOST_MAX) return; // already full: leave it on the road for later
+function collectFuelPlayer() { // called from updateCar after moving: drive through a canister -> +2 boost levels
+  if (accelCharge >= 1 && boostCharge >= BOOST_MAX) return; // nothing left to give: leave it on the road for later
   const lapBase = Math.floor(playerDist / LAP_DIST) * LAP_DIST; // this tank's instance this lap (5 tanks total, shared across laps)
   for (const f of fuels) {
     if (f.taken) continue;
-    if (Math.abs(playerDist - (lapBase + f.dist)) < 3.0 && Math.abs(playerX - f.laneX) < 2.9 && (carAbsY - roadY(f.dist)) < 4.0) { // generous window, but flying OVER the can doesn't count - you must actually drive through it
+    if (Math.abs(playerDist - (lapBase + f.dist)) < 3.0 && Math.abs(playerX - f.laneX) < 2.9 && Math.abs(carAbsY - f.baseY) < 4.0) { // generous window, but flying OVER the can doesn't count - you must actually drive through it (height checked against the can's own floor)
       f.taken = true; f.group.visible = false; f.respawnT = FUEL_RESPAWN_S; // disappears INSTANTLY (single mesh per tank), back in half a second
-      boostCharge = Math.min(BOOST_MAX, boostCharge + FUEL_PER_CAN); maxBoostLevel = Math.max(maxBoostLevel, boostCharge); // +1 level per can (5 cans = LV5)
+      if (accelCharge < 1) accelCharge = Math.min(1, accelCharge + 1 / 3); // three cans = full acceleration
+      else { boostCharge = Math.min(BOOST_MAX, boostCharge + 1); maxBoostLevel = Math.max(maxBoostLevel, boostCharge); } // extra cans = +1 boost level (max LV5)
       fovKick = Math.max(fovKick, 2);
       flashDeduction('deduct-hit'); // gauge pop juice (reuse)
       metalClang(); // metallic clang: hitting steel
@@ -2821,15 +3007,15 @@ function resetRace() {
   TOTAL_DIST = raceLaps * LAP_DIST;
   skidMarks.forEach((m) => { m.dist = -9999; m.mesh.visible = false; });
   playerDist = 0; playerX = LANE_X[2]; speed = 0; // middle lane of 5
-  obstaclesCrossed = 0; boostCharge = 0;
+  obstaclesCrossed = 0; boostCharge = 0; accelCharge = 0; lastPlaceT = 0; infectedState = false; infectedOnce = false; infectionT = 0; infectedSavedBoost = 0; if ($('infectCountdown')) $('infectCountdown').classList.add('hidden');
   layoutFuels(); // fresh random fuel spots every race (5 tanks spread across the lap)
   boostActive = false; boostTimeLeft = 0; boostLevelActive = 0; maxBoostLevel = 1;
   trauma = 0; traumaT = 0; hitStopT = 0; fovKick = 0; finished = false; zoneIndex = -1;
   chunks.forEach((c, i) => { c.baseDist = i * CHUNK_LEN - 80; });
   layoutChunks();
-  steerSmooth = 0; camXSmooth = null; camYSmooth = null; camZSmooth = null; lookXSmooth = null; lookYSmooth = null; lookZSmooth = null; airCamBlend = 0; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
-  driveLevel = 1; levelTimer = 0;
-  playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0;
+  steerSmooth = 0; camXSmooth = null; camHeadingSmooth = null; camYSmooth = null; camZSmooth = null; lookXSmooth = null; lookYSmooth = null; lookZSmooth = null; airCamBlend = 0; camAirBlend = 0; timeScale = 1; raceCamBlend = 0;
+  driveLevel = 1;
+  steerSmooth = 0; turnHold = 0; carHeading = trackPoint(0, 0).yaw; yawRateSmooth = 0; playerLatVel = 0; yawSpinVel = 0; spinAngle = 0; airSpinAngle = 0; spinSettleTarget = null; flightTurnAccum = 0; driftYawSmooth = 0; driftLatVel = 0; driftTime = 0;
   carAbsY = roadY(0); vy = 0; grounded = true; airTime = 0; landTimer = 0; playerHitCd = 0;
   const startHeading = trackPoint(0, 0).yaw; // one shared heading for the whole grid (loop tangent at the start line)
   car.rotation.set(0, startHeading, 0); // straight on the start line (not the angled menu showcase pose)
@@ -2849,10 +3035,11 @@ function resetRace() {
     c.latVel = 0; c.yaw = 0; c.yawVel = 0; c.vy = 0; c.boostT = 0; c.grounded = true; c.airTime = 0; c.landTimer = 0; c.flyT = 0; c.approachStriker = null; c.prevLanePos = null;  
     c.nextBoostIn = 1.5 + Math.random() * 2.5; c.hitCd = 0; c.braking = false; c.countedPass = false; c.ghostT = 0; c.respawnAt = 0;
     c.aggression = c.baseAggression || 1; // per-driver personality (the level table drives skill, not aggression)
-    c.speed = 0; c.baseSpeed = botTopSpeed() * (c.tierFactor || 1); c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; c.avoidNow = true; c.laneThinkT = null; // rivals cruise at the level's bot top speed (85 ... 220 displayed) - see DIFFICULTIES
+    c.speed = 0; c.baseSpeed = botTopSpeed() * (c.tierFactor || 1); c.accelMeter = 0; c.boostCharge = 0; c.boostMul = 0; c.thirdTimer = 0; c.thirdBoostUsed = false; c.airSpinAngle = 0; c.yaw = 0; c.avoidNow = true; c.laneThinkT = null; // rivals cruise at the level's bot top speed (85 ... 220 displayed) - see DIFFICULTIES
     resetGroupOpacity(c.group);
     refreshCarMats(c);
     if (c.glowMat) c.glowMat.opacity = 0;
+    if (c.flameMat) c.flameMat.opacity = 0;
     c.tailMat.emissiveIntensity = 1.3;
     c.group.rotation.set(0, 0, 0);
     c.group.scale.setScalar(CAR_SCALE); // keep rivals big across resets
@@ -2938,7 +3125,7 @@ function showTutorial(step) {
   } else if (step === 'spin') {
     title.textContent = 'UPHILL AHEAD \u2014 SPIN!';
     keysEl.innerHTML = tutorialKey('S', '&darr; BRAKE', 'brake') + tutorialKey('A', '&larr; / &rarr;', 'turn') + '<span class="tspin-ring">\u21BB</span>';
-    note.textContent = 'Off the ramp you fly: hold BRAKE + a turn key in the air to SPIN the car. Every full round charges boost (6 rounds = full LV5).';
+    note.textContent = 'Off the ramp you fly: hold BRAKE + a turn key in the air to SPIN the car. 3 full rounds = +1 boost level.';
   } else if (step === 'drift') {
     title.textContent = 'CORNER AHEAD \u2014 DRIFT!';
     keysEl.innerHTML = tutorialKey('S', '&darr; BRAKE', 'brake') + tutorialKey('A', '&larr; / &rarr;', 'turn') + '<span class="tskid"></span>';
@@ -3033,6 +3220,7 @@ function finishRace() {
 
 function activateBoost() {
   if (state !== 'playing' || boostActive) return;
+  if (accelCharge < 1) { flashDeduction('shake'); beep(160, 0.08, 'square', 0.06); return; } // boost unlocks only once acceleration is full
   if (boostCharge < 1) { flashDeduction('shake'); beep(160, 0.08, 'square', 0.06); return; } // need one WHOLE level banked (fractions alone do not fire)
   const lvl = boostLevel();
   boostCharge = 0; // entire charge incl. fractional fuel is spent on the burst
@@ -3040,6 +3228,7 @@ function activateBoost() {
   boostLevelActive = lvl;
   boostTimeLeft = BOOST_TIME[lvl];
   maxBoostLevel = Math.max(maxBoostLevel, lvl);
+  speed = Math.max(speed, levelTop(3) * BOOST_MUL[lvl] * 0.9); // instant surge: the click pays off NOW, not after a ramp - even mid-air
   speedLines.classList.add('active');
   boostTimerWrap.classList.add('on');
   boostLaunchSound();
@@ -3257,15 +3446,82 @@ function updateRocketGauge(force) {
   const total = Math.min(BOOST_MAX, banked + activeLeft);
   const ready = banked >= 1; // one whole level banked = boost can fire
   const key = Math.round(total * 200) + '|' + (boostActive ? boostLevelActive : Math.round(banked * 10)) + '|' + (boostActive ? 1 : 0) + '|' + (ready ? 1 : 0); // fine steps: meter reacts instantly
+  // acceleration meter: its own indicator on the left, fills with speed and bursts on drift
+  const aFill = $('accelFill');
+  if (aFill) aFill.style.height = (Math.max(0, Math.min(1, accelCharge)) * 100).toFixed(1) + '%';
+  const aWrap = $('accelWrap');
+  if (aWrap) aWrap.classList.toggle('full', accelCharge >= 1);
   if (!force && key === lastGaugeKey) return;
   lastGaugeKey = key;
   const fillEl = $('boostFill');
   if (fillEl) fillEl.style.height = (total / BOOST_MAX * 100).toFixed(1) + '%';
   boostBtn.style.setProperty('--charge', (total / BOOST_MAX).toFixed(3)); // mobile charge ring around BOOST (0..1)
   $('rocketLevelLabel').textContent = boostActive ? 'LV ' + boostLevelActive : 'LV ' + (Math.round(banked * 10) / 10); // LV 2.4-style readout: the part-filled amount is visible, not just whole levels
-  $('rocketState').textContent = boostActive ? 'BOOSTING!' : (ready ? 'READY' : 'CHARGE BOOST');
+  $('rocketState').textContent = boostActive ? 'BOOSTING!' : (accelCharge < 1 ? 'ACCELERATE' : (ready ? 'READY' : 'GET FUEL'));
   $('rocketGauge').classList.toggle('boosting', boostActive);
-  boostBtn.disabled = boostActive || !ready;
+  boostBtn.disabled = boostActive || !ready || accelCharge < 1;
+}
+function playInfectSound(kind) {
+  if (kind === 'start') { beep(110, 0.45, 'sawtooth', 0.12); setTimeout(() => beep(165, 0.4, 'sawtooth', 0.10), 120); setTimeout(() => beep(220, 0.45, 'square', 0.10), 250); }
+  else if (kind === 'tick') beep(880, 0.07, 'square', 0.06);
+  else if (kind === 'end') { beep(440, 0.15, 'triangle', 0.10); setTimeout(() => beep(220, 0.35, 'triangle', 0.10), 140); }
+}
+function startInfection() {
+  infectedOnce = true; // one car gets infected at most once per race
+  infectedState = true;
+  infectionT = 7;
+  infectTick = -1;
+  infectedSavedBoost = boostCharge; // what was banked before the infection comes back after it
+  if (playerParts.bodyMat) infectedSavedColor = playerParts.bodyMat.color.getHex();
+  const el = $('infectCountdown');
+  if (el) el.classList.remove('hidden');
+  playInfectSound('start');
+  updateRocketGauge(true);
+}
+function endInfection() {
+  infectedState = false;
+  infectionT = 0;
+  lastPlaceT = 0;
+  boostCharge = Math.max(0, Math.min(BOOST_MAX, infectedSavedBoost)); // the infection's full boost does not carry over
+  updateRocketGauge(true);
+  if (playerParts.bodyMat && infectedSavedColor != null) playerParts.bodyMat.color.setHex(infectedSavedColor);
+  if (playerParts.glowMat) playerParts.glowMat.color.setHex(0x00d4ff);
+  if (playerFlameMat) playerFlameMat.color.setHex(0xffd75e);
+  const el = $('infectCountdown');
+  if (el) el.classList.add('hidden');
+  playInfectSound('end');
+}
+function updateLastPlace(dt) {
+  const racing = competitors.filter((c) => c.state === 'racing');
+  if (!racing.length || state !== 'playing') return;
+  const isLast = !finished && racing.every((c) => c.dist > playerDist);
+
+  if (!infectedOnce) {
+    if (isLast) {
+      lastPlaceT += dt;
+      if (lastPlaceT >= 10) startInfection();
+    } else {
+      lastPlaceT = 0;
+    }
+  }
+
+  if (infectedState) {
+    infectionT -= dt;
+    boostCharge = BOOST_MAX; // full boost for the whole 7-second window
+    maxBoostLevel = BOOST_MAX;
+    if (playerFlameMat) playerFlameMat.opacity = Math.max(playerFlameMat.opacity, 0.9); // green fire stays lit
+    if (playerParts.bodyMat) playerParts.bodyMat.color.setHex(0x39ff14); // total green infected look
+    if (playerFlameMat) playerFlameMat.color.setHex(0x39ff14);
+    if (playerParts.glowMat) playerParts.glowMat.color.setHex(0x39ff14);
+    const sec = Math.max(0, Math.ceil(infectionT));
+    if (sec !== infectTick) {
+      infectTick = sec;
+      const el = $('infectCountdown');
+      if (el) el.textContent = 'INFECTED ' + sec;
+      if (sec > 0) playInfectSound('tick');
+    }
+    if (infectionT <= 0) endInfection();
+  }
 }
 function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
@@ -3356,6 +3612,10 @@ function flashDeduction(cls) {
 }
 
 function isDrifting() { return grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 8; } // brake + side turn slide (README §9); engages easier than before (was >12)
+function settleAirSpin(total) { // landing rule: settle to the NEAREST whole turn - whichever side the car is already more inclined toward
+  const TAU = Math.PI * 2;
+  return Math.round(total / TAU) * TAU;
+}
 
 function updateCar(dt) {
   if (landTimer > 0) landTimer -= dt;
@@ -3364,21 +3624,51 @@ function updateCar(dt) {
   // Smooth steering: ease the input (more filtering at speed) and cap lateral
   // velocity so high-speed/boost driving stays controllable, not twitchy
   const steerTarget = (keys.left ? -1 : 0) + (keys.right ? 1 : 0);
-  const steerRate = 8.5 - Math.min(3, speed * 0.01); // snappier steering response at all speeds (was 7 - ...)
+  const steerRate = 9 - Math.min(2, speed * 0.008); // smooth, weighty steering: eases in, holds the angle, eases out (no 0/1 flip)
   steerSmooth += (steerTarget - steerSmooth) * dampFactor(steerRate, dt);
-  const lateralSpeed = Math.min(27, 10 + speed * 0.13) * (boostActive ? 0.85 : 1); // freer lateral movement (was 9 + speed*0.1, boost x0.8)
+  // The steering wheel angle HOLDS: release the key and the car keeps its angle and keeps
+  // moving that way - the driver must steer the other way to straighten it (only the 360
+  // spin settle is automatic). No decay when there is no input.
+  if (steerTarget !== 0) {
+    // Linear wheel movement (a real wheel turns at a steady rate while you hold it) - no exponential
+    // kick-then-crawl. Reversing direction crosses faster so corrections still feel responsive.
+    const turnSpeed = 1.6; // full lock after ~0.6s of holding
+    const rate = (turnHold * steerTarget < 0) ? turnSpeed * 1.8 : turnSpeed;
+    turnHold += steerTarget * rate * dt;
+  }
+  turnHold = Math.max(-1, Math.min(1, turnHold));
+  // Self-centering (like a real steering wheel) + gentle road re-alignment when no key is held.
+  // Without it every tap left a PERMANENT heading bias: car drifted to one wall, the correction overshot to the other.
+  if (steerTarget === 0) {
+    turnHold *= Math.exp(-2.5 * dt);
+    if (grounded && !isDrifting()) {
+      const tpC = trackPoint(playerDist, 0);
+      let diff = tpC.yaw - carHeading;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      carHeading += diff * dampFactor(4.0, dt); // strong enough to track the road's curvature, gentle enough to feel like driving
+    }
+  }
   const controlFactor = 1 - Math.min(0.7, Math.abs(yawSpinVel) * 0.18); // spinning out: steering authority drops until recovered
   const airDriftingNow = !grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 12; // air-drift spin (see charge block)
-  playerX += steerSmooth * lateralSpeed * (grounded ? 1 : (airDriftingNow ? 0 : 0.75)) * controlFactor * dt; // while air-drifting the car keeps its forward momentum only - the spin adds no sideways/circular travel // more steering authority in the air too
-    playerX += playerLatVel * dt;
-    if (isDrifting()) {
-      const slideTargetVel = steerSmooth * speed * 0.18; // momentum builds gently toward the turn direction (left turn -> slide left)
-      driftLatVel += (slideTargetVel - driftLatVel) * dampFactor(6, dt);
-    } else {
-      driftLatVel *= Math.exp(-2.5 * dt); // inertia: the slide carries on briefly after brake/turn is released
-    }
-    playerX += driftLatVel * dt;
-    playerLatVel *= Math.exp(-(grounded ? 3 : 0.8) * dt);
+  // ---- free heading: the held wheel angle turns the CAR; the motion is then projected onto the track ----
+  // Heading turns at a speed-dependent rate; position still resolves to (playerDist, playerX) so every
+  // track system (laps, standings, chunks, HUD, elevation) keeps working untouched.
+  const yawRateTarget = -turnHold * 1.4 * Math.min(1, Math.abs(speed) / 30); // rad/s at full lock: steady and real, not a snap
+  yawRateSmooth += (yawRateTarget - yawRateSmooth) * dampFactor(8, dt); // low-pass: no sudden rate jumps (speed/ramp changes)
+  if (!airDriftingNow) carHeading += yawRateSmooth * dt;
+  const fwdX = -Math.sin(carHeading), fwdZ = -Math.cos(carHeading);
+  const tpF = trackPoint(playerDist, 0);
+  playerDist += (fwdX * tpF.tx + fwdZ * tpF.tz) * speed * dt; // forward motion along the heading
+  playerX += (fwdX * tpF.nx + fwdZ * tpF.nz) * speed * dt;   // lateral motion along the heading
+  playerX += playerLatVel * dt;
+  if (isDrifting()) {
+    const slideTargetVel = steerSmooth * Math.min(speed, 120) * 0.08; // capped, gentle slide: not far, not twitchy
+    driftLatVel += (slideTargetVel - driftLatVel) * dampFactor(5, dt);
+  } else {
+    driftLatVel *= Math.exp(-2.5 * dt); // inertia: the slide carries on briefly after brake/turn is released
+  }
+  playerX += driftLatVel * dt;
+  playerLatVel *= Math.exp(-(grounded ? 3 : 0.8) * dt);
   playerX = Math.max(-(ROAD_HALF + 2.4), Math.min(ROAD_HALF + 2.4, playerX));
 
   // Tunnel deck state (this frame): 2 = roof deck, 1 = mid glass ledge, 0 = road. Elevated decks are exempt from cliff/splash/off-road rules and earn bonus boost.
@@ -3398,17 +3688,9 @@ function updateCar(dt) {
 
   // Off-road shoulder: past the outer lane edge drains boost power in real time (a tunnel roof is a surface, not a shoulder; flying is above it all)
   isOffroad = !onRoofNow && Math.abs(playerX) > ROAD_HALF - 0.9;
-  if (isOffroad) {
-    // Drain 1 boost level per second off the same continuous meter - the sidebar fill
-    // falls smoothly the whole time off-road (count a deduction per whole level crossed).
-    const beforeLvl = Math.floor(boostCharge);
-    boostCharge = Math.max(0, boostCharge - dt);
-    const lost = beforeLvl - Math.floor(boostCharge);
-    if (lost > 0) { totalDeducted += lost; flashDeduction(); }
-  } else {
-    offroadDrainAcc = 0;
-  }
-  if ($('offroadWarn').firstChild) $('offroadWarn').firstChild.nodeValue = (ZONES[zoneAt(playerDist)].layout === 'mountain' && playerX < 0) ? '\u26A0 CLIFF EDGE \u2014 TURN BACK OR FALL! \u2022 DEDUCTED: ' : '\u26A0 OFF-ROAD \u22121 LV/s \u2022 DEDUCTED: '; // mountain left shoulder is a cliff edge, warn by name
+  // No off-road penalty (owner rule): the shoulder is free to drive on - the red pill is only information.
+  offroadDrainAcc = 0;
+  if ($('offroadWarn').firstChild) $('offroadWarn').firstChild.nodeValue = (ZONES[zoneAt(playerDist)].layout === 'mountain' && playerX < 0) ? '\u26A0 CLIFF EDGE \u2014 TURN BACK OR FALL!' : '\u26A0 OFF-ROAD'; // mountain left shoulder is a cliff edge, warn by name
   $('offroadWarn').classList.toggle('hidden', !isOffroad);
   $('offroadDeducted').textContent = totalDeducted;
 
@@ -3417,43 +3699,30 @@ function updateCar(dt) {
   // Controlled driving charges boost: accelerating, braking, and turning all add energy.
   // README §10: shoulder penalties take priority -- driving charge must not offset the drain while off-road.
   if (!isOffroad) {
-    // Accelerating does NOT charge boost (owner rule). Driving sources below share the 2.5 cap.
-    if (keys.brake && speed > 20) addBoostCharge(dt * 0.15, DRIVING_CHARGE_CAP); // braking charges
-    if (Math.abs(steerSmooth) > 0.35 && speed > 15) addBoostCharge(dt * 0.30 * Math.abs(steerSmooth), DRIVING_CHARGE_CAP); // turning charges in proportion to the turn
-    if (isDrifting()) addBoostCharge((speed * dt) / DRIFT_DIST_PER_LEVEL, DRIVING_CHARGE_CAP); // drift: +1 level per 20 units drifted, never past 2.5
-    if (elevLevelNow === 2) addBoostCharge(dt * ROOF_BOOST_RATE); // EXTRA boost on the tunnel ROOF (top floor pays most)
-    else if (elevLevelNow === 1) addBoostCharge(dt * MID_BOOST_RATE); // mid glass ledge pays too (second floor)
+    // Fuel is the ONLY boost source (owner rule). Driving fills the ACCELERATION meter instead: speed-driven, drift bursts it.
+    accelCharge = Math.min(1, accelCharge + (0.02 + 0.20 * Math.min(1, speed / speedCapacity()) + (isDrifting() ? 0.5 : 0)) * dt);
+    if (isDrifting()) driftTime += dt; else driftTime = 0;
     if (airDriftingNow) {
-      const spinRate = Math.min(17, Math.max(6, speed * 0.27)); // rad/s, scales with flight speed: fast flights ~3 rounds, average ~2, slow ~1
+      const spinRate = Math.min(17, Math.max(6, speed * 0.27)); // rad/s, scales with flight speed
       const spinDelta = -steerSmooth * spinRate * dt; // AIR DRIFT: pure yaw spin (tyres stay down), direction follows steer; forward momentum unchanged
-      airSpinAngle += spinDelta;
-      addBoostCharge(Math.abs(spinDelta) / SPIN_RAD_PER_LEVEL, SPIN_CHARGE_CAP); // +5/6 level per full round: 6 rounds = LV5 (full)
+      airSpinAngle += spinDelta; // AIR DRIFT spin visual
+      addBoostCharge(Math.abs(spinDelta) / SPIN_RAD_PER_LEVEL, SPIN_CHARGE_CAP); // 3 full rounds = +1 boost level (owner rule)
     }
   }
 
-  // Three-level acceleration: hold the accelerator at the cap to step up a level
-  if (keys.accel && driveLevel < 3 && speed >= levelTop(driveLevel) - 3) {
-    levelTimer += dt;
-    if (levelTimer >= 0.7) { driveLevel++; levelTimer = 0; }
-  } else {
-    levelTimer = 0;
-  }
-  // Drop a drive stage only from real slowing - never because the SHOULDER capped you:
-  // that used to compound (off-road 85% cap -> stage drop -> crawl at ~40, "stuck at the side").
-  if (driveLevel > 1 && !isOffroad && speed < levelTop(driveLevel - 1) - 14) driveLevel--;
+  // The acceleration meter drives the three speed stages: full meter = top stage (and boost unlocked)
+  driveLevel = 1 + Math.min(2, Math.floor(accelCharge * 3 - 1e-6));
 
   let target;
-  if (keys.brake) target = 0;
+  if (keys.brake) target = speed > 1 ? 0 : -8; // brake to a stop, then reverse (back and forth freely)
   else if (boostActive) target = levelTop(3) * BOOST_MUL[boostLevelActive];
   else if (keys.accel) target = levelTop(driveLevel);
   else target = 0; // foot off the accelerator: natural coast-down (below), not an immediate stop
-  // Shoulder slow-down - but never while steering back toward the road, so you can always power out of the edge
-  if (isOffroad && !keys.brake && steerTarget * Math.sign(playerX) >= 0) target = Math.min(target, speedCapacity() * 0.85); // noticeable shoulder slow-down at every level
   // Responsive build-up when accelerating; braking stays responsive (90/s), but
   // releasing the accelerator coasts down naturally at 16/s instead of stopping dead (README §9)
   let rate;
   if (speed < target) rate = boostActive ? 48 : LEVEL_RATES[driveLevel]; // same acceleration in every environment
-  else rate = keys.brake ? ((isDrifting() || steerTarget !== 0) ? 14 : 90) : (keys.accel ? 55 : 16); // brake+turn scrubs gently from the first moment (no 90/s speed crash while steering ramps up); plain straight braking stays responsive
+  else rate = keys.brake ? (speed > 0 ? ((isDrifting() || steerTarget !== 0) ? 14 : 90) : 25) : (keys.accel ? 55 : 16); // reverse engages gently after the stop
   if (speed < target) speed = Math.min(target, speed + rate * dt);
   else speed = Math.max(target, speed - rate * dt);
 
@@ -3464,11 +3733,10 @@ function updateCar(dt) {
     // Gravity along the slope: downhills gain speed automatically, uphills lose it
     speed -= slopeNow * 14 * dt;
     const speedCap = (boostActive ? levelTop(3) * BOOST_MUL[boostLevelActive] : levelTop(driveLevel)) * 1.3;
-    speed = Math.max(0, Math.min(speedCap, speed));
+    speed = Math.max(-8, Math.min(speedCap, speed)); // reverse is allowed (down to -8)
   }
   if (isDrifting() && keys.accel && speed < 20) speed = 20; // arcade drift sustain: holding accel through the slide floors engagement speed instead of dying to a stop
 
-  playerDist += speed * dt;
   collectFuelPlayer(); // fuel canister pickup: instant full meter (checked after moving, before surface physics)
 
   const tpNow = trackPoint(playerDist, playerX);
@@ -3500,19 +3768,15 @@ function updateCar(dt) {
   } else {
     airTime += dt;
     flightTurnAccum += Math.abs(steerSmooth) * dt; // turning effort this flight (gates the landing ladder)
-    vy -= 36 * dt;
+    vy -= 28 * dt; // quicker landings: the high speed already carries the car far, no need to float
     carAbsY += vy * dt;
     if (carAbsY < surfY) carAbsY = surfY; // climbing flight: never sink into the road/ramp from below (ride its surface instead)
     if (carAbsY <= surfY && vy <= 0) { // descending only: rising through a roof plane must not snap-land
       carAbsY = surfY; grounded = true; landTimer = 0.3;
-      if (airSpinAngle) { // landed mid-spin: fold into spinAngle normalised to [-pi, pi]; the grounded settle below unwinds any partial turn
+      if (airSpinAngle) { // landed mid-spin: keep the partial angle, decide ONCE which whole turn it settles to - eased below, never a snap
         spinAngle += airSpinAngle;
-        spinAngle -= Math.round(spinAngle / (Math.PI * 2)) * Math.PI * 2;
         airSpinAngle = 0;
-      }
-      if (airTime > 0.25 && flightTurnAccum >= 0.35) { // flight boost ladder (no uphill condition): a flight where you actually TURNED tops you one level above held (cap BOOST_MAX); a straight flight pays nothing here (air-drift rounds already charged during it)
-        const topped = Math.min(BOOST_MAX, Math.floor(boostCharge) + 1); // one whole level above what is held - tops the fraction up, never discards it (e.g. holding 2.4 lands at 3.0)
-        if (topped > boostCharge) { boostCharge = topped; maxBoostLevel = Math.max(maxBoostLevel, topped); updateRocketGauge(true); }
+        spinSettleTarget = settleAirSpin(spinAngle);
       }
       flightTurnAccum = 0;
       if (airTime > 0.25) landSound();
@@ -3521,8 +3785,6 @@ function updateCar(dt) {
     }
   }
   car.position.set(tpNow.x, carAbsY, tpNow.z);
-  const targetRoll = -steerSmooth * (isDrifting() ? 0.2 : 0.08); // body rolls harder while sliding (exaggerated slide attitude)
-  car.rotation.z += (targetRoll - car.rotation.z) * dampFactor(8, dt);
   const slopeAxle = (surfFront - surfRear) / 4.4; // axle-to-axle slope: pitch matches the ground under BOTH axles exactly (was: slope sampled behind the car ×0.8, so ends dug in on crests/slope breaks)
   const targetPitch = grounded
     ? Math.atan(slopeAxle) + (keys.accel ? 0.012 : keys.brake ? -0.02 : 0) // YXZ: +pitch = nose UP on uphill at every heading (accel squat up, brake dive down)
@@ -3531,23 +3793,26 @@ function updateCar(dt) {
   spinAngle += yawSpinVel * dt;
   yawSpinVel *= Math.exp(-(grounded ? 2.2 : 0.7) * dt);
   if (grounded && Math.abs(yawSpinVel) < 0.3) {
-    const nearest = Math.round(spinAngle / (Math.PI * 2)) * Math.PI * 2;
-    spinAngle += (nearest - spinAngle) * dampFactor(4, dt);
+    if (spinSettleTarget === null) spinSettleTarget = settleAirSpin(spinAngle); // 45-deg rule decided once, then eased - a visible wheel-straighten
+    spinAngle += (spinSettleTarget - spinAngle) * dampFactor(6, dt);
+    if (Math.abs(spinSettleTarget - spinAngle) < 0.01) { spinAngle = spinSettleTarget; spinSettleTarget = null; }
+  } else {
+    spinSettleTarget = null;
   }
   const headingNow = tpNow.yaw;
-  const driftTargetYaw = isDrifting() ? -steerSmooth * 0.72 : 0; // EXAGGERATED arcade slide angle (~41deg at full steer): rear steps right out like a real physics slide
-  driftYawSmooth += (driftTargetYaw - driftYawSmooth) * dampFactor(5, dt); // eases in/out instead of snapping
-  const latVelProxy = steerSmooth * lateralSpeed * (grounded ? 1 : 0.75) * controlFactor + driftLatVel + playerLatVel;
-  const velYaw = Math.max(-0.38, Math.min(0.38, -Math.atan2(latVelProxy, Math.max(speed, 12)))) * (isDrifting() ? 0.35 : 0.85); // nose follows the actual velocity direction in lane changes (reduced while drifting: the slide angle dominates)
-  car.rotation.y = headingNow - steerSmooth * 0.07 + velYaw + spinAngle + driftYawSmooth + airSpinAngle;
+  const driftTargetYaw = isDrifting() ? -steerSmooth * 0.55 : 0; // arcade slide angle, smoother and less extreme
+  driftYawSmooth += (driftTargetYaw - driftYawSmooth) * dampFactor(2.2, dt); // eases out slowly: the car keeps its angle after the slide instead of snapping back
+  const targetRoll = -turnHold * (isDrifting() ? 0.2 : 0.08) - Math.max(-0.05, Math.min(0.05, driftLatVel * 0.003)); // lean with the wheel and the slide
+  car.rotation.z += (targetRoll - car.rotation.z) * dampFactor(8, dt);
+  car.rotation.y = carHeading + spinAngle + driftYawSmooth + airSpinAngle; // the car's own heading (free turning), plus spin/slide visuals
   playerLatVelNow = dt > 0 ? (playerX - pxBefore) / dt : 0;
   const driftingNow = isDrifting();
   if (driftingNow && !prevDrifting) fovKick = Math.max(fovKick, 2.4); // drift-entry FOV punch
   prevDrifting = driftingNow;
   dropSkidMarks(dt); // leave slide scratches while brake+turn drifting
-  const spin = (speed * dt) / 0.42;
+  const spin = Math.min(0.45, (speed * dt) / 0.42); // capped: at full speed the uncapped spin aliases to a static-looking wheel on 60fps screens
   wheels.forEach((w) => { w.rotation.x -= spin; });
-  const wheelSteerP = steerSmooth * 0.45; // front wheels visibly turn with steering
+  const wheelSteerP = turnHold * 0.45; // front wheels stay visibly turned with the held steering angle
   if (wheels[0]) { wheels[0].rotation.y = wheelSteerP; wheels[1].rotation.y = wheelSteerP; }
   playerTailMat.emissiveIntensity = keys.brake ? 4.5 : 1.3;
 
@@ -3555,7 +3820,12 @@ function updateCar(dt) {
   const glowTarget = boostActive ? 0.55 : 0;
   boostGlowMat.opacity += (glowTarget - boostGlowMat.opacity) * dampFactor(10, dt);
   boostLight.intensity += ((boostActive ? 2.2 : 0) - boostLight.intensity) * dampFactor(8, dt);
-  camTargetFov.v = boostActive ? 73 : (airDriftingNow ? 74.5 : (isDrifting() ? 71.5 : 68)); // FOV punch while sliding / air-drifting
+  if (playerFlameMat) { // exhaust fire: yellow for a small boost, red for a big one
+    playerFlameMat.color.setHex(boostLevelActive >= 3 ? 0xff3b2a : 0xffd75e);
+    playerFlameMat.opacity += ((boostActive ? 0.95 : 0) - playerFlameMat.opacity) * dampFactor(14, dt);
+  }
+  speedLines.classList.toggle('active', boostActive || (!grounded && speed > speedCapacity() * 0.8)); // rushing-air effect at high speed too
+  camTargetFov.v = boostActive ? 68.5 : (airDriftingNow ? 72.5 : 66); // small boost punch only (large FOV swings read as zoom)
 
   if (boostActive) {
     boostTimeLeft -= dt;
@@ -3628,36 +3898,41 @@ function updateCamera(dt, t) {
   const cy = roadY(playerDist);
   const airDriftingCam = !grounded && keys.brake && Math.abs(steerSmooth) > 0.35 && speed > 12;
   airCamBlend += (((airDriftingCam) ? 1 : 0) - airCamBlend) * dampFactor(5, dt); // eased air-drift framing blend
-  const backDist = 9.2 + camAirBlend * 2.5 + (isDrifting() ? 1.6 : 0) + airCamBlend * 2.4; // chase distance along the track tangent (pulls back sliding/air-drifting) - closer than the old 11.5 so the car is big in frame
-  const targetCamX = tpCam.x - tpCam.tx * backDist, targetCamZ = tpCam.z - tpCam.tz * backDist;
-  camXSmooth = camXSmooth === null ? targetCamX : camXSmooth + (targetCamX - camXSmooth) * dampFactor(isDrifting() ? 7 : 12, dt); // longer lag while sliding = cinematic swing behind the car
-  camZSmooth = camZSmooth === null ? targetCamZ : camZSmooth + (targetCamZ - camZSmooth) * dampFactor(isDrifting() ? 7 : 12, dt);
+  const backDist = 9.2 - 1.8 * Math.min(1, speed / speedCapacity()) + camAirBlend * 2.5 + airCamBlend * 2.4; // pulls IN as speed rises: the car stays big instead of shrinking away
+  // Stable follow at ANY speed: smooth the HEADING angle (an angle never jitters), then place the camera
+  // rigidly at that heading - the camera is ALWAYS behind the car, never front/side.
+  if (camHeadingSmooth === null) camHeadingSmooth = carHeading;
+  { let dh = carHeading - camHeadingSmooth; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); camHeadingSmooth += dh * dampFactor(10, dt); }
+  const camDirX = -Math.sin(camHeadingSmooth), camDirZ = -Math.cos(camHeadingSmooth);
+  const targetCamX = tpCam.x - camDirX * backDist, targetCamZ = tpCam.z - camDirZ * backDist;
+  camXSmooth = targetCamX; camZSmooth = targetCamZ; // rigid: the heading smoothing above already removes jitter
   let camX = camXSmooth, camZ = camZSmooth;
   // Follow the car into the air: raise the camera with its height while airborne
   const clearance = Math.max(0, carAbsY - cy);
   camAirBlend += (Math.min(1, clearance / 4) - camAirBlend) * dampFactor(5, dt);
-  const targetCamY = cy + 3.5 - (isDrifting() ? 0.55 : 0) + clearance * 0.85 + airCamBlend * 1.1; // lower chase height than the old 4.9: less top-down toy view, props tower over the car instead
-  camYSmooth = camYSmooth === null ? targetCamY : camYSmooth + (targetCamY - camYSmooth) * dampFactor(5, dt);
+  const targetCamY = cy + 3.5 + clearance * 0.85 + airCamBlend * 1.1; // lower chase height than the old 4.9: less top-down toy view, props tower over the car instead
+  camYSmooth = camYSmooth === null ? targetCamY : camYSmooth + (targetCamY - camYSmooth) * dampFactor(5 + Math.min(35, speed * 0.1), dt); // tightens with speed: no vertical lag bouncing at full speed
   let camY = camYSmooth;
-  if (isOffroad && speed > 5) camY += Math.sin(performance.now() * 0.045) * 0.045;
-  if (isDrifting()) { camX -= tpCam.nx * steerSmooth * 5.2; camZ -= tpCam.nz * steerSmooth * 5.2; } // slide viewpoint: camera swings wide against the turn along the track normal (outside of the slide)
-  { // HARD lateral clamp: the camera can never lose the car out of frame sideways, nor enter a building/facade (facades >=17.3 from centre)
-    const camOffNow = (camX - tpCam.x) * tpCam.nx + (camZ - tpCam.z) * tpCam.nz; // camera lateral offset from the car
-    const maxOff = isDrifting() ? 8.5 : 4.5;
-    const lo = Math.max(-maxOff, -16.8 - playerX), hi = Math.min(maxOff, 16.8 - playerX);
-    const clampedOff = Math.max(lo, Math.min(hi, camOffNow));
-    if (clampedOff !== camOffNow) { const corr = clampedOff - camOffNow; camX += tpCam.nx * corr; camZ += tpCam.nz * corr; }
+  // No wall clamp: the camera ignores the road edge and stays rigidly at a fixed distance from the car
+  // (clamping the position near a wall made it swing/jitter at high speed). Brief prop overlap at the
+  // extreme edge is preferred over an unstable view.
+  { // keep the camera-to-car distance FIXED - no zoom in/out when turning or hugging a wall
+    const offX = camX - car.position.x, offZ = camZ - car.position.z;
+    const offLen = Math.hypot(offX, offZ) || 1;
+    const k = backDist / offLen;
+    camX = car.position.x + offX * k;
+    camZ = car.position.z + offZ * k;
   }
   let camRollShake = 0;
   if (trauma > 0) { // trauma-based shake: trauma^2 staging, summed sines (no per-frame random buzz), decays on REAL dt so it settles during hit-stop
     trauma = Math.max(0, trauma - dt * 1.4);
     traumaT += dt * 30;
-    const sh = trauma * trauma;
+    const sh = trauma * trauma * Math.max(0.2, 1 - speed / 350); // shake fades at high speed: the fast view must stay readable
     camX += Math.sin(traumaT * 1.7) * 0.55 * sh;
     camY += Math.sin(traumaT * 2.3 + 1.3) * 0.4 * sh;
     camRollShake = Math.sin(traumaT * 1.1) * 0.05 * sh;
   }
-  const tpAhead = trackPoint(playerDist + 24, playerX * 1.0 + driftLatVel * 0.2); // look along the car's own lateral line (full playerX: the car stays centred when pinned to a side)
+  const tpAhead = { x: car.position.x + camDirX * 24, z: car.position.z + camDirZ * 24 }; // look where the car points
   // Smoothed look target (camera-systems: eased look-ahead, no whip/jitter when the target flips);
   // while air-drifting, blend the look point toward the car itself so the spin stays framed.
   const rawLookX = tpAhead.x + (car.position.x - tpAhead.x) * airCamBlend * 0.55;
@@ -3665,7 +3940,7 @@ function updateCamera(dt, t) {
   const rawLookY = cy + 1.35 + clearance * 0.75 + airCamBlend * 0.5;
   if (lookXSmooth === null) { lookXSmooth = rawLookX; lookYSmooth = rawLookY; lookZSmooth = rawLookZ; }
   else { const lk = dampFactor(11, dt); lookXSmooth += (rawLookX - lookXSmooth) * lk; lookYSmooth += (rawLookY - lookYSmooth) * lk; lookZSmooth += (rawLookZ - lookZSmooth) * lk; }
-  const lookX = lookXSmooth, lookY = lookYSmooth, lookZ = lookZSmooth;
+  let lookX = lookXSmooth, lookY = lookYSmooth, lookZ = lookZSmooth;
   if (menuBlend < 1) {
     const ma = Math.sin(t * 0.25) * 0.6;
     const tp0b = trackPoint(0, 0);
@@ -3676,10 +3951,10 @@ function updateCamera(dt, t) {
     camera.position.set(camX, camY, camZ);
     camera.lookAt(lookX, lookY, lookZ);
   }
-  camera.rotation.z += camRollShake + driftYawSmooth * 0.12; // shake roll + gentle camera roll into the slide (0.35 was a nauseating ~14deg+)
+  camera.rotation.z += camRollShake; // shake roll only: the camera never rolls on its own during a slide
   fovKick = Math.max(0, fovKick - dt * 6);
   if (Math.abs(camera.fov - (camTargetFov.v + fovKick)) > 0.1) {
-    camera.fov += ((camTargetFov.v + fovKick) - camera.fov) * dampFactor(4, dt);
+    camera.fov += ((camTargetFov.v + fovKick) - camera.fov) * dampFactor(2.5, dt); // slow FOV easing: never reads as a zoom snap
     camera.updateProjectionMatrix();
   }
   // Keep the shadow light centred on the action
@@ -3704,7 +3979,7 @@ function animate() {
   if (hitStopT > 0) hitStopT -= dt; // hit-stop counts down in REAL time (not scaled), so the freeze always ends on schedule
   let targetTimeScale = 1;
   if ((state === 'playing' && !grounded) || state === 'flyingoff' || state === 'fallingoff' || (window.MP && MP.anyAirborne && MP.anyAirborne())) targetTimeScale = 0.45; // airborne slow-mo (MP: any airborne human slows everyone)
-  else if (state === 'playing' && isDrifting()) targetTimeScale = 0.8; // mild cinematic slow-motion while sliding
+  else if (state === 'playing' && isDrifting()) targetTimeScale = 0.75; // cinematic slow-motion while sliding (deeper = the slide reads as a moment)
   if (hitStopT > 0) targetTimeScale = Math.min(targetTimeScale, 0.22); // impact freeze frame (game-feel medium/large tiers)
   timeScale += (targetTimeScale - timeScale) * dampFactor(6, dt);
   if (hitStopT > 0) timeScale = Math.min(timeScale, 0.22); // snap down instantly for the freeze frame (eases back up after)
@@ -3722,6 +3997,7 @@ function animate() {
       updateCar(subDt);
       updateWorld(subDt);
     }
+    updateLastPlace(simDt);
   } else if (state === 'flyingoff') {
     updatePlayerFlyOff(dt);
   } else if (state === 'fallingoff') {
@@ -3936,5 +4212,5 @@ zoneIndex = zoneAt(0);
 applyZone(zoneIndex);
 refreshSoundButtons();
 updateHUD();
-{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v94 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
+{ const bt = $('buildTag'); if (bt) bt.textContent = 'build v96 ✓ game loaded'; } // diagnostic: only reachable if this exact game.js executed fully (stale cached shells stay on "loading…")
 animate();

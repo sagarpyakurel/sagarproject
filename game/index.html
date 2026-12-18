@@ -41,7 +41,7 @@
       </div>
 
       <div class="hud-tc">
-        <div id="hudDist">0.00 / 10 MI</div>
+        <div id="hudDist">0.00 / 20 MI</div>
         <div class="progress-track"><div id="progressFill"></div></div>
         <div id="hudZone">Countryside</div>
         <!-- Live race map: flows directly under the distance cluster, so it can never overlap it -->
@@ -61,12 +61,17 @@
       </div>
 
       <div id="offroadWarn" class="hidden">&#9888; OFF-ROAD &minus;1 LV/s &bull; DEDUCTED: <span id="offroadDeducted">0</span></div>
+      <div id="infectCountdown" class="hidden">INFECTED 7</div>
 
       <div class="hud-bl">
         <div class="hud-stat"><span class="hud-label">POSITION</span><span id="hudPosNow">10th</span></div>
       </div>
 
       <div id="rocketGauge">
+        <div id="accelWrap" aria-label="Acceleration gauge">
+          <div class="accel-track"><div id="accelFill"></div></div>
+          <div class="accel-cap">ACCEL</div>
+        </div>
         <div class="fuel-gauge" aria-label="Boost fuel gauge">
           <div class="fuel-cap">🚀</div>
           <div class="fuel-track"><div id="boostFill"></div></div>
@@ -227,17 +232,18 @@
           <li><strong>W / &uarr;</strong> Accelerate &mdash; hold at the top to unlock the next drive stage</li>
           <li><strong>S / &darr;</strong> Brake</li>
           <li><strong>A / &larr; &middot; D / &rarr;</strong> Steer left / right</li>
-          <li><strong>DRIFT</strong> &mdash; hold BRAKE + a turn key at speed: the car slides and charges boost fast (20 units of slide = +1 level)</li>
+          <li><strong>DRIFT</strong> &mdash; hold BRAKE + a turn key at speed: the car slides and charges boost (40 units of slide = +1 level)</li>
           <li><strong>SPACE / BOOST</strong> &mdash; spend all banked boost in one burst (higher level = faster, longer)</li>
-          <li><strong>IN THE AIR</strong> &mdash; ramps launch you; hold BRAKE + turn to SPIN &mdash; 6 full rounds fill LV5</li>
-          <li><strong>FUEL CANS</strong> on the road &mdash; +1 boost level each, back in half a second</li>
-          <li><strong>HIT A RIVAL</strong> from behind &mdash; +1 boost (they fly off and respawn)</li>
+          <li><strong>IN THE AIR</strong> &mdash; ramps launch you; hold BRAKE + turn to SPIN &mdash; 3 full rounds = +1 boost level</li>
+          <li><strong>FUEL CANS</strong> on the road &mdash; the first 3 fill your ACCELERATION, then each extra can = +1 boost level (max LV5)</li>
+          <li><strong>BOOST</strong> unlocks only when ACCELERATION is full &mdash; the two bars on the left</li>
+          <li><strong>HIT A RIVAL</strong> from behind &mdash; they fly off and respawn</li>
           <li><strong>STAY OFF THE SHOULDER</strong> &mdash; it drains boost and caps your speed</li>
           <li><strong>MOUNTAIN CLIFF</strong> &mdash; drive off the left edge and you fall; respawn behind</li>
           <li><strong>ESC / P</strong> &mdash; pause</li>
           <li><strong>ON PHONE</strong> &mdash; rotate to landscape, use the on-screen &lsaquo; &rsaquo;, BRAKE, ACCEL &amp; BOOST buttons</li>
         </ul>
-        <p class="how-note">Pick a level (1-3), then a world. RACER is one 10-mile lap; PRO and ELITE race the full 2 laps. Beat 6 rivals to the finish gantry &mdash; your rank is your result, there is no score.</p>
+        <p class="how-note">Pick a level (1-3), then a world. RACER is one 20-mile lap; PRO and ELITE race the full 2 laps (40 miles). Beat 6 rivals to the finish gantry &mdash; your rank is your result, there is no score.</p>
         <button id="howCloseBtn" class="btn btn-primary" type="button">BACK</button>
       </div>
     </div>
@@ -301,6 +307,8 @@
 
   <script src="vendor/peerjs.min.js"></script>
   <script src="vendor/three.min.js"></script>
+  <script src="car-hd-data.js"></script>
+  <script src="props-hd-data.js"></script>
   <script src="game.js"></script>
   <script src="multiplayer.js"></script>
   <script>
