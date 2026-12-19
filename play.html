@@ -1,0 +1,137 @@
+<!DOCTYPE HTML>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Play - Sagar Pyakurel</title>
+    <script>(function () { var theme = 'dark'; try { theme = localStorage.getItem('theme') || 'dark'; } catch (e) { theme = 'dark'; } document.documentElement.setAttribute('data-theme', theme); if ('scrollRestoration' in history) { history.scrollRestoration = 'manual'; } })();</script>
+    <link rel="stylesheet" href="assets/css/advanced-style.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+    <style>
+        .play-hub { padding: 140px 0 90px; min-height: 100vh; background: var(--body-bg); }
+        .play-head { text-align: center; margin-bottom: 46px; }
+        .play-kicker { display: inline-block; font-size: .72rem; letter-spacing: .34em; font-weight: 800; color: var(--primary-color); text-transform: uppercase; margin-bottom: 12px; }
+        .play-title { font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 900; font-style: italic; color: var(--text-color); letter-spacing: .02em; }
+        .play-sub { margin-top: 12px; color: var(--text-color); opacity: .68; font-size: 1.02rem; }
+        .play-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 26px; }
+        .play-card {
+            position: relative; display: flex; flex-direction: column; overflow: hidden;
+            border-radius: 18px; background: var(--surface); border: 1px solid var(--border-color);
+            box-shadow: var(--shadow); transition: var(--transition);
+        }
+        .play-card:hover { transform: translateY(-5px); border-color: var(--primary-color); box-shadow: 0 18px 40px rgba(0, 0, 0, .35); }
+        .play-card-art {
+            position: relative; height: 172px; background-size: cover; background-position: center;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .play-card-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 7, 15, 0) 35%, rgba(5, 7, 15, .75)); }
+        .play-badge {
+            position: absolute; top: 14px; right: 14px; z-index: 2;
+            font-size: .62rem; font-weight: 900; letter-spacing: .16em; padding: 6px 12px; border-radius: 99px;
+            color: #05070f; background: var(--primary-color); box-shadow: 0 4px 14px rgba(0, 212, 255, .45);
+        }
+        .play-badge.dev { background: #ffd75e; box-shadow: 0 4px 14px rgba(255, 215, 94, .4); }
+        .play-card-body { display: flex; flex-direction: column; gap: 10px; padding: 22px 24px 26px; flex: 1; }
+        .play-card-body h2 { font-size: 1.5rem; font-weight: 900; font-style: italic; color: var(--text-color); }
+        .play-card-body p { color: var(--text-color); opacity: .7; line-height: 1.55; font-size: .96rem; flex: 1; }
+        .play-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+            min-height: 46px; border-radius: 10px; font-weight: 800; letter-spacing: .06em;
+            text-decoration: none; border: none; cursor: pointer; font-family: inherit; font-size: .95rem;
+        }
+        .play-btn.disabled { background: var(--light-bg); color: var(--text-color); opacity: .55; cursor: default; }
+        /* Ludo art: classic four-corner board drawn with pure CSS */
+        .ludo-art { background: radial-gradient(circle at 50% 30%, #1a2340 0%, #0b0f1e 75%); }
+        .ludo-board { position: relative; z-index: 1; width: 96px; height: 96px; display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr 1fr; gap: 3px; transform: rotate(0deg); }
+        .ludo-board span { border-radius: 4px; }
+        .ludo-board .r { background: #e74c3c; } .ludo-board .y { background: #f4d03f; } .ludo-board .g { background: #28b463; } .ludo-board .b { background: #2f7de1; } .ludo-board .w { background: rgba(255,255,255,.92); }
+        .soon-art { background: linear-gradient(135deg, #0d1428 0%, #16204a 55%, #241640 100%); }
+        .soon-q { position: relative; z-index: 1; font-size: 3.4rem; font-weight: 900; font-style: italic; color: var(--primary-color); text-shadow: 0 6px 26px rgba(0, 212, 255, .55); animation: soonPulse 2.2s ease-in-out infinite alternate; }
+        @keyframes soonPulse { from { opacity: .55; transform: scale(.96); } to { opacity: 1; transform: scale(1.05); } }
+        .play-back { display: inline-flex; align-items: center; gap: 8px; margin-top: 42px; color: var(--text-color); opacity: .7; text-decoration: none; font-weight: 700; }
+        .play-back:hover { opacity: 1; color: var(--primary-color); }
+        @media (max-width: 760px) { .play-hub { padding-top: 110px; } }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="logo">Sagar Pyakurel</div>
+            <ul class="nav-menu">
+                <li><a href="index.html#home" class="nav-link">Home</a></li>
+                <li><a href="index.html#experience" class="nav-link">Experience</a></li>
+                <li><a href="index.html#portfolio" class="nav-link">Projects</a></li>
+                <li><a href="index.html#skills" class="nav-link">Skills</a></li>
+                <li><a href="index.html#contact" class="nav-link">Contact</a></li>
+            </ul>
+            <button class="theme-toggle" type="button" aria-label="Switch to dark mode" title="Toggle dark / light mode">
+                <i class="fas fa-moon" aria-hidden="true"></i>
+            </button>
+            <div class="hamburger">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+        </div>
+    </nav>
+
+    <main class="play-hub">
+        <div class="container">
+            <header class="play-head">
+                <span class="play-kicker">Game Zone</span>
+                <h1 class="play-title">Choose your game</h1>
+                <p class="play-sub">Two games in the works - play one right now, right in your browser.</p>
+            </header>
+
+            <div class="play-grid">
+                <!-- 1: the car game -->
+                <article class="play-card">
+                    <div class="play-card-art" style="background-image:url('game/images/worlds/sunset-city.jpg')">
+                        <span class="play-badge">PLAY NOW</span>
+                    </div>
+                    <div class="play-card-body">
+                        <h2>Rocket Drift</h2>
+                        <p>3D arcade racer - drift, spin and boost through 8 worlds. Race 6 rivals solo or go online with up to 6 friends.</p>
+                        <a class="btn btn-primary play-btn" href="game/index.html"><i class="fas fa-flag-checkered" aria-hidden="true"></i> Play Rocket Drift</a>
+                    </div>
+                </article>
+
+                <!-- 2: ludo -->
+                <article class="play-card">
+                    <div class="play-card-art ludo-art">
+                        <div class="ludo-board" aria-hidden="true">
+                            <span class="r"></span><span class="w"></span><span class="y"></span>
+                            <span class="w"></span><span class="w"></span><span class="w"></span>
+                            <span class="g"></span><span class="w"></span><span class="b"></span>
+                        </div>
+                        <span class="play-badge dev">IN DEVELOPMENT</span>
+                    </div>
+                    <div class="play-card-body">
+                        <h2>Ludo</h2>
+                        <p>The classic board game with friends - roll the dice, race your pieces home. Being built next.</p>
+                        <button class="play-btn disabled" type="button" disabled>Coming soon</button>
+                    </div>
+                </article>
+
+                <!-- 3: coming soon -->
+                <article class="play-card">
+                    <div class="play-card-art soon-art">
+                        <span class="soon-q">?</span>
+                        <span class="play-badge dev">COMING SOON</span>
+                    </div>
+                    <div class="play-card-body">
+                        <h2>Next game</h2>
+                        <p>A third game is on the way. Check back soon.</p>
+                        <button class="play-btn disabled" type="button" disabled>Stay tuned</button>
+                    </div>
+                </article>
+            </div>
+
+            <a class="play-back" href="index.html"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to portfolio</a>
+        </div>
+    </main>
+
+    <script src="assets/js/advanced-main.js"></script>
+</body>
+</html>

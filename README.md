@@ -22,9 +22,6 @@ I’m a **DevOps / Cloud Engineer** — this site presents my experience, projec
 
 I built this game with the help of the **OpenCode assistant** — and within just **2 days** I was able to take it from an idea to a **final deployment packed with features**: a hand-built Three.js racer (all cars, roads, worlds, and sounds generated in code) with 10 cars, 5 lanes, a 2-lap/10-mile circular circuit, 8 environments with identical speeds, boost charging with tiers, drifting, ramp jumps, hit-and-fly-off collisions, a rank-only REPORT finish (no score), online multiplayer for 2–6 players, phone touch controls, a PWA install,.
 
-<p align="center"><img src="images/game/countryside-racing.jpg" alt="Racing in Countryside at speed LV3" width="100%"></p>
-<p align="center"><img src="images/game/desert-racing.jpg" alt="Racing through the desert" width="49%"> <img src="images/game/neon-night-racing.jpg" alt="Night racing in Neon Night" width="49%"></p>
-<p align="center"><img src="images/game/countryside-flying.jpg" alt="Catching air off a jump in Countryside" width="100%"></p>
 
 ## How to play
 

@@ -2,7 +2,7 @@
    (home-screen) copy opens instantly and single-player works offline.
    Bump CACHE_VERSION whenever game assets change materially, otherwise returning
    players may keep an older shell until the cache name changes. */
-const CACHE_VERSION = 'ebr-pwa-v97'; // bumped for the HD car + drift camera + wheel spin cap
+const CACHE_VERSION = 'ebr-pwa-v98'; // bumped: unused icon assets removed from the precache
 const PRECACHE = [
   './',
   './index.html',
@@ -12,10 +12,7 @@ const PRECACHE = [
   './vendor/three.min.js',
   './vendor/peerjs.min.js',
   './manifest.webmanifest',
-  './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png',
   './images/worlds/countryside.jpg',
   './images/worlds/forest.jpg',
   './images/worlds/desert.jpg',

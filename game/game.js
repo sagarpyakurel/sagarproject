@@ -137,7 +137,6 @@ let camAirBlend = 0;
 let timeScale = 1;
 let isOffroad = false;
 let offroadDrainAcc = 0;
-let totalDeducted = 0;
 let carAbsY = 0, vy = 0, grounded = true, airTime = 0, landTimer = 0, flightLevel = 3; // flightLevel: current flight tier (1 slow / 2 medium / 3 very high, by launch speed) - launch vy is capped to it
 let playerHitCd = 0;
 let driveLevel = 1;
@@ -3025,9 +3024,8 @@ function resetRace() {
   refreshCarMats(playerGhost);
   playerGhost.ghostT = 0;
   if (!mpMode) { playerParts.bodyMat.color.setHex(MP_SEAT_COLORS[0]); if (playerParts.plate) playerParts.plate.material = plateMaterial('1'); } // single-player red #1
-  totalDeducted = 0; offroadDrainAcc = 0; isOffroad = false;
+  offroadDrainAcc = 0; isOffroad = false;
   $('offroadWarn').classList.add('hidden');
-  $('offroadDeducted').textContent = '0';
   faders.length = 0;
   finishCounter = 0;
   competitors.forEach((c, ci) => {
@@ -3761,7 +3759,6 @@ function updateCar(dt) {
   if (isOffroad && grounded) playerX -= Math.sign(playerX) * Math.min(Math.abs(playerX), (6.5 + Math.abs(playerX) * 0.35) * dt); // strong shoulder assist: back onto the road fast (ground only)
   if ($('offroadWarn').firstChild) $('offroadWarn').firstChild.nodeValue = (ZONES[zoneAt(playerDist)].layout === 'mountain' && playerX < 0) ? '\u26A0 CLIFF EDGE \u2014 TURN BACK OR FALL!' : '\u26A0 OFF-ROAD'; // mountain left shoulder is a cliff edge, warn by name
   $('offroadWarn').classList.toggle('hidden', !isOffroad);
-  $('offroadDeducted').textContent = totalDeducted;
 
   // NOTE: no third-place boost for the human player (owner direction) - that rule is BOTS-ONLY (see updateCompetitors).
 

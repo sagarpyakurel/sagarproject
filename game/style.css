@@ -124,25 +124,6 @@ body {
 }
 @keyframes infectPulse { from { opacity: .7; } to { opacity: 1; } }
 
-/* Live race map: ONE long horizontal bar under the distance cluster (START left -> FINISH right).
-   It is part of the .hud-tc flow - width comes from the column, never from magic offsets. */
-#raceMap {
-  position: relative; width: 100%; height: 42px; margin-top: 4px;
-  display: flex; flex-direction: column; align-items: stretch;
-  padding: 5px 12px; border-radius: 14px;
-  background: rgba(8, 12, 24, .48); box-shadow: 0 6px 24px rgba(0,0,0,.35);
-  pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.55);
-}
-.race-map-title { display: flex; flex-direction: row; justify-content: space-between; font-weight: 900; font-style: italic; font-size: clamp(.58rem, 1.2vw, .72rem); letter-spacing: .08em; color: #fff; white-space: nowrap; }
-#raceMapPct { color: #ffd75e; }
-.race-map-end { position: absolute; top: 24px; margin: 0; font-size: clamp(.5rem, 1.1vw, .62rem); font-weight: 800; letter-spacing: .14em; color: rgba(255,255,255,.85); }
-.end-start { left: 12px; }
-.end-finish { right: 12px; }
-#raceMapTrack { position: relative; flex: none; width: auto; height: 8px; margin: 7px 34px 0; border-radius: 99px; background: rgba(255,255,255,.18); }
-#raceMapFill { position: absolute; left: 0; right: auto; top: 0; bottom: auto; height: 100%; width: 0%; border-radius: 99px; background: linear-gradient(90deg, #533483, #00d4ff); }
-.race-map-dot { position: absolute; left: 50%; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%); border: 1px solid rgba(255,255,255,.75); z-index: 1; }
-.race-map-dot.player { width: 13px; height: 13px; border: 2px solid #fff; z-index: 2; box-shadow: 0 0 10px rgba(255,80,48,.9); }
-
 /* Boost FUEL gauge: vertical meter on the RIGHT side (the map owns the left), scale LV0-LV3 */
 #rocketGauge {
   position: absolute; right: calc(3% + 6px + env(safe-area-inset-right, 0px)); top: 36%; bottom: auto;
@@ -233,9 +214,6 @@ body.touch-mode #miniMap { top: 16%; width: clamp(70px, 15vw, 100px); }
 .tkey.brake { border-color: #ff8a7a; color: #ffc9c0; animation-delay: .35s; }
 .tkey.turn { border-color: #7fd4ff; color: #cfefff; animation-delay: .55s; }
 @keyframes tkeyPress { 0%, 100% { transform: translateY(0); box-shadow: 0 6px 0 rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.25); } 50% { transform: translateY(4px) scale(.97); box-shadow: 0 2px 0 rgba(0,0,0,.45), 0 0 22px rgba(0,212,255,.45); } }
-.tarrow { font-size: 2rem; color: #9fe8ff; animation: tslide 1.2s ease-in-out infinite alternate; }
-.tarrow.rev { animation-direction: alternate-reverse; }
-@keyframes tslide { from { transform: translateX(-7px); opacity: .55; } to { transform: translateX(7px); opacity: 1; } }
 .tspin-ring {
   width: 46px; height: 46px; border-radius: 50%;
   border: 3px dashed #ffd75e; display: flex; align-items: center; justify-content: center;
@@ -626,10 +604,6 @@ body.touch-mode #rocketGauge.boosting { border-color: rgba(255,215,94,.55); box-
 body.touch-mode .hud-tl { top: calc(2% + var(--safe-t)); left: calc(3% + var(--safe-l)); }
 body.touch-mode .hud-tr { top: calc(2% + var(--safe-t)); right: calc(3% + var(--safe-r)); }
 body.touch-mode .hud-tc { top: calc(2% + var(--safe-t)); width: min(480px, 52vw); gap: 2px; }
-body.touch-mode #raceMap { height: 40px; padding: 4px 10px; margin-top: 3px; }
-body.touch-mode .race-map-title { font-size: .58rem; }
-body.touch-mode .race-map-end { font-size: .52rem; }
-body.touch-mode #raceMapTrack { height: 8px; margin: 7px 34px 0; }
 
 /* Bottom-left HUD clears the steering cluster */
 body.touch-mode .hud-bl { bottom: calc(var(--pedals-bottom) + var(--steer-size) + 6px); }
@@ -641,10 +615,6 @@ body.touch-mode #offroadWarn { bottom: calc(var(--pedals-bottom) + var(--steer-s
   body.touch-mode #hudDist { font-size: clamp(.85rem, 2vw, 1.1rem); }
   body.touch-mode .progress-track { height: 6px; margin: 3px 0 2px; }
   body.touch-mode #hudSpeed { font-size: clamp(1.5rem, 4vw, 2rem); }
-  body.touch-mode #raceMap { height: 36px; padding: 3px 10px; }
-  body.touch-mode .race-map-title { font-size: .52rem; }
-  body.touch-mode .race-map-end { top: 20px; font-size: .46rem; }
-  body.touch-mode #raceMapTrack { height: 7px; margin: 6px 32px 0; }
   body.touch-mode #rocketState { letter-spacing: .1em; }
   /* Menus must FIT a landscape phone height without scrolling */
   body.touch-mode .menu-card { padding: 12px 16px; max-height: calc(100dvh - 12px); overflow-y: auto; }
