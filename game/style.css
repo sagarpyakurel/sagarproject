@@ -143,9 +143,9 @@ body {
 .race-map-dot { position: absolute; left: 50%; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%); border: 1px solid rgba(255,255,255,.75); z-index: 1; }
 .race-map-dot.player { width: 13px; height: 13px; border: 2px solid #fff; z-index: 2; box-shadow: 0 0 10px rgba(255,80,48,.9); }
 
-/* Boost FUEL gauge: vertical temperature/fuel meter on the LEFT side (scale LV0-LV5, fills instantly) */
+/* Boost FUEL gauge: vertical meter on the RIGHT side (the map owns the left), scale LV0-LV3 */
 #rocketGauge {
-  position: absolute; left: calc(3% + 6px + env(safe-area-inset-left, 0px)); top: 36%; bottom: auto;
+  position: absolute; right: calc(3% + 6px + env(safe-area-inset-right, 0px)); top: 36%; bottom: auto;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   pointer-events: none; text-shadow: 0 2px 8px rgba(0,0,0,.55);
 }
@@ -167,17 +167,18 @@ body {
 #rocketLevelLabel { font-weight: 900; font-style: italic; font-size: clamp(0.95rem, 2vw, 1.25rem); letter-spacing: .05em; }
 #rocketState { font-size: clamp(0.55rem, 1.3vw, 0.7rem); font-weight: 800; letter-spacing: 0.18em; color: #ffd75e; text-align: center; }
 #rocketGauge.boosting .fuel-track { border-color: #ffd75e; box-shadow: 0 0 18px rgba(255, 140, 26, .85); }
-/* Acceleration meter: the second indicator on the left. Fills with speed, bursts on drift,
-   3 fuel cans fill it; the boost only unlocks once it is full. */
-#accelWrap { display: flex; flex-direction: column; align-items: center; gap: 3px; margin-bottom: 6px; }
-.accel-track {
-  position: relative; width: 16px; height: clamp(60px, 13vh, 95px); border-radius: 10px; overflow: hidden;
-  border: 2px solid rgba(255,255,255,.5); background: rgba(8, 12, 24, .55); box-shadow: 0 4px 14px rgba(0,0,0,.4);
-}
-#accelFill { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; background: linear-gradient(to top, #00d4ff, #9d7bff); }
-#accelWrap.full .accel-track { border-color: #00d4ff; box-shadow: 0 0 16px rgba(0, 212, 255, .85); }
-.accel-cap { font-size: .5rem; font-weight: 900; letter-spacing: .18em; color: #9fdcff; text-shadow: 0 1px 4px rgba(0,0,0,.7); }
 #rocketGauge.deduct-hit { animation: gaugePop 0.3s ease-out; }
+
+/* Vertical minimap on the LEFT: the road ahead as it turns + every car's position */
+#miniMap {
+  position: absolute; left: calc(3% + env(safe-area-inset-left, 0px)); top: 24%;
+  width: clamp(90px, 10vw, 150px); height: auto; aspect-ratio: 1 / 2;
+  border-radius: 14px; border: 1px solid rgba(255,255,255,.25);
+  background: rgba(8, 12, 24, .45); box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  pointer-events: none;
+}
+body.touch-mode #miniMap { top: 16%; width: clamp(70px, 15vw, 100px); }
 #rocketGauge.shake { animation: gaugeShake 0.3s ease; }
 @keyframes gaugePop { 0% { transform: scale(1.3); } 100% { transform: scale(1); } }
 @keyframes gaugeShake { 0% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } 100% { transform: translateX(0); } }
@@ -602,10 +603,10 @@ body.touch-mode .boost-icon { font-size: clamp(1.3rem, 3vmin, 1.9rem); }
 
 /* Charge pod: one compact glass pill on the LEFT edge - mini vertical fuel bar | LV + CHARGE BOOST */
 body.touch-mode #rocketGauge {
-  left: calc(var(--tc-pad) + var(--safe-l));
-  right: auto;
-  bottom: var(--pod-bottom); /* same vertical band as before, parked on the left side */
-  display: grid; grid-template-columns: auto auto auto; grid-template-rows: auto auto;
+  right: calc(var(--tc-pad) + var(--safe-r));
+  left: auto;
+  bottom: var(--pod-bottom); /* right side, above the BOOST button (the map owns the left) */
+  display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto;
   column-gap: clamp(6px, 1.2vmin, 9px); align-items: center;
   padding: clamp(5px, 1vmin, 8px) clamp(9px, 1.6vmin, 13px) clamp(5px, 1vmin, 8px) clamp(7px, 1.2vmin, 10px);
   border-radius: 14px;
@@ -613,15 +614,12 @@ body.touch-mode #rocketGauge {
   box-shadow: 0 6px 18px rgba(0,0,0,.35);
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
 }
-body.touch-mode .fuel-gauge { grid-row: 1 / 3; grid-column: 2; align-items: center; }
-body.touch-mode #accelWrap { grid-row: 1 / 3; grid-column: 1; margin-bottom: 0; }
-body.touch-mode .accel-track { width: 8px; height: clamp(26px, 6vmin, 38px); border-width: 1.5px; border-radius: 6px; }
-body.touch-mode .accel-cap { display: none; }
+body.touch-mode .fuel-gauge { grid-row: 1 / 3; grid-column: 1; align-items: center; }
 body.touch-mode .fuel-cap { display: none; } /* the BOOST button already carries the rocket icon */
 body.touch-mode .fuel-track { width: 10px; height: clamp(26px, 6vmin, 38px); border-width: 1.5px; border-radius: 6px; }
 body.touch-mode .fuel-ticks { display: none; } /* level number is in the LV label - no cramped 5..1 column */
-body.touch-mode #rocketLevelLabel { grid-column: 3; grid-row: 1; text-align: left; font-size: clamp(.8rem, 2.1vmin, 1.05rem); line-height: 1.1; }
-body.touch-mode #rocketState { grid-column: 3; grid-row: 2; max-width: none; text-align: left; font-size: clamp(.48rem, 1.3vmin, .62rem); letter-spacing: .14em; line-height: 1.1; white-space: nowrap; }
+body.touch-mode #rocketLevelLabel { grid-column: 2; grid-row: 1; text-align: left; font-size: clamp(.8rem, 2.1vmin, 1.05rem); line-height: 1.1; }
+body.touch-mode #rocketState { grid-column: 2; grid-row: 2; max-width: none; text-align: left; font-size: clamp(.48rem, 1.3vmin, .62rem); letter-spacing: .14em; line-height: 1.1; white-space: nowrap; }
 body.touch-mode #rocketGauge.boosting { border-color: rgba(255,215,94,.55); box-shadow: 0 0 18px rgba(255,140,26,.45); }
 
 /* Top HUD on touch: respect the notch, tighten the centre column, keep the map in the flow */

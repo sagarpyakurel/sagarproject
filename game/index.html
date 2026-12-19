@@ -35,7 +35,7 @@
     <div id="hud" class="hidden">
       <div class="hud-tl">
         <div id="hudSpeed">0</div>
-        <div class="hud-sub">km/h &bull; SPEED LV <span id="hudLevel">1</span></div>
+        <div class="hud-sub">km/h</div>
         <div id="hudName" class="hud-sub"></div>
         <div id="boostTimerWrap"><div id="boostTimerFill"></div></div>
       </div>
@@ -44,14 +44,10 @@
         <div id="hudDist">0.00 / 20 MI</div>
         <div class="progress-track"><div id="progressFill"></div></div>
         <div id="hudZone">Countryside</div>
-        <!-- Live race map: flows directly under the distance cluster, so it can never overlap it -->
-        <div id="raceMap">
-          <div class="race-map-title"><span>LIVE MAP</span><span id="raceMapPct">0%</span></div>
-          <div class="race-map-end end-finish">FINISH</div>
-          <div id="raceMapTrack"><div id="raceMapFill"></div></div>
-          <div class="race-map-end end-start">START</div>
-        </div>
       </div>
+
+      <!-- Vertical minimap on the left: the road ahead as it turns, with every car's position -->
+      <canvas id="miniMap" width="150" height="300" aria-label="Track map"></canvas>
 
       <div class="hud-tr">
         <div class="hud-tr-btns">
@@ -68,14 +64,10 @@
       </div>
 
       <div id="rocketGauge">
-        <div id="accelWrap" aria-label="Acceleration gauge">
-          <div class="accel-track"><div id="accelFill"></div></div>
-          <div class="accel-cap">ACCEL</div>
-        </div>
         <div class="fuel-gauge" aria-label="Boost fuel gauge">
           <div class="fuel-cap">🚀</div>
           <div class="fuel-track"><div id="boostFill"></div></div>
-          <div class="fuel-ticks"><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+          <div class="fuel-ticks"><span>3</span><span>2</span><span>1</span></div>
         </div>
         <div id="rocketLevelLabel">LV 0</div>
         <div id="rocketState">CHARGE BOOST</div>
@@ -234,9 +226,9 @@
           <li><strong>A / &larr; &middot; D / &rarr;</strong> Steer left / right</li>
           <li><strong>DRIFT</strong> &mdash; hold BRAKE + a turn key at speed: the car slides and charges boost (40 units of slide = +1 level)</li>
           <li><strong>SPACE / BOOST</strong> &mdash; spend all banked boost in one burst (higher level = faster, longer)</li>
-          <li><strong>IN THE AIR</strong> &mdash; ramps launch you; hold BRAKE + turn to SPIN &mdash; 3 full rounds = +1 boost level</li>
-          <li><strong>FUEL CANS</strong> on the road &mdash; the first 3 fill your ACCELERATION, then each extra can = +1 boost level (max LV5)</li>
-          <li><strong>BOOST</strong> unlocks only when ACCELERATION is full &mdash; the two bars on the left</li>
+          <li><strong>IN THE AIR</strong> &mdash; ramps launch you; hold BRAKE + turn to SPIN &mdash; one full turn per jump, then you drop</li>
+          <li><strong>FUEL CANS</strong> on the road &mdash; the first 3 fill your ACCELERATION, then each extra can = +1 boost level (max LV3)</li>
+          <li><strong>BOOST</strong> unlocks only when ACCELERATION is full &mdash; the boost gauge on the right</li>
           <li><strong>HIT A RIVAL</strong> from behind &mdash; they fly off and respawn</li>
           <li><strong>STAY OFF THE SHOULDER</strong> &mdash; it drains boost and caps your speed</li>
           <li><strong>MOUNTAIN CLIFF</strong> &mdash; drive off the left edge and you fall; respawn behind</li>
@@ -309,6 +301,7 @@
   <script src="vendor/three.min.js"></script>
   <script src="car-hd-data.js"></script>
   <script src="props-hd-data.js"></script>
+  <script src="bot-brain.js"></script>
   <script src="game.js"></script>
   <script src="multiplayer.js"></script>
   <script>
