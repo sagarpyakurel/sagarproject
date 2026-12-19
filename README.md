@@ -18,7 +18,7 @@ I’m a **DevOps / Cloud Engineer** — this site presents my experience, projec
 
 ## My game — Extreme Boost Racing
 
-**[▶ Play now](game/index.html)** — no download, runs in the browser.
+**[▶ Play now](games/rocket-drift/index.html)** — no download, runs in the browser.
 
 I built this game with the help of the **OpenCode assistant** — and within just **2 days** I was able to take it from an idea to a **final deployment packed with features**: a hand-built Three.js racer (all cars, roads, worlds, and sounds generated in code) with 10 cars, 5 lanes, a 2-lap/10-mile circular circuit, 8 environments with identical speeds, boost charging with tiers, drifting, ramp jumps, hit-and-fly-off collisions, a rank-only REPORT finish (no score), online multiplayer for 2–6 players, phone touch controls, a PWA install,.
 
@@ -42,11 +42,11 @@ I built this game with the help of the **OpenCode assistant** — and within jus
 ## Run locally · Structure · Docs
 
 ```bash
-python3 -m http.server 8000   # then open / and /game/
+python3 -m http.server 8000   # then open / and /games/rocket-drift/
 ```
 
 ```text
-index.html            Portfolio        game/        Web game (+ PWA)
+index.html            Portfolio        games/rocket-drift/  Web game (+ PWA)
 assets/ · images/     Portfolio files
 admin/                Analytics shortcuts
 ```
