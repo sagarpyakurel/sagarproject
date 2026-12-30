@@ -108,8 +108,6 @@
 
   function nowSynced() { return nowRaw() + (isCaptain ? 0 : clockOffset); }
   function myName() { return (typeof racerName !== 'undefined' && racerName) ? racerName : 'Racer'; }
-  function seatOfPeer(peerId) { const s = seats.find((x) => x.peerId === peerId); return s ? s.seat : -1; }
-  function peerOfSeat(seat) { const s = seats.find((x) => x.seat === seat); return s ? s.peerId : null; }
   function meId() { return transport && transport.peer ? transport.peer.id : ''; }
   function seatsView() {
     return seats.slice().sort((a, b) => a.seat - b.seat).map((s) => ({

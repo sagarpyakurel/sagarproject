@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ludo Khelum – Play</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="ludo-top">
+    <a class="back" href="../../play.html">&larr; Back</a>
+    <h1>Ludo Khelum</h1>
+    <span id="turnChip">Red's turn</span>
+  </header>
+  <main class="ludo-main">
+    <div class="board-wrap">
+      <canvas id="board" width="600" height="600"></canvas>
+    </div>
+    <aside class="ludo-side">
+      <div id="players"></div>
+      <div class="dice-box" id="diceBox" title="Hold to shake, release to throw"><span id="diceVal">&#9860;</span></div>
+      <div id="hint">Hold the dice to shake, release to throw</div>
+      <div id="winner" class="hidden"></div>
+    </aside>
+  </main>
+  <script src="engine.js"></script>
+  <script src="ludo.js"></script>
+</body>
+</html>

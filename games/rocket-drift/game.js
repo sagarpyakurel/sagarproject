@@ -195,7 +195,6 @@ function tunnelSurfacesAt(d, zone, lat) { // elevated glass decks at distance d:
   }
   return null;
 }
-function tunnelRoofYAt(d, zone) { const s = tunnelSurfacesAt(d, zone); return s ? s.roof : null; } // compat wrapper (roof height or null)
 function inGapCore(d) { const ld = lapFloat(d); return GAP_RAMPS.some((c) => ld >= c + 3 && ld <= c + 52); } // road surface hidden below water here
 function inSplashZone(d) { const ld = lapFloat(d); return GAP_RAMPS.some((c) => ld >= c + 16 && ld <= c + 39); } // grounded here = landed in the river itself
 // ---------- Flight levels (3 tiers by launch speed; a car can NEVER fly above its tier) ----------
@@ -242,7 +241,6 @@ function trackPoint(d, lat) {
   const off = lat || 0;
   return { x: p.x + nx * off, y: roadY(d), z: p.z + nz * off, tx, tz, nx, nz, yaw: Math.atan2(-tx, -tz) };
 }
-function roadCenterX(d) { return trackPoint(d, 0).x; } // kept for any legacy slope sampling; positions use trackPoint
 function zoneAt(d) {
   return gameLevel - 1; // the whole 4-mile race stays in the selected level's environment
 }
@@ -3900,32 +3898,6 @@ function updateCar(dt) {
   if (boostActive) {
     boostTimeLeft -= dt;
     if (boostTimeLeft <= 0) stopBoost();
-  }
-}
-
-// Fade-in for freshly spawned obstacles: visible before it can be reached, never pops in solid
-function startFadeIn(obj) {
-  obj.fadeInT = 0.9;
-  obj.group.traverse((o) => {
-    if (o.isMesh) {
-      if (!o.userData.origMat) o.userData.origMat = o.material;
-      o.material = o.userData.origMat.clone();
-      o.material.transparent = true;
-      o.material.opacity = 0.25;
-    }
-  });
-  refreshCarMats(obj);
-}
-function updateFadeIn(obj, dt) {
-  if (!obj.fadeInT) return;
-  obj.fadeInT -= dt;
-  const p = 1 - Math.max(0, obj.fadeInT) / 0.9;
-  const op = 0.25 + 0.75 * p;
-  obj.group.traverse((o) => { if (o.isMesh) o.material.opacity = op; });
-  if (obj.fadeInT <= 0) {
-    obj.fadeInT = 0;
-    resetGroupOpacity(obj.group);
-    refreshCarMats(obj);
   }
 }
 

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Ludo Khelum - 3D board preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0f1e; }
+  model-viewer { width: 100%; height: 100%; background: radial-gradient(circle at 50% 38%, #1a2340 0%, #0b0f1e 70%); --poster-color: #0b0f1e; }
+  .back { position: fixed; left: 18px; top: 16px; z-index: 5; color: #e8ecf1; text-decoration: none; font-family: system-ui, sans-serif; font-weight: 700; background: rgba(13,18,35,.75); border: 1px solid rgba(255,255,255,.18); padding: 8px 14px; border-radius: 99px; }
+  .back:hover { border-color: #00d4ff; color: #fff; }
+</style>
+</head>
+<body>
+  <a class="back" href="../../play.html">&larr; Back</a>
+  <model-viewer alt="Ludo Khelum 3D board" camera-controls auto-rotate
+    touch-action="pan-y" shadow-intensity="1.2" exposure="1" environment-image="neutral"
+    camera-orbit="30deg 55deg auto" min-camera-orbit="auto 0deg auto" max-camera-orbit="auto 89deg auto"
+    auto-rotate-delay="1500" rotation-per-second="12deg">
+  </model-viewer>
+  <script src="ludo-board-data.js"></script>
+  <script>
+    // Works from file:// too: decode the embedded GLB into a blob URL (fetching a local .glb is blocked there).
+    (function () {
+      const mv = document.querySelector('model-viewer');
+      if (window.LUDO_GLB_B64) {
+        const bin = atob(window.LUDO_GLB_B64);
+        const buf = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+        mv.src = URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' }));
+      } else {
+        mv.src = 'ludo-board.glb';
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ludo Khelum 3D – Play</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    html, body { height: 100%; overflow: hidden; }
+    #scene { position: fixed; inset: 0; }
+    #scene canvas { display: block; }
+    .hud3d { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; }
+    .hud3d .top { display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
+    .hud3d .top h1 { font-size: 1.15rem; font-weight: 900; font-style: italic; color: #e8ecf1; }
+    .hud3d .top .back { pointer-events: auto; }
+    #turnChip { margin-left: auto; padding: 8px 16px; border-radius: 99px; font-weight: 900; color: #05070f; }
+    .hud3d .side {
+      pointer-events: auto; position: absolute; right: 18px; top: 74px; width: 260px;
+      background: rgba(13,18,35,.82); border: 1px solid rgba(128,196,255,.22); border-radius: 16px; padding: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.45);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #e8ecf1;
+    }
+    .hud3d .side .pl-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; font-weight: 700; border: 1px solid transparent; }
+    .hud3d .side .pl-row.active { border-color: rgba(0,212,255,.55); background: rgba(0,212,255,.08); }
+    .hud3d .side .dot { width: 13px; height: 13px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); }
+    .hud3d .side .pl-stats { margin-left: auto; font-size: .78rem; opacity: .65; }
+    .dice-box { pointer-events: auto; align-self: center; width: 84px; height: 84px; border-radius: 16px; background: #f6f1e6; cursor: grab;
+      display: flex; align-items: center; justify-content: center; font-size: 2.6rem; color: #14181f; touch-action: none; user-select: none; -webkit-user-select: none;
+      box-shadow: inset 0 -6px 0 rgba(0,0,0,.15), 0 10px 24px rgba(0,0,0,.4); }
+    .dice-box.shaking { animation: wobble .12s linear infinite; }
+    .dice-box.tumbling { animation: tumble .18s linear infinite; }
+    @keyframes wobble { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+    @keyframes tumble { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(180deg) scale(1.1); } 100% { transform: rotate(360deg) scale(1); } }
+    #hint { text-align: center; opacity: .7; font-size: .88rem; min-height: 1.2em; }
+    #winner { text-align: center; font-size: 1.4rem; font-weight: 900; font-style: italic; color: #ffd75e; text-shadow: 0 0 22px rgba(255,215,94,.6); }
+    .hidden { display: none; }
+    @media (max-width: 760px) { .hud3d .side { width: 190px; right: 10px; padding: 10px; } .dice-box { width: 66px; height: 66px; font-size: 2rem; } }
+  </style>
+</head>
+<body>
+  <div id="scene"></div>
+  <div class="hud3d">
+    <div class="top">
+      <a class="back" href="../../play.html">&larr; Back</a>
+      <h1>Ludo Khelum 3D</h1>
+      <span id="turnChip">Red's turn</span>
+    </div>
+    <div class="side">
+      <div id="players"></div>
+      <div class="dice-box" id="diceBox" title="Hold to shake, release to throw">&#9860;</div>
+      <div id="hint">Hold the dice to shake, release to throw</div>
+      <div id="winner" class="hidden"></div>
+    </div>
+  </div>
+  <script src="ludo-board-data.js"></script>
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/BufferGeometryUtils.js"></script>
+  <script src="vendor/GLTFLoader.js"></script>
+  <script src="engine.js"></script>
+  <script src="ludo3d.js"></script>
+</body>
+</html>

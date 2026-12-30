@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>3D loader test</title></head>
+<body>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/BufferGeometryUtils.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script>
+  window.__result = null;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 5000);
+  camera.position.set(20, 25, 25);
+  camera.lookAt(0, 0, 0);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(640, 360);
+  document.body.appendChild(renderer.domElement);
+  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+  new THREE.GLTFLoader().load('ludo-board.glb', (gltf) => {
+    scene.add(gltf.scene);
+    const names = [];
+    gltf.scene.traverse((o) => { if (o.isMesh) names.push(o.name); });
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    window.__result = {
+      meshes: names.length,
+      tokens: names.filter((n) => n.startsWith('Token_')).length,
+      dice: names.filter((n) => n === 'Dice').length,
+      hands: names.filter((n) => n.startsWith('Hand_')).length,
+      size: box.getSize(new THREE.Vector3()).toArray().map((v) => +v.toFixed(1)),
+    };
+  }, undefined, (e) => { window.__result = { error: String(e) }; });
+</script>
+</body></html>
